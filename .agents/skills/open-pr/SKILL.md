@@ -16,9 +16,10 @@ Use when the user asks to open a pull request, create a PR, or send their change
 current branch, then opens a PR against `in-client-svof` in svof/svof, the trunk. `master` holds the old class-based
 svof and takes no new work.
 
-Agents opening a pull request at the end of their own task use this too; steps 5 and 6 say what to do when there is
+Agents opening a pull request at the end of their own task use this too; steps 4 and 5 say what to do when there is
 nobody to ask. Either way the branch must be finished first, because every push after the PR opens re-runs the build:
 
+- It has been through the `review-own-change` loop, and the last round found nothing left to fix.
 - The package builds, and every gate and Lua test that `.github/workflows/build.yml` runs passes, with the numbers
   they printed to hand (`CLAUDE.md`, "Build and verify"). The tests run under Lua 5.1 on CI; under a newer local Lua
   use the shim in `CLAUDE.md`, "CI".

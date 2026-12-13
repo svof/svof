@@ -504,7 +504,9 @@ holds read-only shipped content (`default_prios`, `ndb-help.lua`).
 
 ## Conventions
 
-- To open a pull request, follow `.agents/skills/open-pr/SKILL.md` (Claude Code
-  reads it through the `.claude/skills` link): base, title, body and push.
+- Before a pull request, review the change with
+  `.agents/skills/review-own-change/SKILL.md`; then open it with
+  `.agents/skills/open-pr/SKILL.md` (Claude Code reads both through the
+  `.claude/skills` link).
 - In public issues, refer to svof by name and link only - no description of
   what it is.
