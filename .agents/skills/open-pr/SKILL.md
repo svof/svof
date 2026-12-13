@@ -134,8 +134,14 @@ nobody to ask. Either way the branch must be finished first, because every push 
 
 8. **Report the result** - the PR URL on success, the error output on failure - and watch the `build` workflow on it.
    CI runs Lua 5.1 and Linux line endings, so a gate that passed locally can still fail there: fix it with a new
-   commit, never by loosening or skipping the gate. A change no gate can see (anything in a live Mudlet session) is
-   not done until someone has played it: say so in the report rather than implying it is finished.
+   commit, never by loosening or skipping the gate.
+
+9. **Ask a person to test it by hand.** This is the step that matters most: the gates and Lua tests prove the code
+   does what its tests say, not that it cures, defends or tracks right in a real fight. Ask the human to install the
+   `svof.mpackage` from the `build` run's artifact (or a local build) in Mudlet, log in to Achaea with a class the
+   change reaches, and play through what the PR changes. Give them the exact steps: the class, what to do or what
+   affliction to take, and what svof should echo or send. Never fake that test, and never call the change finished
+   without it; unattended, end the report by saying it is still owed, as the body's "Not tested in game yet." does.
 
 ## Notes
 
