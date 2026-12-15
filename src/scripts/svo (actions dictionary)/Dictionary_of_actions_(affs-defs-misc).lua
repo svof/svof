@@ -12860,6 +12860,13 @@ if not next(svo.dict) then
       }
     }
   end
+    -- every channel the class has is bound, or fortified
+    local function all_bound()
+      return defc.boundair and defc.boundearth and defc.boundwater and (svo.haveskillset('weatherweaving') or defc.boundfire)
+    end
+    local function all_fortified()
+      return defc.fortifiedair and defc.fortifiedearth and defc.fortifiedwater and (svo.haveskillset('weatherweaving') or defc.fortifiedfire)
+    end
       svo.dict.bindall = {
       physical = {
         balanceful_act = true, def = true, undeffable = true,
@@ -12885,7 +12892,7 @@ if not next(svo.dict) then
   
         oncompleted = function()
           defences.got('boundair')
-          if defc.boundair and defc.boundearth and defc.boundwater and (svo.haveskillset('weatherweaving') or defc.boundfire) then
+          if all_bound() then
             defences.got('bindall')
           end
         end,
@@ -12910,7 +12917,7 @@ if not next(svo.dict) then
   
         oncompleted = function()
           defences.got('boundwater')
-          if defc.boundair and defc.boundearth and defc.boundwater and (svo.haveskillset('weatherweaving') or defc.boundfire) then
+          if all_bound() then
             defences.got('bindall')
           end
         end,
@@ -12936,7 +12943,7 @@ if not next(svo.dict) then
   
           oncompleted = function()
             defences.got('boundfire')
-            if defc.boundair and defc.boundfire and defc.boundearth and defc.boundwater then
+            if all_bound() then
               defences.got('bindall')
             end
           end,
@@ -12964,7 +12971,7 @@ if not next(svo.dict) then
   
         oncompleted = function()
           defences.got('boundearth')
-          if defc.boundair and defc.boundearth and defc.boundwater and (svo.haveskillset('weatherweaving') or defc.boundfire) then
+          if all_bound() then
             defences.got('bindall')
           end
         end,
@@ -13003,7 +13010,7 @@ if not next(svo.dict) then
   
         oncompleted = function()
           defences.got('fortifiedair')
-          if defc.fortifiedair and defc.fortifiedearth and defc.fortifiedwater and (svo.haveskillset('weatherweaving') or defc.fortifiedfire) then
+          if all_fortified() then
             defences.got('fortifyall')
           end
         end,
@@ -13028,7 +13035,7 @@ if not next(svo.dict) then
   
         oncompleted = function()
           defences.got('fortifiedwater')
-          if defc.fortifiedair and defc.fortifiedearth and defc.fortifiedwater and (svo.haveskillset('weatherweaving') or defc.fortifiedfire) then
+          if all_fortified() then
             defences.got('fortifyall')
           end
         end,
@@ -13054,7 +13061,7 @@ if not next(svo.dict) then
   
           oncompleted = function()
             defences.got('fortifiedfire')
-            if defc.fortifiedair and defc.fortifiedfire and defc.fortifiedearth and defc.fortifiedwater then
+            if all_fortified() then
               defences.got('fortifyall')
             end
           end,
@@ -13082,7 +13089,7 @@ if not next(svo.dict) then
   
         oncompleted = function()
           defences.got('fortifiedearth')
-          if defc.fortifiedair and defc.fortifiedearth and defc.fortifiedwater and (svo.haveskillset('weatherweaving') or defc.fortifiedfire) then
+          if all_fortified() then
             defences.got('fortifyall')
           end
         end,

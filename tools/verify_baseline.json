@@ -1014,7 +1014,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "3f6e940289817d74",
+      "digest": "c8bbb271f105ce87",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1059,7 +1059,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "52261e56e36d2abe",
+      "digest": "ca205bc850bedb0a",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
