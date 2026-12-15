@@ -25,9 +25,6 @@ takes slickness's serverpriobalance away and checks the least urgent
 position is sent. The model is this test's reading of the commands, not the
 game's code, so it proves what svof sends, not what the game does with it.
 
-lovers is left out of the one-number check: two svof actions sync under
-that name, lust and the lover's curse, which is a separate fix.
-
 Run: lua tools/test_serverprio_one_number.lua
 Exits 0 and prints "ALL PASS" on success, exits 1 and prints failures.
 ]]
@@ -46,9 +43,6 @@ local CLASSES = { "Alchemist", "Apostate", "Bard", "Blademaster", "Depthswalker"
 
 -- the balances the normal curingset syncs
 local BALANCES = { "herb", "smoke", "salve", "sip", "purgative", "physical", "moss", "misc" }
-
--- the name two svof actions share, fixed apart from this
-local SHARED = { lovers = true }
 
 -- svof holds back a priority command when it has sent several within a
 -- second, so let every timer it has set run
@@ -183,9 +177,7 @@ for _, class in ipairs(CLASSES) do
   for _, set in ipairs({ "normal", "slowcuring" }) do
     check(class .. ": " .. set .. " was synced", sends[set] ~= nil)
     for name, numbers in pairs(sends[set] or {}) do
-      if not SHARED[name] then
-        check(class .. ": " .. set .. " gets one " .. name .. " number", #numbers == 1, table.concat(numbers, ", "))
-      end
+      check(class .. ": " .. set .. " gets one " .. name .. " number", #numbers == 1, table.concat(numbers, ", "))
     end
   end
 

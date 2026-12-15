@@ -5472,7 +5472,10 @@ if not next(svo.dict) then
   
   
   -- misc
+    -- lust. The game cures it with CURING REJECTION, not a curing priority;
+    -- the game's lovers priority is the lover's curse, svof's inlove
     lovers = {
+      noserverprio = true,
       map = {},
       tempmap = {},
       physical = {
