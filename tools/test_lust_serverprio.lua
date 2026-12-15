@@ -14,11 +14,11 @@ The lovers entry is marked noserverprio now and the sync sends nothing for
 it. The test turns serverside on for a Magi, a Druid and a Monk, replays
 everything svof sent through a reading of CURING PRIORITY and CURINGSET,
 and checks that lovers gets one number in each curingset, inlove's, and
-that no other game name stands for two actions. It then hands lust to serverside and
-checks that the resync still says nothing for it. Last, it checks lust's
-own tracking and REJECT curing still work. The model is this test's
-reading of the commands, not the game's code, so it proves what svof
-sends, not what the game does with it.
+that no other game name stands for two actions. It then hands lust to
+serverside and checks that the resync still says nothing for it. Last, it
+checks lust's own tracking and REJECT curing still work. The model is
+this test's reading of the commands, not the game's code, so it proves
+what svof sends, not what the game does with it.
 
 Run: lua tools/test_lust_serverprio.lua
 Exits 0 and prints "ALL PASS" on success, exits 1 and prints failures.
@@ -77,10 +77,16 @@ local function serverside_on(class)
 end
 
 -- the number the sync gives an affliction action in a balance, the way
--- sk.sendpriorityswitch works it out, or 26 when it is left to svof
-local function expected(w, action, balance)
+-- sk.updateserversideprios and sk.sendpriorityswitch work it out, or 26
+-- when it is left to svof. slowcuring is one list across balances, which
+-- the sync splits by balance before numbering
+local function expected(w, action, balance, set)
   local sk = w.svo.sk
-  local affs, _, ignoreaffs = sk.splitdefs(balance, w.svo.prio.getsortedlist(balance))
+  local list = w.svo.prio.getsortedlist(balance)
+  if set == "slowcuring" then
+    list = sk.splitbals(w.svo.prio.getsortedlist("slowcuring"))[balance] or {}
+  end
+  local affs, _, ignoreaffs = sk.splitdefs(balance, list)
   for index, aff in pairs(affs) do
     if aff == action then return tostring(index > 25 and 25 or index) end
   end
@@ -97,18 +103,12 @@ for _, class in ipairs({ "Magi", "Druid", "Monk" }) do
   check(class .. ": the lover's curse syncs as lovers", svo.dict.inlove.gamename == "lovers")
 
   local sends = affliction_sends(w.sent)
-  local curse = expected(w, "inlove", "herb")
   for _, set in ipairs({ "normal", "slowcuring" }) do
     local got = sends[set] and sends[set].lovers or {}
     check(class .. ": " .. set .. " gets one lovers number", #got == 1, table.concat(got, ", "))
-    -- slowcuring pools everything after 25 on 25, so the curse's number
-    -- there is checked only for not being lust's 26
-    if set == "normal" then
-      check(class .. ": normal's lovers number is the curse's", got[1] == curse,
-        ("%s, the curse is %s"):format(tostring(got[1]), tostring(curse)))
-    else
-      check(class .. ": slowcuring's lovers number isn't 26", got[1] ~= nil and got[1] ~= "26", tostring(got[1]))
-    end
+    local curse = expected(w, "inlove", "herb", set)
+    check(class .. ": " .. set .. "'s lovers number is the curse's", got[1] ~= nil and got[1] == curse,
+      ("%s, the curse is %s"):format(tostring(got[1]), tostring(curse)))
   end
 
   -- no other game name stands for two actions the sync sends
@@ -131,8 +131,8 @@ for _, class in ipairs({ "Magi", "Druid", "Monk" }) do
   svo.sk.sendpriorityswitch("lovers", "physical", { lovers = 3 }, {}, {}, false)
   settle(w)
   local direct = affliction_sends(w.sent, from)
-  check(class .. ": a direct send for lust sends nothing",
-    not (direct.normal and direct.normal.lovers), direct.normal and table.concat(direct.normal.lovers or {}, ", "))
+  local got = direct.normal and direct.normal.lovers or {}
+  check(class .. ": a direct send for lust sends nothing", #got == 0, table.concat(got, ", "))
 
   -- hand lust to serverside: the resync still says nothing for it
   from = #w.sent + 1
