@@ -5,17 +5,25 @@ The game's serverside curing rejects every lust it sees except from names
 on its whitelist, keeps its switch, whitelist and assumed list across
 logins, and only sees a lust when you aren't blacked out (Announce #5524).
 That's svof's whitelist mode (vconfig autoreject white), with the lust list
-as the whitelist. When serverside has lust (vshow server), svof now:
+as the whitelist. With serverside on, svof now:
 
-- turns the game's rejection on in whitelist mode, and off otherwise, so
-  in blacklist mode, with autoreject off, or with svof handling lust;
+- turns the game's rejection on when serverside has lust (vshow server) in
+  whitelist mode, and off otherwise: in blacklist mode, with autoreject
+  off, or with svof handling lust;
 - reads the game's whitelist once a login with WHITELIST SHOW, then adds
   and removes names until it matches the lust list, before turning
-  rejection on, as the game asks;
+  rejection on, as the game asks. Add replies are matched by name; a
+  whitelist it can't read, or that never comes, is reported and left
+  unread, not taken for an empty one;
+- keeps rejecting itself until the game says its rejection is on, and
+  again once the game says it's off, a player's own CURING REJECTION OFF
+  included, without sending ON against it;
 - keeps rejecting itself in blacklist mode, which the game can't do;
 - takes a lust off when the game's REJECT gets the reply, which svof
-  ignored with anti-illusion on, since svof hadn't sent the REJECT;
-- tells the game with ASSUME about a lust it sees in blackout.
+  ignored with anti-illusion on, since svof hadn't sent the REJECT, but
+  only when the [Curing]: line named the one the reply names;
+- tells the game with ASSUME about a lust it sees in blackout;
+- turns the game's rejection off when serverside goes off.
 
 This runs the real loaders through tools/svof_world.lua for a Magi and
 feeds the game's replies as lines. The replies are the ones captured in
@@ -77,8 +85,8 @@ end
 
 local function show(t) return "{" .. table.concat(t, " | ") .. "}" end
 
--- a Magi on serverside, with svof's own events dispatched to its signals
-local function serverside_on(lustlist)
+-- a Magi with this lust list, with svof's own events dispatched to its signals
+local function magi(lustlist)
   local w = world.new({ class = "Magi" })
   local recorded = w.env.raiseEvent
   w.env.raiseEvent = function(name, ...)
@@ -86,6 +94,12 @@ local function serverside_on(lustlist)
     w.svo.events(name, ...)
   end
   for _, name in ipairs(lustlist or {}) do w.svo.me.lustlist[name] = true end
+  return w
+end
+
+-- and on serverside
+local function serverside_on(lustlist)
+  local w = magi(lustlist)
   w.svo.conf.serverside = true
   w.svo.signals["svo config changed"]:emit("serverside")
   settle(w)
@@ -93,6 +107,27 @@ local function serverside_on(lustlist)
 end
 
 local NOBODY = "You have no people that you will not automatically reject the lust of."
+local ON_NOW = "You will now automatically reject the lust of your enemies."
+local ON_ALREADY = "You are already automatically rejecting the lust of your enemies."
+local OFF_NOW = "You will no longer automatically reject the lust of your enemies."
+local OFF_ALREADY = "You're already not rejecting the lust of your enemies."
+
+-- the echoes since the given count, as one string
+local function said_since(w, from)
+  return table.concat(w.echoes, "", from + 1)
+end
+
+-- on serverside with lust handed to it, the whitelist read and the game's
+-- rejection confirmed on
+local function handed_over(lustlist)
+  local w = serverside_on(lustlist)
+  w.svo.setserverignore("lovers")
+  settle(w)
+  w.line(NOBODY)
+  settle(w)
+  w.line(ON_NOW)
+  return w
+end
 
 -- ===== svof has lust: the game's rejection goes off =====
 
@@ -119,12 +154,13 @@ do
   settle(w)
   check("it then adds the lust list and turns rejection on, in that order",
     same(rejections(w, from), { "whitelist add Alex", "whitelist add Dana", "on" }), show(rejections(w, from)))
-  check("serverrejects is true", w.svo.serverrejects() == true)
+  check("serverrejects waits for the game to say it's on", w.svo.serverrejects() == false)
 
   for _, l in ipairs({ "You add Alex to your rejection whitelist.", "You add Dana to your rejection whitelist.",
-    "You will now automatically reject the lust of your enemies." }) do
+    ON_NOW }) do
     check("reply is caught: " .. l, w.line(l) == 1)
   end
+  check("serverrejects is true once the game says so", w.svo.serverrejects() == true)
 
   -- a lust list change sends only the difference
   from = #w.sent + 1
@@ -143,9 +179,11 @@ do
   check("a refused name is dropped from svof's copy of the whitelist", w.svo.sk.rejection.whitelist and
     w.svo.sk.rejection.whitelist.quinn == nil)
 
-  -- listening stops a while after the last command
+  -- listening stops a while after the last command; the switch's replies
+  -- are always heard
   for _ = 1, 15 do w.advance(1) end
-  check("the replies aren't caught later", w.line("You will now automatically reject the lust of your enemies.") == 0)
+  check("the replies aren't caught later", w.line("You add Alex to your rejection whitelist.") == 0)
+  check("the switch's replies are", w.line(ON_ALREADY) == 1)
 
   -- nothing changed: nothing is sent
   from = #w.sent + 1
@@ -160,6 +198,9 @@ do
   settle(w)
   check("blacklist mode turns rejection off", same(rejections(w, from), { "off" }), show(rejections(w, from)))
   check("in blacklist mode svof rejects itself", w.svo.dict.lovers.physical.servercannot() == true)
+  local echoes = #w.echoes
+  w.line(OFF_NOW)
+  check("svof's own OFF isn't reported as the player's", said_since(w, echoes) == "", said_since(w, echoes))
 
   -- back to whitelist mode
   from = #w.sent + 1
@@ -167,6 +208,8 @@ do
   w.svo.signals["svo config changed"]:emit("autoreject")
   settle(w)
   check("whitelist mode turns it on again", same(rejections(w, from), { "on" }), show(rejections(w, from)))
+  check("svof rejects itself until the game turns it on", w.svo.dict.lovers.physical.servercannot() == true)
+  w.line(ON_NOW)
   check("in whitelist mode svof leaves it to serverside", w.svo.dict.lovers.physical.servercannot() == false)
 
   -- autoreject off ignores lust
@@ -198,13 +241,7 @@ end
 -- tntf's on() runs svo.setupserverside first, then "svo config changed" is
 -- raised, so the setup's delayed sync and the config handler's both run
 local function switch_serverside_on(lustlist, lust_to_serverside)
-  local w = world.new({ class = "Magi" })
-  local recorded = w.env.raiseEvent
-  w.env.raiseEvent = function(name, ...)
-    recorded(name, ...)
-    w.svo.events(name, ...)
-  end
-  for _, name in ipairs(lustlist or {}) do w.svo.me.lustlist[name] = true end
+  local w = magi(lustlist)
   if lust_to_serverside then w.svo.serverignore.lovers = true end
   w.svo.tntf_set("serverside", "on", false)
   for _ = 1, 8 do w.advance(1) end
@@ -289,6 +326,7 @@ do
   settle(w)
   w.line(NOBODY)
   settle(w)
+  w.line(ON_NOW)
   lusted(w, "Alex")
   check("a lust is tracked", w.svo.affs.lovers ~= nil and w.svo.dict.lovers.map.Alex == true)
   check("svof leaves the REJECT to serverside in whitelist mode", svof_picks(w) ~= "lovers", svof_picks(w))
@@ -341,6 +379,7 @@ do
   settle(w)
   w.line(NOBODY)
   settle(w)
+  w.line(ON_NOW)
   local from = #w.sent + 1
   lusted(w, "Alex")
   settle(w)
@@ -359,6 +398,197 @@ do
   lusted(w, "Dana")
   settle(w)
   check("in blackout, with svof handling lust, nothing is assumed", #rejections(w, from) == 0, show(rejections(w, from)))
+end
+
+-- ===== svof rejects itself until the game confirms =====
+
+do
+  local w = serverside_on({ "Alex" })
+  w.svo.setserverignore("lovers")
+  settle(w)
+  check("with the whitelist unread, svof keeps rejecting itself", w.svo.dict.lovers.physical.servercannot() == true)
+  w.line(NOBODY)
+  settle(w)
+  check("with ON sent and not answered, svof keeps rejecting itself",
+    w.svo.dict.lovers.physical.servercannot() == true)
+  w.line(ON_ALREADY)
+  check("the game's 'already' answer confirms it too", w.svo.dict.lovers.physical.servercannot() == false)
+end
+
+do
+  local w = serverside_on({ "Alex" })
+  w.svo.setserverignore("lovers")
+  settle(w)
+  local echoes = #w.echoes
+  for _ = 1, 12 do w.advance(1) end
+  local said = said_since(w, echoes)
+  check("a whitelist that never came is reported", said:find("didn't answer", 1, true) ~= nil, said)
+  check("and svof goes on rejecting itself", w.svo.dict.lovers.physical.servercannot() == true)
+end
+
+-- ===== a player's own CURING REJECTION OFF and ON =====
+
+do
+  local w = handed_over({ "Alex" })
+  for _ = 1, 15 do w.advance(1) end
+  local echoes, from = #w.echoes, #w.sent + 1
+  check("a hand-typed OFF is heard after svof's listening", w.line(OFF_NOW) == 1)
+  check("svof rejects lust itself again", w.svo.dict.lovers.physical.servercannot() == true)
+  local said = said_since(w, echoes)
+  check("and says so", said:find("rejecting lust itself", 1, true) ~= nil, said)
+  settle(w)
+  check("without sending ON against the player", #rejections(w, from) == 0, show(rejections(w, from)))
+  check("a hand-typed ON is heard too", w.line(ON_NOW) == 1)
+  check("svof leaves it to serverside again", w.svo.dict.lovers.physical.servercannot() == false)
+  w.line(OFF_ALREADY)
+  check("the 'already not' reply also hands rejecting back to svof", w.svo.dict.lovers.physical.servercannot() == true)
+end
+
+-- ===== the reply counts as serverside's only for the name it rejected =====
+
+local function illusioned_reply(w, name, kind)
+  if kind == "friendship" then
+    w.env.multimatches = { { "You reject the friendship of" }, { "You reject the friendship of " .. name .. ".", name } }
+    w.svo.valid.cured_lovers()
+  else
+    w.env.matches = { "Why would you reject " .. name .. "?", name }
+    w.svo.valid.cured_lovers_nobody()
+  end
+  w.prompt()
+end
+
+do
+  local w = serverside_on({})
+  w.svo.setserverignore("lovers")
+  settle(w)
+  w.svo.conf.aillusion = true
+  lusted(w, "Alex")
+  w.svo.curingcommand("EAT KELP")
+  illusioned_reply(w, "Alex", "friendship")
+  check("an unrelated [Curing]: line doesn't pass an illusioned reply", w.svo.dict.lovers.map.Alex == true)
+  w.svo.curingcommand("EAT KELP")
+  illusioned_reply(w, "Alex", "nobody")
+  check("nor an illusioned 'Why would you reject'", w.svo.dict.lovers.map.Alex == true)
+  w.svo.curingcommand("REJECT DANA")
+  illusioned_reply(w, "Alex", "friendship")
+  check("nor a REJECT of someone else", w.svo.dict.lovers.map.Alex == true)
+  w.svo.curingcommand("REJECT ALEX")
+  illusioned_reply(w, "Alex", "friendship")
+  check("a REJECT of that name does", w.svo.dict.lovers.map.Alex == nil)
+end
+
+-- ===== a whitelist reply svof can't read isn't an empty whitelist =====
+
+do
+  local w = serverside_on({ "Alex" })
+  w.svo.setserverignore("lovers")
+  settle(w)
+  local echoes, from = #w.echoes, #w.sent + 1
+  -- cut where the game might wrap it
+  w.line("You will not automatically reject the lust of: Alex, Quinn, Sam,")
+  w.line("and Dana.")
+  settle(w)
+  check("a wrapped whitelist reply is left unread", w.svo.sk.rejection.whitelist == nil)
+  check("and nothing is sent for it", #rejections(w, from) == 0, show(rejections(w, from)))
+  check("svof keeps rejecting itself", w.svo.dict.lovers.physical.servercannot() == true)
+  for _ = 1, 12 do w.advance(1) end
+  local said = said_since(w, echoes)
+  local _, count = said:gsub("rejection whitelist", "")
+  check("it's reported once", count == 1, said)
+end
+
+-- ===== add replies are matched by name =====
+
+do
+  local w = serverside_on({})
+  w.svo.setserverignore("lovers")
+  settle(w)
+  w.line(NOBODY)
+  settle(w)
+  w.svo.me.lustlist.Alex, w.svo.me.lustlist.Quinn = true, true
+  w.svo.signals["svo config changed"]:emit("lustlist")
+  settle(w)
+  local echoes = #w.echoes
+  -- the reply to the player's own add first, then the game's refusal of
+  -- Alex and its add of Quinn
+  w.line("You add Sam to your rejection whitelist.")
+  w.line("Add who to your rejection whitelist?")
+  w.line("You add Quinn to your rejection whitelist.")
+  local said = said_since(w, echoes)
+  check("a stray add reply leaves svof's adds alone: Alex is reported", said:find("doesn't know Alex", 1, true) ~= nil, said)
+  check("and Quinn isn't", said:find("Quinn", 1, true) == nil, said)
+  local state = w.svo.sk.rejection
+  check("Alex is marked refused, Quinn isn't", state.refused.alex == true and state.refused.quinn == nil)
+  check("Quinn stays on svof's copy of the whitelist", state.whitelist.quinn == "Quinn" and state.whitelist.alex == nil)
+end
+
+do
+  local w = serverside_on({})
+  w.svo.setserverignore("lovers")
+  settle(w)
+  w.line(NOBODY)
+  settle(w)
+  w.svo.me.lustlist.Alex, w.svo.me.lustlist.Quinn = true, true
+  w.svo.signals["svo config changed"]:emit("lustlist")
+  settle(w)
+  local echoes = #w.echoes
+  -- in the game's order: the refusal of the first add, then the second's add
+  w.line("Add who to your rejection whitelist?")
+  w.line("You have already added Quinn to your rejection whitelist.")
+  local said = said_since(w, echoes)
+  check("the refusal first: Alex is the one reported", said:find("doesn't know Alex", 1, true) ~= nil, said)
+  local state = w.svo.sk.rejection
+  check("the refusal first: Alex is marked refused, Quinn isn't",
+    state.refused.alex == true and state.refused.quinn == nil and #state.adds == 0)
+end
+
+-- ===== serverside going off turns the game's rejection off =====
+
+do
+  local w = handed_over({ "Alex" })
+  local from = #w.sent + 1
+  w.svo.conf.serverside = false
+  w.svo.signals["svo config changed"]:emit("serverside")
+  settle(w)
+  check("turning serverside off turns the game's rejection off", same(rejections(w, from), { "off" }),
+    show(rejections(w, from)))
+  local state = w.svo.sk.rejection
+  check("and forgets the game's state", state.whitelist == nil and state.on == nil and state.confirmed == nil)
+  from = #w.sent + 1
+  w.svo.me.lustlist.Dana = true
+  w.svo.signals["svo config changed"]:emit("lustlist")
+  settle(w)
+  check("later lust list changes send nothing", #rejections(w, from) == 0, show(rejections(w, from)))
+end
+
+-- ===== vignore lovers =====
+
+do
+  local w = handed_over({ "Alex" })
+  local from = #w.sent + 1
+  w.svo.setignore("lovers")
+  settle(w)
+  check("vignore lovers turns rejection off", same(rejections(w, from), { "off" }), show(rejections(w, from)))
+  from = #w.sent + 1
+  w.svo.unsetignore("lovers")
+  settle(w)
+  check("unignoring it turns rejection on again", same(rejections(w, from), { "on" }), show(rejections(w, from)))
+end
+
+-- ===== while logging in =====
+
+do
+  local w = handed_over({})
+  w.svo.logging_in = true
+  local from = #w.sent + 1
+  w.svo.me.lustlist.Alex = true
+  w.svo.signals["svo config changed"]:emit("lustlist")
+  settle(w)
+  check("while logging in, a lust list change sends nothing", #rejections(w, from) == 0, show(rejections(w, from)))
+  w.svo.logging_in = false
+  w.advance(2)
+  check("once logged in, the sync goes out", same(rejections(w, from), { "whitelist add Alex" }),
+    show(rejections(w, from)))
 end
 
 -- ===== serverside off: nothing at all =====

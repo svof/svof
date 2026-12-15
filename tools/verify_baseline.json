@@ -1029,7 +1029,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "a13b10656c4e392c",
+      "digest": "124134876666f7d5",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
@@ -1044,7 +1044,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "9b8400fe0c83f47d",
+      "digest": "eacf426a39e1f473",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1284,7 +1284,7 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "6238c8808b2b59c6",
+      "digest": "51cf55f81d25d4b3",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {

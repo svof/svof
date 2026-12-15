@@ -917,69 +917,67 @@ signals["svo config changed"]:connect(sk.toggleinsomniaserver, "sk.toggleinsomni
 -- blacklist, so in blacklist mode svof keeps rejecting itself. The game keeps
 -- its switch, whitelist and assumed list across logins, so svof reads the
 -- whitelist once a login and sends only what differs from then on.
-function svo.serverrejects()
+
+-- on: the switch as svof last set it, nil until then. confirmed: the switch
+-- as the game's replies last said, nil until one does. whitelist: the
+-- game's whitelist by lowercase name, nil until read. adds: names sent to
+-- it, in order, whose replies haven't come yet. refused: names the game
+-- didn't know this login
+sk.rejection = {adds = {}, refused = {}}
+
+-- svof's settings hand lust to the game's rejection
+local function wants_serverrejects()
   return (conf.serverside and svo.serverignore.lovers and conf.autoreject == 'white'
     and not svo.ignore.lovers) and true or false
 end
 
--- on: the switch as svof last set it, nil until then. whitelist: the game's
--- whitelist by lowercase name, nil until read. adds: names sent to it, in
--- order, whose replies haven't come yet. refused: names the game didn't
--- know this login
-sk.rejection = {adds = {}, refused = {}}
-
-local rejection_replies
-
-local function rejection_listen()
-  local state = sk.rejection
-  if state.triggers then
-    killTimer(state.listentimer)
-  else
-    state.triggers = {}
-    for _, reply in ipairs(rejection_replies) do
-      local make = reply.kind == 'exact' and tempExactMatchTrigger
-        or reply.kind == 'begin' and tempBeginOfLineTrigger or tempTrigger
-      state.triggers[#state.triggers+1] = make(reply.pattern, function()
-        if conf.gagserverside then deleteLine() end
-        reply.run()
-      end)
-    end
-  end
-  -- the replies arrive within a few seconds; stop listening after that, so
-  -- the player's own CURING REJECTION commands later aren't caught
-  state.listentimer = tempTimer(10 + svo.getping(), function()
-    for _, id in ipairs(state.triggers) do killTrigger(id) end
-    state.triggers, state.listentimer, state.asked = nil, nil, nil
-    state.adds = {}
-  end)
+-- and the game has said its rejection is on. Until it does, svof rejects
+-- itself: rejecting twice is harmless, rejecting nobody isn't
+function svo.serverrejects()
+  return (wants_serverrejects() and sk.rejection.confirmed) and true or false
 end
 
-local function rejection_send(what)
-  rejection_listen()
-  svo.sendcuring("rejection " .. what)
+-- takes the name a reply names off the adds still waiting for one, so a
+-- reply to the player's own add takes none of svof's
+local function add_answered(name)
+  local adds = sk.rejection.adds
+  for i, sent in ipairs(adds) do
+    if sent:lower() == name:lower() then table.remove(adds, i) return end
+  end
 end
 
 local function read_whitelist(names)
   local state = sk.rejection
   state.whitelist = {}
-  for name in (names or ""):gmatch("[%a']+") do
+  for name in names:gmatch("[%a']+") do
     if name ~= "and" then state.whitelist[name:lower()] = name end
   end
   state.asked = nil
   sk.syncrejection()
 end
 
-rejection_replies = {
+-- the replies to svof's own commands, heard while it listens for them. The
+-- switch's replies aren't here: they're always heard (below)
+local rejection_replies = {
   {kind = 'begin', pattern = "You will not automatically reject the lust of: ", run = function()
-    read_whitelist(line:match("lust of: (.*)%.$"))
+    local names = line:match("lust of: (.*)%.$")
+    if names then read_whitelist(names) return end
+    -- not the whole list: the game may have wrapped it. It stays unread, and
+    -- svof rejecting itself, rather than being taken for an empty one
+    sk.rejection.unreadable = true
+    svo.echof("Couldn't read your rejection whitelist from the game, so svof will keep rejecting lust itself.")
   end},
   {kind = 'exact', pattern = "You have no people that you will not automatically reject the lust of.", run = function()
-    read_whitelist()
+    read_whitelist("")
   end},
   {kind = 'substring', pattern = " to your rejection whitelist.", run = function()
-    table.remove(sk.rejection.adds, 1)
+    local name = line:match("^You add (.+) to your rejection whitelist%.$")
+      or line:match("^You have already added (.+) to your rejection whitelist%.$")
+    if name then add_answered(name) end
   end},
   {kind = 'exact', pattern = "Add who to your rejection whitelist?", run = function()
+    -- it doesn't say who, so it's the oldest add still waiting, as the game
+    -- answers commands in the order they're sent
     local state = sk.rejection
     local name = table.remove(state.adds, 1)
     if not name then return end
@@ -990,11 +988,62 @@ rejection_replies = {
   end},
   {kind = 'substring', pattern = " from your rejection whitelist.", run = function() end},
   {kind = 'substring', pattern = " is not currently on your rejection whitelist.", run = function() end},
-  {kind = 'exact', pattern = "You will now automatically reject the lust of your enemies.", run = function() end},
-  {kind = 'exact', pattern = "You are already automatically rejecting the lust of your enemies.", run = function() end},
-  {kind = 'exact', pattern = "You will no longer automatically reject the lust of your enemies.", run = function() end},
-  {kind = 'exact', pattern = "You're already not rejecting the lust of your enemies.", run = function() end},
 }
+
+local function rejection_listen()
+  local state = sk.rejection
+  if state.triggers then
+    killTimer(state.listentimer)
+  else
+    state.triggers = {}
+    local makers = {exact = tempExactMatchTrigger, begin = tempBeginOfLineTrigger, substring = tempTrigger}
+    for _, reply in ipairs(rejection_replies) do
+      state.triggers[#state.triggers+1] = makers[reply.kind](reply.pattern, function()
+        if conf.gagserverside then deleteLine() end
+        reply.run()
+      end)
+    end
+  end
+  -- the replies arrive within a few seconds; stop listening after that, so
+  -- the player's own CURING REJECTION commands later aren't caught
+  state.listentimer = tempTimer(10 + svo.getping(), function()
+    for _, id in ipairs(state.triggers) do killTrigger(id) end
+    if state.asked and not state.whitelist and not state.unreadable then
+      svo.echof("The game didn't answer CURING REJECTION WHITELIST SHOW, so svof will keep rejecting lust itself.")
+    end
+    state.triggers, state.listentimer, state.asked, state.unreadable = nil, nil, nil, nil
+    state.adds = {}
+  end)
+end
+
+local function rejection_send(what)
+  rejection_listen()
+  svo.sendcuring("rejection " .. what)
+end
+
+-- The switch's replies, heard whoever sent the command: after a player's
+-- own CURING REJECTION OFF the game stops rejecting, so svof starts again,
+-- and doesn't send ON against them. They're gagged only while svof listens
+-- for the answers to its own commands. svo.sk outlives a class change, so
+-- the last load's go first
+local switch_replies = {
+  {"You will now automatically reject the lust of your enemies.", true},
+  {"You are already automatically rejecting the lust of your enemies.", true},
+  {"You will no longer automatically reject the lust of your enemies.", false},
+  {"You're already not rejecting the lust of your enemies.", false},
+}
+for _, id in ipairs(sk.rejection_switch_triggers or {}) do killTrigger(id) end
+sk.rejection_switch_triggers = {}
+for _, reply in ipairs(switch_replies) do
+  local on = reply[2]
+  sk.rejection_switch_triggers[#sk.rejection_switch_triggers+1] = tempExactMatchTrigger(reply[1], function()
+    if sk.rejection.triggers and conf.gagserverside then deleteLine() end
+    sk.rejection.confirmed = on
+    if not on and wants_serverrejects() then
+      svo.echof("The game's CURING REJECTION is off, so svof is rejecting lust itself now.")
+    end
+  end)
+end
 
 -- sends what it takes for the game's rejection to match svof's settings
 function sk.syncrejection()
@@ -1008,7 +1057,7 @@ function sk.syncrejection()
     return
   end
 
-  if svo.serverrejects() then
+  if wants_serverrejects() then
     if not state.whitelist then
       if not state.asked then
         state.asked = true
@@ -1020,8 +1069,9 @@ function sk.syncrejection()
     -- the whitelist first, as the game asks, then the switch
     local add, remove, wanted = {}, {}, {}
     for name in pairs(me.lustlist) do
-      wanted[name:lower()] = true
-      if not state.whitelist[name:lower()] and not state.refused[name:lower()] then add[#add+1] = name end
+      local lower = name:lower()
+      wanted[lower] = true
+      if not state.whitelist[lower] and not state.refused[lower] then add[#add+1] = name end
     end
     for lower, name in pairs(state.whitelist) do
       if not wanted[lower] then remove[#remove+1] = name end
@@ -1049,26 +1099,33 @@ end
 
 signals["svo config changed"]:connect(function(config)
   if config == 'serverside' then
+    local state = sk.rejection
     -- the game's switch may have changed while serverside was off
-    sk.rejection.on = nil
-    sk.syncrejection()
+    state.on, state.confirmed = nil, nil
+    if conf.serverside then
+      sk.syncrejection()
+    else
+      -- the game would go on rejecting by a whitelist svof no longer keeps
+      state.whitelist, state.asked, state.adds = nil, nil, {}
+      rejection_send("off")
+    end
   elseif config == 'autoreject' or config == 'lustlist' then
     sk.syncrejection()
   end
 end, 'update serverside lust rejection')
-signals["svo serverignore changed"]:connect(function(action)
+
+local function syncrejection_for(action)
   if action == 'lovers' then sk.syncrejection() end
-end, 'update serverside lust rejection')
-signals["svo ignore changed"]:connect(function(action)
-  if action == 'lovers' then sk.syncrejection() end
-end, 'update serverside lust rejection')
+end
+signals["svo serverignore changed"]:connect(syncrejection_for, 'update serverside lust rejection')
+signals["svo ignore changed"]:connect(syncrejection_for, 'update serverside lust rejection')
 
 
 function svo.setupserverside()
   if not conf.serverside then return end
 
   -- a new login: read the game's whitelist again, and set its switch
-  sk.rejection.on, sk.rejection.whitelist, sk.rejection.asked = nil, nil, nil
+  sk.rejection.on, sk.rejection.confirmed, sk.rejection.whitelist, sk.rejection.asked = nil, nil, nil, nil
   sk.rejection.refused = {}
   tempTimer(3 + svo.getping(), sk.syncrejection)
 
@@ -1113,7 +1170,7 @@ end
 sk.svof_handles_by_default = {
   impale        = true, -- serverside does not stack writhing atm
   daeggerimpale = true, -- writhed as impale is
-  lovers        = true, -- lust: serverside only rejects in whitelist mode (svo.serverrejects)
+  lovers        = true, -- lust: svof's until handed over in vshow server; serverside can reject only in whitelist mode (svo.serverrejects)
   selfishness   = true, -- doesn't take selfish off
 }
 
