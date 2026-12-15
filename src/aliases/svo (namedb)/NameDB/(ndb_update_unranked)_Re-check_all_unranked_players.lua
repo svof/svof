@@ -21,4 +21,9 @@ for i = 1, #names do
 end
 
 db:merge_unique(ndb.db.people, temp_name_list)
+-- the names it reset count as seen, so the honors queue takes them along with
+-- the people seen this session, and not every other name never honored
+if ndb.api then
+  for i = 1, #names do ndb.api.seen[names[i]] = true end
+end
 raiseEvent("NameDB got new data")
