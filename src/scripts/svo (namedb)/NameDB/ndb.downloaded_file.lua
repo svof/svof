@@ -7,10 +7,10 @@
 -- here is svof's own.
 --
 -- A lookup fills in what the API knows: full title, level, class, city,
--- house, and whether someone is a god. An in-game HONORS, when vconfig
--- usehonors is on, runs later and adds what only HONORS shows. A lookup never
--- writes xp_rank: xp_rank -1 is how the honors queue knows someone was never
--- honored in game.
+-- house, and whether someone is a god. An in-game HONORS, run on its own when
+-- vconfig usehonors and autocheck are both on, comes later and adds what only
+-- HONORS shows. A lookup never writes xp_rank: xp_rank -1 is how the honors
+-- queue knows someone was never honored in game.
 
 ndb.api = ndb.api or {}
 local api = ndb.api
@@ -26,7 +26,7 @@ api.polldelay = 10 * 60      -- how often the list of who is online is fetched
 api.queue = api.queue or {}             -- names waiting, in order
 api.queued = api.queued or {}           -- name = true while waiting or in flight
 api.inflight = api.inflight or {}       -- local file = {key =, timer =}
-api.seen = api.seen or {}               -- names asked about this session, for the honors queue
+api.seen = api.seen or {}               -- names passed to ndb.lookup this session, looked up or not, for the honors queue
 api.hiddencity = api.hiddencity or {}   -- names whose city the API hides
 api.notfound = api.notfound or {}       -- name = time the API said there's no such character
 api.tries = api.tries or {}             -- name = failed requests since the last answer
@@ -178,7 +178,9 @@ function api.failed(key, why)
   end
 
   -- one name that always fails, an HTTP 500 say, is asked about a few times
-  -- and then dropped for the session. It doesn't count toward stopping.
+  -- and then dropped for the session. Its first maxretries failures count
+  -- toward stopping like any other; the one that drops it doesn't, and
+  -- doesn't pause.
   if key ~= ONLINE then
     api.tries[key] = (api.tries[key] or 0) + 1
     if api.tries[key] > api.maxretries then
@@ -233,10 +235,16 @@ local function fresh(name)
   return checked > 0 and os.time() - checked < api.fresh
 end
 
--- Asks the API about someone, unless they were asked about in the last day.
--- force asks again anyway, ahead of everyone waiting.
+-- Asks the API about someone, unless they were answered in the last day.
+-- force asks again even if answered or given up on, ahead of everyone
+-- waiting; a name already waiting keeps its place.
+-- Returns what became of the name: "queued" (waiting or in flight), "fresh"
+-- (answered in the last day), "gaveup" (dropped for the session after failing
+-- too often), "stopped" (lookups stopped until the next login) or "off"
+-- (vconfig ndbapi is off); nil for something that isn't a name to look up.
 function ndb.lookup(name, force)
-  if not (svo.conf and svo.conf.ndbapi) or not ndb.getname then return end
+  if not ndb.getname then return end
+  if not (svo.conf and svo.conf.ndbapi) then return "off" end
   if type(name) ~= "string" then return end
 
   name = name:lower():title()
@@ -244,11 +252,11 @@ function ndb.lookup(name, force)
 
   -- seen even when no lookup is made, so the HONORS route still covers them
   api.seen[name] = true
-  if api.stopped then return end
+  if api.stopped then return "stopped" end
   if force then api.gaveup[name] = nil end
-  if api.gaveup[name] then return end
-  if api.queued[name] then return end
-  if not force and fresh(name) then return end
+  if api.gaveup[name] then return "gaveup" end
+  if api.queued[name] then return "queued" end
+  if not force and fresh(name) then return "fresh" end
 
   api.queued[name] = true
   if force then
@@ -257,6 +265,7 @@ function ndb.lookup(name, force)
     api.queue[#api.queue + 1] = name
   end
   api.pump()
+  return "queued"
 end
 
 -- kept for scripts that called the old lookup
@@ -273,14 +282,18 @@ function api.notfoundname(name)
   end
 end
 
+-- The API says "no such character" with a 403, which downloaderror handles.
+-- A 200 reply that isn't a character record says nothing about the name, so
+-- it is a failure like any other, retried and counted.
 function api.gotcharacter(name, t)
-  api.queued[name] = nil
-  api.tries[name] = nil
   if t.error or type(t.name) ~= "string" then
-    api.notfoundname(name)
+    api.failed(name, "a reply that isn't a character record")
     return
   end
 
+  api.errors = 0
+  api.queued[name] = nil
+  api.tries[name] = nil
   local record, hidden = ndb.api_record(name, t)
   api.hiddencity[name] = hidden or nil
   db:merge_unique(ndb.db.people, {record})
@@ -313,20 +326,16 @@ end
 
 -- Whether a download error is the API's own answer for a name it doesn't
 -- know. Qt words an HTTP error "Error transferring <url> - server replied:
--- <reason>", and the API's reply for an unknown name is a 403 (Forbidden), or
--- a 404 (Not Found). A host-level error - "Host api.achaea.com not found",
--- "Connection refused", a timeout - has no "server replied:" and is an outage.
+-- <reason>", and the API's reply for an unknown name is a 403 (Forbidden). A
+-- 404 (Not Found) is taken the same way. A host-level error - "Host
+-- api.achaea.com not found", "Connection refused", a timeout - has no "server
+-- replied:" and is an outage.
 local function nosuchcharacter(message)
   local reason = message:match("server replied:%s*(.*)$")
   if not reason then return false end
-  reason = reason:lower()
-  for _, known in ipairs({"forbidden", "not found"}) do
-    -- the url may follow the reason, so match a whole word at the start
-    if reason:sub(1, #known) == known and (#reason == #known or reason:sub(#known + 1, #known + 1):find("%s")) then
-      return true
-    end
-  end
-  return false
+  -- the url may follow the reason, so match a whole word at the start
+  reason = reason:lower() .. " "
+  return reason:find("^forbidden%s") ~= nil or reason:find("^not found%s") ~= nil
 end
 
 local function downloaderror(...)
@@ -350,9 +359,10 @@ local function downloaderror(...)
   message = table.concat(message, " ")
 
   -- the API answers a name it doesn't know with a 403, "Character not found"
+  -- It doesn't clear the error count: a blanket block answers every request
+  -- with a 403 too, and if those cleared it the failed polls of who is online
+  -- in between would never add up to a stop.
   if entry.key ~= ONLINE and nosuchcharacter(message) then
-    api.errors = 0
-    api.tries[entry.key] = nil
     api.notfoundname(entry.key)
     api.pump()
     return
@@ -378,8 +388,8 @@ function ndb.downloaded_file(event, ...)
     return
   end
 
-  api.errors = 0
   if entry.key == ONLINE then
+    api.errors = 0
     api.gotonline(t)
   else
     api.gotcharacter(entry.key, t)

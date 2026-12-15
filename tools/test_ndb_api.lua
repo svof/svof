@@ -2,11 +2,16 @@
 Logic-level test for NameDB's Achaea API lookups:
 `src/scripts/svo (namedb)/NameDB/ndb.downloaded_file.lua` (the queue, the
 parser, the download handlers and the online poll) and `ndb.apievents.lua`
-(what feeds names to it), plus ndb.updatebyhonors and ndb.honors_next from
-`ndb_main_code.lua`, which make HONORS the second step after the API.
+(what feeds names to it), plus ndb.updatebyhonors, ndb.honors_next,
+ndb.cancelhonors and ndb.finished_honors from `ndb_main_code.lua`, which make
+HONORS the second step after the API. Also the `ndb update unranked` alias,
+whois on a name NameDB doesn't know (`ndb.aliases.lua`), turning vconfig
+ndbapi back on (`ndb.configs.lua`), the Immortal HONORS trigger's guard, and
+`ndb.init.lua`'s synchronous pragma and its column upgrades for an old
+database.
 
-The two API files run whole, and the two honours functions are extracted by
-anchor text, all in a stub Mudlet: downloadFile records requests, the test
+The two API files run whole, the honours functions are extracted by anchor
+text, and the other files run whole, all in a stub Mudlet: downloadFile records requests, the test
 answers them through ndb.downloaded_file, tempTimer timers fire when the test
 says so, and the database is a table. So it is what ships, and it proves
 nothing about Mudlet's download events, the game or the API itself. The
@@ -39,6 +44,8 @@ local eventsrc = read_file(DIR .. "ndb.apievents.lua")
 local mainsrc = read_file(DIR .. "ndb_main_code.lua")
 local honorsblock = extract(mainsrc, "function ndb.updatebyhonors()", DIR .. "ndb_main_code.lua")
   .. extract(mainsrc, "function ndb.honors_next(argument)", DIR .. "ndb_main_code.lua")
+  .. extract(mainsrc, "function ndb.cancelhonors(quietly)", DIR .. "ndb_main_code.lua")
+  .. extract(mainsrc, "function ndb.finished_honors(event, name, type)", DIR .. "ndb_main_code.lua")
 
 -- Mudlet's own string:title
 function string.title(self) return (self:gsub("^%l", string.upper, 1)) end
@@ -153,7 +160,7 @@ end
 -- One fresh stub world, with the real files loaded into it.
 local function world()
   local w = {now = 1000000, timers = {}, nexttimer = 0, requests = {}, files = {}, events = {},
-    echoes = {}, people = {}, honored = {}}
+    echoes = {}, cechoes = {}, people = {}, honored = {}}
 
   local function load_into(src, name, env)
     local chunk, err
@@ -180,10 +187,16 @@ local function world()
       for k, v in pairs(rec) do row[k] = v end
     end
   end
-  function dbstub:fetch() -- every non-immortal with xp_rank -1, which is all updatebyhonors asks for
+  -- one db:eq query, as the ndb update unranked alias asks; anything else is
+  -- every non-immortal with xp_rank -1, which is all updatebyhonors asks for
+  function dbstub:fetch(_, query)
     local rows = {}
     for _, row in pairs(people) do
-      if row.immortal ~= 1 and row.xp_rank == -1 then rows[#rows + 1] = row end
+      if query then
+        if row[query.field] == query.value then rows[#rows + 1] = row end
+      elseif row.immortal ~= 1 and row.xp_rank == -1 then
+        rows[#rows + 1] = row
+      end
     end
     table.sort(rows, function(a, b) return a.name < b.name end)
     return rows
@@ -197,13 +210,21 @@ local function world()
   function svo.echofn(fmt, ...) w.echoes[#w.echoes + 1] = string.format(fmt, ...) end
   function svo.oneconcat(t) local k = {} for n in pairs(t) do k[#k + 1] = n end table.sort(k) return table.concat(k, ", ") end
   svo.getDefaultColorNums = {0, 0, 0}
+  function svo.showprompt() end
+  function svo.getDefaultColor() return "" end
+  function svo.deleteLineP() end
+  svo.options = {}
+  svo.config = {setoption = function(name, option) svo.options[name] = option end}
 
-  local ndb = {db = {people = {api_checked = "api_checked", name = "name", immortal = "immortal", xp_rank = "xp_rank"}}}
+  local ndb = {db = {people = {api_checked = "api_checked", name = "name", immortal = "immortal", xp_rank = "xp_rank"}},
+    valid = {cities = {}}}
   function ndb.getname(name) return people[name] end
   function ndb.exists(name) return people[name] ~= nil end
   function ndb.fixed_set(field, value, query) if people[query.value] then people[query.value][field] = value end end
   function ndb.honors(name) w.honored[#w.honored + 1] = name end
   function ndb.showhonorswindow() end
+  function ndb.hidehonorswindow() end
+  function ndb.getclasses() return {} end
 
   local gmcp = {}
   local env = {
@@ -226,6 +247,8 @@ local function world()
     end},
     os = {time = function() return w.now end, remove = function(file) w.files[file] = nil end},
     echo = function() end, setFgColor = function() end, setUnderline = function() end, echoLink = function() end,
+    cecho = function(s) w.cechoes[#w.cechoes + 1] = s end, fg = function() end, resetFormat = function() end,
+    deselect = function() end, disableTrigger = function() end,
     seconds2human = function(s) return 0, 0, s end,
     table = setmetatable({size = function(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end},
       {__index = table}),
@@ -236,7 +259,9 @@ local function world()
   load_into(eventsrc, "ndb.apievents", env)
   load_into(honorsblock, "honors functions", env)
 
-  w.ndb, w.svo, w.gmcp, w.api = ndb, svo, gmcp, ndb.api
+  w.ndb, w.svo, w.gmcp, w.api, w.db = ndb, svo, gmcp, ndb.api, dbstub
+  -- runs another shipped file in this world
+  function w.load(src, name) load_into(src, name, env) end
 
   -- the requests not answered yet, as names (or "online")
   function w.pending()
@@ -434,6 +459,11 @@ do
     -- a different name each round: a name that failed too often is dropped
     local names = {}
     for n in w.pending():gmatch("%w+") do names[#names + 1] = n end
+    if round == 2 then
+      local again = {}
+      for _, n in ipairs(names) do again[n] = true end
+      ok(again.Bravo and again.Charlie, "the names that failed during the pause are asked again after it")
+    end
     w.fail(names[round - 1], "Connection refused")
     waits[#waits + 1] = w.timers[w.api.resume] and w.timers[w.api.resume].seconds
   end
@@ -640,26 +670,26 @@ do
   eq(w.svo.oneconcat(w.ndb.honorslist), "Another, Newone", "but the new name is left to HONORS")
 end
 
--- 12d. ndb update unranked only asks for everyone when HONORS can follow.
+-- 12d. ndb update unranked sends HONORS the names it reset, and only those:
+-- not every other xp_rank -1 row in the database.
 do
   local aliassrc = read_file("src/aliases/svo (namedb)/NameDB/(ndb_update_unranked)_Re-check_all_unranked_players.lua")
-  local function run(usehonors)
-    local ndb = {db = {people = {name = "name", xp_rank = "xp_rank"}}}
-    local env = {ndb = ndb, svo = {conf = {usehonors = usehonors}, echof = function() end, showprompt = function() end},
-      db = {fetch = function() return {} end, eq = function() end, merge_unique = function() end},
-      raiseEvent = function() end, ipairs = ipairs, pairs = pairs, table = table}
-    local chunk
-    if setfenv then
-      chunk = assert(loadstring(aliassrc, "ndb update unranked"))
-      setfenv(chunk, env)
-    else
-      chunk = assert(load(aliassrc, "ndb update unranked", "t", env))
-    end
-    chunk()
-    return ndb.honorseveryone
+  for _, usehonors in ipairs({true, false}) do
+    local w = world()
+    w.svo.conf.usehonors, w.svo.conf.autocheck = usehonors, false
+    w.people.Unrankeda = {name = "Unrankeda", city = "rogue", immortal = 0, xp_rank = -2, api_checked = 0}
+    w.people.Unrankedb = {name = "Unrankedb", city = "rogue", immortal = 0, xp_rank = -2, api_checked = 0}
+    w.people.Stranger = {name = "Stranger", city = "rogue", immortal = 0, xp_rank = -1, api_checked = 0}
+    w.ndb.known = {Unrankeda = true, Unrankedb = true, Stranger = true}
+    w.load(aliassrc, "ndb update unranked")
+    local label = usehonors and "with usehonors on" or "with usehonors off"
+    eq(w.people.Unrankeda.xp_rank, -1, label .. ", ndb update unranked resets the unranked")
+    eq(w.ndb.honorseveryone, nil, label .. ", it doesn't ask HONORS for everyone")
+    w.svo.conf.usehonors = true
+    w.ndb.updatebyhonors()
+    eq(w.svo.oneconcat(w.ndb.honorslist), "Unrankeda, Unrankedb",
+      label .. ", HONORS gets the names it reset and not an unrelated never-honored one")
   end
-  eq(run(true), true, "with usehonors on, ndb update unranked asks HONORS for everyone")
-  eq(run(false), nil, "with usehonors off it leaves the flag clear, so turning it on later queues nobody")
 end
 
 -- 12e. One name that always fails is dropped after its retries, without
@@ -689,42 +719,215 @@ do
   eq(w.requested("Alpha.json"), 5, "unless forced")
 end
 
+-- 12f. Logging in again gives the names dropped last session another go.
+do
+  local w = world()
+  w.ndb.lookup("Alpha")
+  local fail500 = "Error transferring http://api.achaea.com/characters/Alpha.json - server replied: Internal Server Error"
+  for _ = 1, 3 do
+    w.fail("Alpha", fail500)
+    w.resume()
+  end
+  w.fail("Alpha", fail500)
+  ok(w.api.gaveup.Alpha, "a name that kept failing is dropped")
+  w.api.tries.Bravo = 2 -- a name partway to being dropped
+  w.ndb.apievents("gmcp.Char.Name")
+  eq(w.api.gaveup.Alpha, nil, "logging in forgets the dropped names")
+  eq(w.api.tries.Bravo, nil, "and the failure counts of the rest")
+  w.ndb.lookup("Alpha")
+  eq(w.pending(), "Alpha", "so the name is asked about again")
+end
+
+-- 12g. A blanket block answers every request with a 403. The poll of who is
+-- online can't be "no such character", so it fails each time, and the 403s
+-- for names in between mustn't wipe that count: lookups still stop.
+do
+  local w = world()
+  w.api.online = true
+  local forbidden = "Error transferring %s - server replied: Forbidden"
+  for _, n in ipairs({"Alpha", "Bravo", "Charlie", "Delta", "Echo"}) do
+    w.resume()
+    w.ndb.lookup(n)
+    for name in w.pending():gmatch("%w+") do w.fail(name, forbidden:format(name)) end
+    w.api.poll()
+    w.fail("online", forbidden:format("http://api.achaea.com/characters.json"))
+  end
+  eq(w.api.stopped, true, "five failed polls stop lookups, whatever 403s came between them")
+  eq(w.api.errors, 5, "every failed poll counted")
+end
+
+-- 12h. A 200 reply that isn't a character record isn't an answer about the
+-- name: it is a failure, retried and counted.
+do
+  local w = world()
+  w.people.Alpha = {name = "Alpha", city = "rogue", immortal = 0, xp_rank = -1, api_checked = 0}
+  w.ndb.lookup("Alpha")
+  w.answer("Alpha", "{}")
+  eq(w.people.Alpha.api_checked, 0, "an empty reply doesn't mark the name checked")
+  eq(w.api.notfound.Alpha, nil, "or record it as not found")
+  eq(w.api.errors, 1, "it counts as a failure")
+  w.resume()
+  eq(w.pending(), "Alpha", "and the name is asked again")
+  w.answer("Alpha", '{"count":0,"characters":[]}')
+  eq(w.api.errors, 2, "another reply without a name counts again, not reset by being JSON")
+end
+
+-- 12i. whois on someone NameDB doesn't know says what will happen next.
+do
+  local aliassrc = read_file(DIR .. "ndb.aliases.lua")
+  local function whois(setup)
+    local w = world()
+    w.load(aliassrc, "ndb.aliases")
+    setup(w)
+    w.ndb.showwhois("stranger")
+    return w, w.echoes[#w.echoes] or ""
+  end
+  local w, said = whois(function() end)
+  ok(said:find("looking them up", 1, true), "with the API on, whois says it's looking them up: " .. said)
+  eq(w.pending(), "Stranger", "and does")
+  w, said = whois(function(v) v.api.stopped = true end)
+  ok(said:find("stopped", 1, true) and not said:find("looking them up", 1, true),
+    "with lookups stopped it says so, and promises no lookup: " .. said)
+  w, said = whois(function(v) v.svo.conf.ndbapi = false end)
+  ok(said:find("ndbapi", 1, true) and not said:find("looking them up", 1, true),
+    "with the API off it says so: " .. said)
+
+  -- the soldier mark beside the city
+  local function soldier(city_soldier, army_rank)
+    local v = world()
+    v.load(aliassrc, "ndb.aliases")
+    v.people.Soldier = {name = "Soldier", gender = "female", immortal = 0, guild = "", city = "Eleusis", city_rank = 3,
+      city_soldier = city_soldier, army_rank = army_rank, order = "", mark = "", class = "", infamous = -1,
+      level = 50, xp_rank = -1, might = -1, combat_rank = -1, combat_rating = -1, dragon = 0, race = "",
+      birth_day = 0, birth_hidden = -1, importance = 0, cityenemy = 0, houseenemy = 0, orderenemy = 0, iff = 2, notes = ""}
+    v.ndb.showwhois("Soldier")
+    for _, line in ipairs(v.cechoes) do
+      local mark = line:match("City:%s+Eleusis %(cr3%)(.-)\n")
+      if mark then return mark end
+    end
+  end
+  eq(soldier(-1, -1), "", "someone never honored has no soldier mark")
+  eq(soldier(-2, 4), " (S, ar4)", "a soldier with an army rank shows it")
+  eq(soldier(-2, -1), " (S)", "a soldier without one shows (S)")
+end
+
+-- 12j. Turning vconfig ndbapi back on undoes a stop.
+do
+  local configsrc = read_file(DIR .. "ndb.configs.lua")
+  local w = world()
+  w.db.fetch_sql = function() return nil end
+  w.load(configsrc, "ndb.configs")
+  w.ndb.configs()
+  w.api.online = true
+  w.api.stopped, w.api.errors = true, 5
+  w.svo.options.ndbapi.onenabled()
+  eq(w.api.stopped, nil, "turning ndbapi on lets lookups start again")
+  eq(w.api.errors, 0, "with the error count cleared")
+  eq(w.requested("characters.json"), 1, "and fetches who is online, as it says it will")
+end
+
+-- 12k. HONORS for everyone ends with the run: cancelling it, or finishing.
+do
+  local w = world()
+  w.ndb.honorseveryone, w.ndb.honorslist = true, {Alpha = true}
+  w.ndb.cancelhonors(true)
+  eq(w.ndb.honorseveryone, nil, "ndb.cancelhonors clears honorseveryone")
+
+  w.ndb.honorseveryone, w.ndb.honorslist = true, {}
+  w.ndb.finished_honors("NameDB finished honors", "Alpha", "quiet")
+  eq(w.ndb.honorseveryone, nil, "ndb.finished_honors clears it once the list is empty")
+end
+
+-- 12l. The Immortal line only counts during an HONORS NameDB started.
+do
+  local immortalsrc = read_file("src/triggers/svo (namedb)/Data Capture/Honors on a person/Immortal.lua")
+  local w = world()
+  local merged = 0
+  local merge = w.db.merge_unique
+  w.db.merge_unique = function(self, ...) merged = merged + 1 return merge(self, ...) end
+  w.ndb.honorsname, w.ndb.honorsid = "Alpha", nil
+  w.load(immortalsrc, "Immortal")
+  eq(merged, 0, "with no HONORS of NameDB's running, the line marks nobody a god")
+  w.ndb.honorsid = 1
+  w.load(immortalsrc, "Immortal")
+  eq(merged, 1, "during one it marks the person honored")
+  eq(w.people.Alpha and w.people.Alpha.immortal, 1, "as a god")
+end
+
 -- 13. ndb.init turns synchronous off outside a transaction. SQLite refuses the
 -- pragma inside one, db:create leaves the connection in one, and sent there
 -- it did nothing: every NameDB commit flushed to disk (about 400 ms each in
 -- Mudlet on Windows, measured 2026-11-13).
+-- It also adds the columns a database from before this version lacks, before
+-- the classes triggers that need one of them.
 do
   local initsrc = read_file(DIR .. "ndb.init.lua")
-  local calls, autocommit = {}, false
-  local conn = {}
-  function conn:commit() calls[#calls + 1] = "commit" return true end
-  function conn:setautocommit(on) autocommit = on calls[#calls + 1] = "autocommit " .. tostring(on) return true end
-  function conn:execute(q)
-    if q:lower():find("pragma synchronous", 1, true) then
-      calls[#calls + 1] = "pragma, autocommit " .. tostring(autocommit)
+  -- rows: what the first db:fetch returns; pragmafails: the pragma's execute
+  -- fails the way LuaSQL's does, nil and a message
+  local function run(rows, pragmafails)
+    local calls, cechoes, autocommit, fetches = {}, {}, false, 0
+    local conn = {}
+    function conn:commit() calls[#calls + 1] = "commit" return true end
+    function conn:setautocommit(on) autocommit = on calls[#calls + 1] = "autocommit " .. tostring(on) return true end
+    function conn:execute(q)
+      if q:lower():find("pragma synchronous", 1, true) then
+        calls[#calls + 1] = "pragma, autocommit " .. tostring(autocommit)
+        if pragmafails then return nil, "Safety level may not be changed inside a transaction" end
+      elseif q:find("^ALTER TABLE") then
+        calls[#calls + 1] = "alter " .. q:match('ADD COLUMN "([%w_]+)"')
+      elseif q:find("^CREATE TRIGGER") then
+        calls[#calls + 1] = "create trigger"
+      end
+      return 0
     end
-    return 0
+    local dbstub = {__conn = {namedb = conn}}
+    function dbstub:create() return {people = {}} end
+    function dbstub:fetch()
+      fetches = fetches + 1
+      return fetches == 1 and rows or {}
+    end
+    function dbstub:eq() end
+    local ndb = {}
+    local env = setmetatable({db = dbstub, ndb = ndb, tempTimer = function() end,
+      cecho = function(s) cechoes[#cechoes + 1] = s end, ipairs = ipairs, next = next}, {__index = _G})
+    local chunk
+    if setfenv then
+      chunk = assert(loadstring(initsrc, "ndb.init"))
+      setfenv(chunk, env)
+    else
+      chunk = assert(load(initsrc, "ndb.init", "t", env))
+    end
+    chunk()
+    return calls, cechoes, ndb
   end
-  local dbstub = {__conn = {namedb = conn}}
-  function dbstub:create() return {people = {}} end
-  function dbstub:fetch() return {} end
-  function dbstub:eq() end
-  local env = setmetatable({db = dbstub, ndb = {}, tempTimer = function() end, cecho = function() end,
-    ipairs = ipairs, next = next}, {__index = _G})
-  local chunk
-  if setfenv then
-    chunk = assert(loadstring(initsrc, "ndb.init"))
-    setfenv(chunk, env)
-  else
-    chunk = assert(load(initsrc, "ndb.init", "t", env))
-  end
-  chunk()
+
+  local calls, cechoes = run({})
   local pragma, after
   for i, c in ipairs(calls) do
     if c:find("^pragma") then pragma = c after = calls[i + 1] end
   end
   eq(pragma, "pragma, autocommit true", "ndb.init sends the synchronous pragma outside a transaction")
   eq(after, "autocommit false", "and puts the connection back the way db:create left it")
+  eq(#cechoes, 0, "and says nothing when it takes")
+
+  calls, cechoes = run({}, true)
+  ok(cechoes[1] and cechoes[1]:find("synchronous", 1, true), "a refused pragma is reported, not ignored")
+
+  -- a row from before army_rank, api_checked and classes: every other column there
+  local old = {name = "Oldtimer", order = "", race = "", dragon = 0, mark = "", combat_rank = -1, combat_rating = -1,
+    city_soldier = -1, birth_day = 0, birth_month = 0, birth_year = 0, birth_hidden = -1, arms = "", divorces = 0,
+    infamous = -1, motto = "", warcry = "", level = -1}
+  local ndb
+  calls, cechoes, ndb = run({old})
+  local alters, firsttrigger, lastalter = {}, nil, 0
+  for i, c in ipairs(calls) do
+    local column = c:match("^alter (.+)")
+    if column then alters[#alters + 1] = column lastalter = i end
+    if c == "create trigger" and not firsttrigger then firsttrigger = i end
+  end
+  eq(table.concat(alters, ","), "army_rank,api_checked,classes", "an old database gets the three new columns")
+  ok(firsttrigger and lastalter < firsttrigger, "before the classes triggers are created")
+  ok(ndb.known and ndb.known.Oldtimer, "and its names count as known at load")
 end
 
 if #failures == 0 then

@@ -8,6 +8,8 @@ function ndb.apievents(event, arg)
   if event == "gmcp.Char.Name" then
     api.online = true
     api.stopped, api.errors = nil, 0
+    -- the names dropped for failing too often get another go each session
+    api.gaveup, api.tries = {}, {}
     -- let the login settle before the first fetch
     tempTimer(5, function() api.poll() end)
 

@@ -112,6 +112,30 @@ add(db, "Foxtrot", "magi")
 update(db, "Foxtrot", **{"class": "mag"})
 eq(classes(db, "Foxtrot"), "magi,mag", "a name that is part of a known one is still new")
 
+# a new person whose class arrives as written elsewhere: capitalised, or dragon
+db = fresh()
+add(db, "Golf", "Monk")
+eq(classes(db, "Golf"), "monk", "a capitalised class on insert is stored lower-case")
+add(db, "Hotel", "Dragon")
+eq(classes(db, "Hotel"), "", "a dragon on insert adds no class")
+
+# the order ndb.init needs: the triggers on a table that has no classes column
+# yet (a database from before it) break every class write, so the column has
+# to be added first
+db = sqlite3.connect(":memory:")
+db.execute('CREATE TABLE people ("_row_id" INTEGER PRIMARY KEY AUTOINCREMENT, '
+           '"name" TEXT NULL DEFAULT "", "class" TEXT NULL DEFAULT "", '
+           '"city" TEXT NULL DEFAULT "", UNIQUE ("name") ON CONFLICT REPLACE)')
+for sql in statements[:2]:
+    db.execute(sql)
+try:
+    add(db, "India", "monk")
+    error = None
+except sqlite3.OperationalError as e:
+    error = str(e)
+eq(error is not None and error.startswith("no such column:") and "classes" in error, True,
+   "with the triggers on a table without classes, a class write fails (%s)" % error)
+
 if failures:
     print("%d of %d checks FAILED:" % (len(failures), checks))
     for f in failures:

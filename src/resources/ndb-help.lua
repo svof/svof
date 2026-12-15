@@ -33,7 +33,7 @@
   {
     term = "vconfig ndbapi yep/nope",
     definition = {
-      "Sets whenever NameDB should look people up on the Achaea API: everyone online, everyone in your room or talking on a channel, and everyone on a list NameDB reads, at most once a day each. The API gives their city, house, class and level, and says who the gods are, without spending equilibrium. With usehonors on, honors then adds what only honors shows, starting with people whose city the API hides."
+      "Sets whenever NameDB should look people up on the Achaea API: everyone online, everyone in your room or talking on a channel, and everyone on a list NameDB reads, at most once a day each. The API gives their city, house, class and level, and says who the gods are, without spending equilibrium. With usehonors and autocheck both on, honors then runs on its own and adds what only honors shows, starting with people whose city the API hides."
     }
   },
   {

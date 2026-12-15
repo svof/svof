@@ -34,8 +34,8 @@ ndb.schema = {
     warcry        = "",
     infamous      = -1, -- -1 default, 0 not infamous, 1 nearly, 2-7 infamous
     army_rank     = -1, -- -1 default, > 0 the number HONORS gives a city soldier's rank
-    classes       = "", -- every class seen, comma-separated; class is the current one
-    api_checked   = 0, -- 0 never, else os.time() of the last Achaea API lookup
+    classes       = "", -- every class seen, lower-case, comma-separated, dragon left out; class is the current one
+    api_checked   = 0, -- 0 never, else os.time() of the last Achaea API answer
 
     _unique     = {"name"},
     _violations = "REPLACE"
@@ -71,13 +71,17 @@ function ndb.init()
   -- http://www.sqlite.org/pragma.html#pragma_synchronous
   -- SQLite refuses to change this inside a transaction, and db:create leaves
   -- the connection in one, so the pragma only takes with autocommit on for a
-  -- moment. Sent inside the transaction it was refused without a word: every
-  -- NameDB commit flushed to disk, about 400 ms each in Mudlet on Windows.
+  -- moment. Sent inside the transaction it was refused with an error nothing
+  -- checked: every NameDB commit flushed to disk, about 400 ms each in Mudlet
+  -- on Windows.
   local conn = db.__conn["namedb"]
   conn:commit()
   conn:setautocommit(true)
-  conn:execute("pragma synchronous = OFF")
+  local synced, syncerr = conn:execute("pragma synchronous = OFF")
   conn:setautocommit(false)
+  if not synced then
+    cecho("(namedb): couldn't turn synchronous writes off ("..tostring(syncerr).."), so saving to NameDB will be slow.\n")
+  end
 
   -- automigration by db: doesn't work anymore because LuaSQL bugs out on the pragma statement
   -- so if there was any data at all in the db, see if any of it needs to be added

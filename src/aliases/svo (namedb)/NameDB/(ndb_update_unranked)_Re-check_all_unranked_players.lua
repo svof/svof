@@ -21,7 +21,9 @@ for i = 1, #names do
 end
 
 db:merge_unique(ndb.db.people, temp_name_list)
--- everyone it named, not only the people seen this session
--- only when a HONORS run can follow: with usehonors off nothing would clear it
-if svo.conf.usehonors then ndb.honorseveryone = true end
+-- the names it reset count as seen, so the honors queue takes them along with
+-- the people seen this session, and not every other name never honored
+if ndb.api then
+  for i = 1, #names do ndb.api.seen[names[i]] = true end
+end
 raiseEvent("NameDB got new data")

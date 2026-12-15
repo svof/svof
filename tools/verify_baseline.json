@@ -54,7 +54,7 @@
     },
     {
       "id": "added|Script|svo (namedb)|NameDB/ndb.support/ndb.apievents",
-      "digest": "e1307a036b7d1088",
+      "digest": "c06f83a8c235b6cd",
       "text": "Script   svo (namedb) NameDB/ndb.support/ndb.apievents [only in the package]"
     },
     {
@@ -1014,7 +1014,7 @@
     },
     {
       "id": "item|Alias|svo (namedb)|NameDB/(ndb update unranked) Re-check all unranked players|script",
-      "digest": "950d144653bdaa3b",
+      "digest": "c6765fec9626ee84",
       "text": "Alias    svo (namedb) NameDB/(ndb update unranked) Re-check all unranked players [script]"
     },
     {
@@ -1249,7 +1249,7 @@
     },
     {
       "id": "item|Script|svo (namedb)|NameDB/ndb.aliases|script",
-      "digest": "dfc34e5e64802c9e",
+      "digest": "163a944587ac275b",
       "text": "Script   svo (namedb) NameDB/ndb.aliases [script]"
     },
     {
@@ -1259,12 +1259,12 @@
     },
     {
       "id": "item|Script|svo (namedb)|NameDB/ndb.init|script",
-      "digest": "8af27c6b38223bb1",
+      "digest": "2c22e9f56ae588a5",
       "text": "Script   svo (namedb) NameDB/ndb.init [script]"
     },
     {
       "id": "item|Script|svo (namedb)|NameDB/ndb.support/ndb.configs|script",
-      "digest": "0eb2d615b6d0e087",
+      "digest": "5afb26d3dc583481",
       "text": "Script   svo (namedb) NameDB/ndb.support/ndb.configs [script]"
     },
     {
@@ -1274,7 +1274,7 @@
     },
     {
       "id": "item|Script|svo (namedb)|NameDB/ndb.support/ndb.downloaded_file|script",
-      "digest": "c610cceb4cf48c9d",
+      "digest": "68ea7b82d7d97c48",
       "text": "Script   svo (namedb) NameDB/ndb.support/ndb.downloaded_file [script]"
     },
     {

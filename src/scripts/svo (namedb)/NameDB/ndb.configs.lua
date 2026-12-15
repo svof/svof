@@ -55,6 +55,8 @@ function ndb.configs()
     vconfig2string = true,
     onenabled = function ()
       svo.echof("<0,250,0>Will%s look people up on the Achaea API, which tells NameDB their city, house, class and level without an honors.", svo.getDefaultColor())
+      -- turning it on again is a fresh start, as logging in is
+      if ndb.api then ndb.api.stopped, ndb.api.errors = nil, 0 end
       if ndb.api and ndb.api.poll then ndb.api.poll() end
     end,
     ondisabled = function ()
