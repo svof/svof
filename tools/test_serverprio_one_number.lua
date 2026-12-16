@@ -195,7 +195,10 @@ do
   local w = serverside_on("Magi")
   local slick = w.svo.dict.slickness
 
-  -- herb to the top, above its smoke position: one number, 1
+  -- herb to the top, above its smoke position: one number, 1. Smoke goes
+  -- to the bottom first: the default order leaves ties that sort differently
+  -- from run to run, so slickness could start first on smoke
+  slick.smoke.aspriority = -1000
   slick.herb.aspriority = top(w, "herb") + 1
   check("Magi: slickness is lower on smoke than herb now", normal_position(w, "smoke") > 1)
   local got = resync(w)
@@ -231,6 +234,99 @@ do
     check("Magi, no serverpriobalance: " .. set .. " gets one slickness number", #got == 1, table.concat(got, ", "))
     check("Magi, no serverpriobalance: " .. set .. "'s is the larger of herb and smoke", got[1] == want,
       describe(got[1], herb, smoke))
+  end
+end
+
+-- ===== only slickness's number differs from its one place =====
+
+-- every affliction's position on each sync balance, by action, for a
+-- curingset: places[action][balance] = position, capped at 25
+local function places(w, slow)
+  local found = {}
+  for _, balance in ipairs(BALANCES) do
+    local list
+    if slow then
+      list = {}
+      for _, item in ipairs(w.svo.prio.getsortedlist("slowcuring")) do
+        local action, itembalance = item:match("^(.+)_([^_]+)$")
+        if itembalance == balance then list[#list + 1] = action end
+      end
+    else
+      list = w.svo.prio.getsortedlist(balance)
+    end
+    for index, action in pairs(w.svo.sk.splitdefs(balance, list)) do
+      if w.svo.dict[action].aff then
+        found[action] = found[action] or {}
+        found[action][balance] = index > 25 and 25 or index
+      end
+    end
+  end
+  return found
+end
+
+-- every affliction but slickness that has one sync-balance place gets that
+-- place as its number, in both curingsets
+local function check_single_places(label, w)
+  local sends = affliction_sends(w.sent)
+  for _, set in ipairs({ "normal", "slowcuring" }) do
+    for action, where in pairs(places(w, set == "slowcuring")) do
+      local name = w.svo.dict[action].gamename or action
+      local got = sends[set] and sends[set][name]
+      local only, count = nil, 0
+      for _, position in pairs(where) do only, count = position, count + 1 end
+      if action ~= "slickness" and count == 1 and got then
+        check(label .. ": " .. set .. " sends " .. name .. " its one place", #got == 1 and got[1] == tostring(only),
+          table.concat(got, ", ") .. " for place " .. tostring(only))
+      end
+    end
+  end
+end
+
+do
+  check_single_places("Magi, default prios", serverside_on("Magi"))
+
+  -- stupidity to the top of its herb slowcuring place, before the first sync
+  local function stupidity_first(w)
+    local highest = 0
+    for _, entry in pairs(w.svo.dict) do
+      if type(entry) == "table" and type(entry.herb) == "table" and entry.herb.spriority then
+        highest = math.max(highest, entry.herb.spriority)
+      end
+    end
+    w.svo.dict.stupidity.herb.spriority = highest + 1
+  end
+  check_single_places("Magi, stupidity first on slowcuring", serverside_on("Magi", stupidity_first))
+
+  -- and resynced, with the whole slowcuring list on focus places above it
+  local w = serverside_on("Magi")
+  stupidity_first(w)
+  local from = #w.sent + 1
+  w.svo.sk.handleserversideswitch()
+  settle(w)
+  local got = affliction_sends(w.sent, from).slowcuring
+  got = got and got.stupidity or {}
+  check("Magi: stupidity to the top of slowcuring herb resyncs one number, 1", #got == 1 and got[1] == "1",
+    table.concat(got, ", "))
+end
+
+-- ===== vshow shows the number the sync sends =====
+
+do
+  -- Lua 5.1 has math.log10, which the priority list's column widths use
+  math.log10 = math.log10 or function(x) return math.log(x, 10) end
+
+  local w = serverside_on("Magi")
+  local sent = affliction_sends(w.sent).normal.slickness[1]
+  for _, balance in ipairs({ "herb", "smoke" }) do
+    local from = #w.echoes + 1
+    w.svo.printorder(balance)
+    local shown
+    for i = from, #w.echoes do
+      local number, name = w.echoes[i]:match("%(svo%s+%d+|ss aff%s+(%d+)%)%s+(.-)%s*$")
+      if name == "slickness" then shown = number end
+    end
+    check("Magi: vshow " .. balance .. " lists slickness with the number the sync sends", shown == sent,
+      tostring(shown) .. ", sent " .. tostring(sent))
   end
 end
 

@@ -989,10 +989,23 @@ function svo.printorder(balance, limited_around)
   end
 
   local list = svo.prio.getsortedlist(balance)
-  local temp_affs, temp_defs = sk.splitdefs(balance, list)
   local raffs, rdefs = {}, {}
-  for index, aff in pairs(temp_affs) do raffs[aff] = index end
-  for index, def in pairs(temp_defs) do rdefs[def] = index end
+  local onsync = false
+  for _, syncbalance in ipairs(sk.syncbalances) do onsync = onsync or syncbalance == balance end
+  if conf.serverside and onsync then
+    -- the sync's own numbers: an affliction on several balances shows the
+    -- one position it sends, not this balance's
+    local neworderbals = {}
+    for _, syncbalance in ipairs(sk.syncbalances) do
+      neworderbals[syncbalance] = svo.prio.getsortedlist(syncbalance)
+    end
+    local split = sk.splitserverprios(neworderbals)[balance]
+    raffs, rdefs = split.affs, split.defs
+  else
+    local temp_affs, temp_defs = sk.splitdefs(balance, list)
+    for index, aff in pairs(temp_affs) do raffs[aff] = index end
+    for index, def in pairs(temp_defs) do rdefs[def] = index end
+  end
 
   if limited_around then
     svo.echofn("(")

@@ -149,13 +149,27 @@ function sk.sendpriorityignore(action, balance, rignoreaffs, rignoredefs, cache,
   svo.sendcuringprio(gamename .. " " .. priority, istype, slow)
 end
 
+-- the balances a curingset syncs: the importables without slowcuring. The
+-- slowcuring list also holds focus, happened and tempmap places, which
+-- the game has no priority for, so they never enter a split
+sk.syncbalances = {'herb', 'smoke', 'salve', 'sip', 'purgative', 'physical', 'moss', 'misc'}
+
+-- the slowcuring list split by balance, narrowed to the sync balances
+function sk.splitsyncbals(list)
+  local balances, split = sk.splitbals(list), {}
+  for _, balance in ipairs(sk.syncbalances) do
+    if balances[balance] then split[balance] = balances[balance] end
+  end
+  return split
+end
+
 -- splits every balance of one curingset into afflictions, defences and
 -- ignored ones, each a name - position table. An affliction has one
 -- priority in the game however many balances svof cures it on, so one
 -- with several - slickness, on herb and smoke - gets the position on the
 -- balance its entry names in serverpriobalance. Without one, it gets the
--- least urgent of its positions, so it is never cured ahead of something
--- svof puts above it on any of its balances
+-- least urgent of its positions on the sync balances, so it is never cured
+-- ahead of something svof puts above it on any of them
 function sk.splitserverprios(neworderbals)
   local split, levels, named, dict = {}, {}, {}, svo.dict
 
@@ -210,8 +224,8 @@ function sk.updateserversideprios()
   -- the normal curingset's balances are split together, so an affliction on
   -- two of them gets one number
   local neworderbals = {}
-  for balance in pairs(sk.priosbeforechange) do
-    if balance ~= 'slowcuring' then
+  for _, balance in ipairs(sk.syncbalances) do
+    if sk.priosbeforechange[balance] then
       -- get the new list of prios, sorted in importance
       neworderbals[balance] = svo.prio.getsortedlist(balance)
     end
@@ -231,7 +245,7 @@ function sk.updateserversideprios()
       -- get the new list of prios, sorted in importance
       local neworderslow = svo.prio.getsortedlist(balance)
       -- split the action_balance actions into separate balances
-      local splitslow = sk.splitserverprios(sk.splitbals(neworderslow))
+      local splitslow = sk.splitserverprios(sk.splitsyncbals(neworderslow))
 
       -- if not in slowcuring mode, switch to slowcuring prios first
       for balance, r in pairs(splitslow) do

@@ -538,7 +538,7 @@ jobs:
       - name: test lust serverside priority
         run: lua tools/test_lust_serverprio.lua
 
-      # Gate 1.99998. The serverside sync sends each affliction one number
+      # Gate 1.99992. The serverside sync sends each affliction one number
       # per curingset, in every class: slickness, on herb and smoke, gets its
       # herb position (serverpriobalance), once, and every affliction on more
       # than one balance names its balance. Runs the real loaders
