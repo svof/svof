@@ -20,10 +20,21 @@ of its source (svof_world's patch option), and checks both:
     darkshade's oldhp check reversed, which only an argument shows
   * the model it rests on: which inputs weakness's isadvisable has and what
     it gives in each state, descriptions the same on a second run, and the
-    same whichever order the entries are described in
-  * B.against on this tree against itself finds nothing
+    same whichever order the entries are described in, for Infernal and
+    for Alchemist
+  * what a call leaves behind: a flag in a plain table on svo
+    (svo.ignore.extispicy), the fields of a new affl record (paradox's
+    herb), and the timers and signal handlers it leaves, which are run once
+    and only once; and the limb and affliction names a function is given
+  * B.against on a mutated copy of the source tree finds each mistake that
+    only those show (blackout's and rebounding's timers, paradox's herb, a
+    fizzled salve's limb, extispicy's ignore flag) and nothing else
+  * B.against on this tree against itself finds nothing, and counts the
+    matches that rest on a partial description
 
 It proves the harness, not svof: nothing here is about Mudlet or the game.
+The mutated copies go in the temp directory (TEMP, TMP or TMPDIR) and are
+removed at the end.
 
 Run: lua tools/test_dict_behaviour.lua
 Exits 0 and prints "ALL PASS" on success, exits 1 and prints failures.
@@ -43,26 +54,105 @@ end
 local CLASS = "Infernal"
 local base = B.new({ class = CLASS })
 
--- A copy of svof with edits to the dictionary's source, each a plain-text
--- replacement inside one entry ("\n    <name> = {" up to the next entry),
--- which must appear there exactly once.
-local function patched(edits)
-  return B.new({ class = CLASS, patch = function(name, src)
-    if name ~= "dict" then return src end
-    for _, e in ipairs(edits) do
-      local entry, old, new = e[1], e[2], e[3]
-      local head = "\n    " .. entry .. " = {\n"
-      local s = src:find(head, 1, true)
-      assert(s, "no entry " .. entry .. " in the dictionary")
-      local stop = src:find("\n    [%w_]+ = [{(]", s + #head) or #src
-      local a, b = src:find(old, s, true)
-      assert(a and b <= stop, "not found in " .. entry .. ": " .. old)
-      local again = src:find(old, b + 1, true)
-      assert(not (again and again <= stop), "more than once in " .. entry .. ": " .. old)
-      src = src:sub(1, a - 1) .. new .. src:sub(b + 1)
+-- The dictionary's source with edits, each a plain-text replacement inside
+-- one entry ("\n    <name> = {", or "\n    svo.dict.<name> = {" for one a
+-- skillset adds, up to the next entry), which must appear there exactly
+-- once.
+local function apply_edits(src, edits)
+  for _, e in ipairs(edits) do
+    local entry, old, new = e[1], e[2], e[3]
+    local head = "\n    " .. entry .. " = {\n"
+    local s = src:find(head, 1, true)
+    if not s then
+      head = "\n    svo.dict." .. entry .. " = {\n"
+      s = src:find(head, 1, true)
     end
-    return src
+    assert(s, "no entry " .. entry .. " in the dictionary")
+    local stop = src:find("\n    [%w_.]+ = [{(]", s + #head) or #src
+    local a, b = src:find(old, s, true)
+    assert(a and b <= stop, "not found in " .. entry .. ": " .. old)
+    local again = src:find(old, b + 1, true)
+    assert(not (again and again <= stop), "more than once in " .. entry .. ": " .. old)
+    src = src:sub(1, a - 1) .. new .. src:sub(b + 1)
+  end
+  return src
+end
+
+-- A copy of svof with those edits, for CLASS unless another is given.
+local function patched(edits, class)
+  return B.new({ class = class or CLASS, patch = function(name, src)
+    if name ~= "dict" then return src end
+    return apply_edits(src, edits)
   end })
+end
+
+-- The same edits in a copy of the source tree in a new directory, for
+-- B.against to compare with this one, as compare_dict_behaviour.py has it
+-- do with an older revision. Only what svof_world loads is copied.
+-- -> the directory, ending in a slash
+local world = dofile("tools/svof_world.lua")
+local WINDOWS = package.config:sub(1, 1) == "\\"
+local trees = {}
+local function mutated_tree(edits)
+  local tmp = (os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "/tmp"):gsub("\\", "/"):gsub("/$", "")
+  local root = string.format("%s/dict_behaviour_test_%d_%d_%d/", tmp, os.time(), math.floor(os.clock() * 1000),
+    #trees + 1)
+  trees[#trees + 1] = root
+  local files = { "src/resources/default_prios" }
+  for _, path in ipairs(world.SCRIPTS) do files[#files + 1] = "src/scripts/" .. path end
+  for _, l in ipairs(world.LOADERS) do files[#files + 1] = "src/scripts/" .. l[2] end
+  -- the edits first, so a bad one leaves no directory behind
+  local sources = {}
+  for i, path in ipairs(files) do
+    sources[i] = world.read_file(path)
+    if path:find("Dictionary_of_actions", 1, true) then sources[i] = apply_edits(sources[i], edits) end
+  end
+  local made = {}
+  for i, path in ipairs(files) do
+    local dir = (root .. path):match("^(.*)/[^/]*$")
+    if not made[dir] then
+      made[dir] = true
+      local ok
+      if WINDOWS then ok = os.execute('mkdir "' .. dir:gsub("/", "\\") .. '" 2>nul')
+      else ok = os.execute("mkdir -p '" .. dir .. "'") end
+      assert(ok == true or ok == 0, "could not make " .. dir)
+    end
+    local f = assert(io.open(root .. path, "wb"))
+    f:write(sources[i])
+    f:close()
+  end
+  return root
+end
+local function remove_trees()
+  for _, root in ipairs(trees) do
+    -- only ever one this test made
+    assert(root:find("/dict_behaviour_test_%d+_%d+_%d+/$"))
+    if WINDOWS then os.execute('rmdir /s /q "' .. root:gsub("/", "\\") .. '"')
+    else os.execute("rm -rf '" .. root .. "'") end
+  end
+end
+
+-- B.against on a tree, quietly: -> whether nothing differs, the keys it
+-- says differ (as a set), and the lines it printed
+local function against(root, class, names)
+  local lines, real = {}, print
+  print = function(...)
+    local t = {}
+    for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end
+    lines[#lines + 1] = table.concat(t, "\t")
+  end
+  local ok, same = pcall(B.against, root, { class }, names)
+  print = real
+  if not ok then
+    remove_trees()
+    error(same, 0)
+  end
+  local differ = {}
+  for _, l in ipairs(lines) do
+    local key = l:match("^%S+ (.-): differs$")
+    if key then differ[key] = true end
+  end
+  return same, differ, lines
 end
 
 -- the real table of an entry, from its "{" to its closing "}"
@@ -125,9 +215,10 @@ do
 end
 
 -- the same whichever order the entries are described in, and an entry
--- described again after all the others ran is the same as it was
-do
-  local fwd, rev = B.new({ class = CLASS }), B.new({ class = CLASS })
+-- described again after all the others ran is the same as it was: for
+-- Infernal, and for Alchemist, whose extispicy keeps a flag in svo.ignore
+local function order_check(class)
+  local fwd, rev = B.new({ class = class }), B.new({ class = class })
   local names = fwd.entries()
   local a, b = {}, {}
   for i = 1, #names do for k, v in pairs(fwd.describe(names[i])) do a[k] = v end end
@@ -138,14 +229,18 @@ do
     if b[k] ~= v then differ = differ + 1 first = first or k end
   end
   for k in pairs(b) do if a[k] == nil then differ = differ + 1 first = first or k end end
-  check("every entry is described the same in either order", differ == 0,
+  check(class .. ": every entry is described the same in either order", differ == 0,
     differ .. " of " .. total .. ", such as " .. tostring(first))
-  check("the order check covered every entry", total > 2000, total)
-  local again = fwd.describe(names[1])
-  local same = true
-  for k, v in pairs(again) do if a[k] ~= v then same = false end end
-  check("the first entry described again last is the same", same)
+  check(class .. ": the order check covered every entry", total > 2000, total)
+  for _, name in ipairs({ names[1], names[#names] }) do
+    local again = fwd.describe(name)
+    local same, which = true, nil
+    for k, v in pairs(again) do if a[k] ~= v then same = false which = which or k end end
+    check(class .. ": " .. name .. " described again last is the same", same, which)
+  end
 end
+order_check(CLASS)
+order_check("Alchemist")
 
 -- ===== rewrites that change nothing =====
 
@@ -297,6 +392,118 @@ do
     s and #s == 1 and s[1].was:find("addaffdict", 1, true) and not s[1].now:find("addaffdict", 1, true))
 end
 
+-- ===== what a call leaves behind =====
+
+do
+  -- svo.ignore is a plain table on svo, which no proxy sees: what is
+  -- written there is part of the result, and is put back after each call
+  local alch = B.new({ class = "Alchemist" })
+  local d, found = alch.describe("extispicy")
+  local line = d["extispicy.physical.norat"]
+  check("extispicy's norat sets svo.ignore.extispicy", line and line:find("svo.ignore.extispicy=true", 1, true), line)
+  local again = alch.describe("extispicy")
+  check("and is described the same a second time", again["extispicy.physical.norat"] == line,
+    again["extispicy.physical.norat"])
+  -- in a defup it connects a handler to donedefup that clears the flag
+  local ran = false
+  for _, c in ipairs(found["extispicy.physical.norat"] and alch.cubes(found["extispicy.physical.norat"]) or {}) do
+    if contains(c.on, "sys.deffing=true") and c.result:find('connect donedefup "donedefup ignore extispicy" => (', 1, true)
+      and c.result:find("svo.ignore.extispicy=nil", 1, true) then
+      ran = true
+    end
+  end
+  check("in a defup, the donedefup handler it connects is run and clears the flag", ran)
+end
+
+do
+  -- a new affliction record is described with what is set on it
+  local d = base.describe("paradox")
+  local line = d["paradox.aff.oncompleted"] or ""
+  check("paradox's aff records the herb on its affl record",
+    line:find("affl.paradox={", 1, true) and line:find('herb=""', 1, true), line)
+end
+
+do
+  -- a timer a call leaves behind is run once, and what it does is part of
+  -- the result
+  local _, found = base.describe("blackout")
+  local f = found["blackout.aff.oncompleted"]
+  local ran = false
+  for _, c in ipairs(f and base.cubes(f) or {}) do
+    if c.result:find("timer 4.5 => (", 1, true) and c.result:find("addaffdict(@disrupt)", 1, true) then ran = true end
+  end
+  check("blackout's 4.5s timer is run and adds disrupt", ran)
+  -- one level only: a timer that sets another is run, and the one it sets
+  -- is listed, not run
+  local loop = patched({ { "blackout", "tempTimer(4.5, function() if affs.blackout then",
+    "tempTimer(4.5, function() local function again() send('again') tempTimer(1, again) end again() if affs.blackout then" } })
+  local _, lf = loop.describe("blackout")
+  local once, n = false, 0
+  for _, c in ipairs(lf["blackout.aff.oncompleted"] and loop.cubes(lf["blackout.aff.oncompleted"]) or {}) do
+    if c.result:find("timer 4.5 => (", 1, true) then
+      n = n + 1
+      local _, sends = c.result:gsub("again", "")
+      if sends == 1 and c.result:find("timers 1", 1, true) then once = true end
+    end
+  end
+  check("a timer that sets itself again runs once, and the next one is listed", n > 0 and once, n)
+end
+
+do
+  -- the limb names a limb function is given
+  local d = base.describe("unknowncrippledarm")
+  local line = d['unknowncrippledarm.salve.fizzled("leftarm")']
+  check("a function with a limb parameter is described with a limb name",
+    line and line:find("addaffdict(@mangledleftarm)", 1, true), line)
+  local d2 = base.describe("checkslows")
+  check("and one whose parameter is which, with an affliction", d2['checkslows.aff.oncompleted("aeon")'] ~= nil)
+end
+
+-- a mutated copy of the source, compared with this one by B.against: each
+-- mistake is reported where it is, and nothing else differs
+do
+  local root = mutated_tree({
+    -- the disrupt blackout's timer adds, swapped for confusion
+    { "blackout", "svo.addaffdict(svo.dict.disrupt) svo.make_gnomes_work()",
+      "svo.addaffdict(svo.dict.confusion) svo.make_gnomes_work()" },
+    -- rebounding left blocked by its blackout timer
+    { "rebounding", "svo.dict.rebounding.blocked = false; svo.make_gnomes_work()",
+      "svo.dict.rebounding.blocked = true; svo.make_gnomes_work()" },
+    -- paradox's herb no longer kept on its record
+    { "paradox", "svo.affl['paradox'].herb = herb\n", "" },
+    -- the limb a fizzled salve names no longer found
+    { "unknowncrippledarm", "if limb and svo.dict['mangled'..limb] then",
+      "if limb and svo.dict['mangled'..limb..'x'] then" },
+  })
+  local same, differ = against(root, CLASS, { "blackout", "rebounding", "paradox", "unknowncrippledarm" })
+  check("a mutated tree is not the same", not same)
+  local want = { "blackout.aff.oncompleted", "rebounding.smoke.ontimeout", "paradox.aff.oncompleted",
+    'unknowncrippledarm.salve.fizzled("leftarm")' }
+  for _, key in ipairs(want) do check("the mutated tree differs in " .. key, differ[key], keys(differ)) end
+  local stray = {}
+  for key in pairs(differ) do
+    if not (key:find("^blackout%.aff%.oncompleted") or key:find("^rebounding%.smoke%.ontimeout")
+      or key:find("^paradox%.aff%.oncompleted") or key:find("^unknowncrippledarm%.salve%.fizzled")) then
+      stray[#stray + 1] = key
+    end
+  end
+  table.sort(stray)
+  check("and nowhere else", #stray == 0, table.concat(stray, ", "))
+
+  local aroot = mutated_tree({ { "extispicy", "          svo.ignore.extispicy = true\n", "" } })
+  local asame, adiffer = against(aroot, "Alchemist", { "extispicy" })
+  check("extispicy no longer setting svo.ignore is caught", not asame and adiffer["extispicy.physical.norat"],
+    keys(adiffer))
+end
+
+do
+  -- matches that rest on a partial description are counted apart
+  local _, _, lines = against("./", CLASS, { "touchtree" })
+  local summary = lines[#lines] or ""
+  local part = tonumber(summary:match("^%d+ the same %((%d+) only in part%)"))
+  check("the summary counts the descriptions that match only in part", part and part > 0, summary)
+end
+
 -- ===== the rest =====
 
 do
@@ -322,6 +529,8 @@ do
 end
 
 check("an entry svof doesn't have compares as nil", B.compare(base, base, "nosuchentry") == nil)
+
+remove_trees()
 
 print(string.format("%d checks, %d failures", checks, failures))
 if failures > 0 then print("FAILED") os.exit(1) end

@@ -44,13 +44,17 @@ they check things in, and whatever they read and then ignore.
 
 A call's result is everything it did: what it returned or the error it
 raised, what it sent, every key it changed in the tables above and in svo,
-svo.affl, svo.gaffl, svo.gdefc and the entries, the actions it put in
-flight or took off, timers, temp triggers and handlers it made or killed,
-raised events and signals, echoes, links, prompt-queue and lifevision
-additions. Lists are sorted, apart from what it sent. Fields that are not
-functions (eatcure, actions, customwait and so on) are described as they
-are, apart from the priorities, which are default_prios' and not the
-entry's.
+svo.affl (a record as it is now, with what was set on it), svo.gaffl,
+svo.gdefc and the entries, and in the plain tables on svo such as
+svo.ignore, the actions it put in flight or took off, timers, temp triggers
+and handlers it made or killed, raised events and signals, echoes, links,
+prompt-queue and lifevision additions. Then each timer, prompt-queue
+function and signal handler it left behind is run once, from the state it
+left, and what that did is added as "timer 4.5 => (...)"; what one of
+those leaves behind in turn is listed and not run. Lists are sorted, apart
+from what it sent. Fields that are not functions (eatcure, actions,
+customwait and so on) are described as they are, apart from the
+priorities, which are default_prios' and not the entry's.
 
 svof's own machinery is called as one unit, and the call is part of the
 result: rmaff, addaffdict and the rest of B.HELD, the signals' handlers,
@@ -61,14 +65,16 @@ one that clears affs.weakness itself instead is not.
 
 A function that declares parameters is also described with each of the
 arguments in B.ARGS, under its key with the arguments after it, such as
-darkshade.aff.oncompleted(6000).
+darkshade.aff.oncompleted(6000), and one whose first parameter is a limb or
+an affliction (limb, which) with the strings in B.STRING_ARGS, such as
+unknowncrippledarm.salve.fizzled("leftarm").
 
 What it doesn't cover: numbers and strings beyond the flips above, such as
 conf.curemethod (conconly here) or a count's level; arguments other than
-those in B.ARGS, such as a limb name; the order of anything but sends; a table a
-function walks without reading a key of it (pairs over svo.affs makes no
-inputs); the timers, prompt-queue functions and signals a call leaves
-behind, which are listed but not run; Mudlet, the game, and trigger items,
+those in B.ARGS; the order of anything but sends; a table a function walks
+without reading a key of it (pairs over svo.affs makes no inputs); a
+second level of timers, prompt-queue functions and signal handlers, left
+behind by one that ran after the call; Mudlet, the game, and trigger items,
 as tools/svof_world.lua says. A function that walks a table it also reads
 keys of has every combination of its inputs tried instead, up to MAXDIMS
 of them. One with more paths than MAXRUNS, or more inputs than MAXINPUTS,
@@ -258,12 +264,11 @@ function B.new(opts)
   -- kind: what a read of a key makes an input of, see on_read
   local function proxy(t, name, kind)
     if proxies[t] then return proxies[t] end
-    local shadow = {}
-    for k, v in G_pairs(t) do shadow[k] = v end
+    local shadow, base = {}, {}
+    for k, v in G_pairs(t) do shadow[k], base[k] = v, v end
     for k in G_pairs(shadow) do rawset(t, k, nil) end
-    local info = { t = t, name = name, kind = kind, shadow = shadow, base = {}, dirty = nil, before = nil,
+    local info = { t = t, name = name, kind = kind, shadow = shadow, base = base, dirty = nil, before = nil,
                    oldmt = getmetatable(t) }
-    for k, v in G_pairs(shadow) do info.base[k] = v end
     local mt = {}
     if info.oldmt then for k, v in G_pairs(info.oldmt) do mt[k] = v end end
     local oldindex = info.oldmt and info.oldmt.__index
@@ -305,6 +310,7 @@ function B.new(opts)
       end
       info.dirty[k] = true
       shadow[k] = v
+      if info.fast and not info.slow[k] then info.fast[k] = v end
     end
     setmetatable(t, mt)
     proxies[t] = info
@@ -355,15 +361,15 @@ function B.new(opts)
   local boolean_keys = {}
   local sources = world.tree_sources(opts.root or "")
 
-  -- How many parameters a function declares, other than "_", read from the
-  -- line it starts on: Lua 5.1 can't say. svof's loaders are compiled as
-  -- "=<loader>" and its scripts as "=<path>", which name their sources.
+  -- The parameters a function declares, other than "_", by name, read from
+  -- the line it starts on: Lua 5.1 can't say. svof's loaders are compiled
+  -- as "=<loader>" and its scripts as "=<path>", which name their sources.
   local source_lines = {}
   local function params_of(fn)
     local info = debug.getinfo(fn, "S")
     local name = info.source and info.source:match("^=(.*)$")
     local src = name and sources[name]
-    if not src or not info.linedefined or info.linedefined < 1 then return 0 end
+    if not src or not info.linedefined or info.linedefined < 1 then return {} end
     local lines = source_lines[name]
     if not lines then
       lines = {}
@@ -371,9 +377,9 @@ function B.new(opts)
       source_lines[name] = lines
     end
     local list = (lines[info.linedefined] or ""):match("function%s*[%w_.:]*%s*%(([^)]*)%)")
-    local n = 0
-    for p in (list or ""):gmatch("[^,%s]+") do if p ~= "_" then n = n + 1 end end
-    return n
+    local params = {}
+    for p in (list or ""):gmatch("[^,%s]+") do if p ~= "_" then params[#params + 1] = p end end
+    return params
   end
   for _, src in G_pairs(sources) do
     for key in src:gmatch("([%a_][%w_]*)%s*=%s*true%f[^%w_]") do boolean_keys[key] = true end
@@ -518,6 +524,16 @@ function B.new(opts)
   -- calls recorded as they happen
   local calls
   local function record(what) if calls then calls[#calls + 1] = what end end
+  -- the prompt functions and signal handlers the call under test added,
+  -- which run after it: { rank, label, f, held }, held when svof's
+  -- machinery added it
+  local left
+  local function leave_behind(rank, label, f, extra)
+    if not left then return end
+    local c = { rank = rank, label = label, f = f, held = held_depth > 0, order = #left + 1 }
+    for k, v in G_pairs(extra or {}) do c[k] = v end
+    left[#left + 1] = c
+  end
   for _, f in ipairs({ "add", "addcust" }) do
     local orig = svo.lifevision[f]
     svo.lifevision[f] = function(...)
@@ -527,22 +543,34 @@ function B.new(opts)
       return orig(...)
     end
   end
-  for _, f in ipairs({ "onprompt_beforeaction_add", "onprompt_beforelifevision_add" }) do
-    svo.sk[f] = function(name) record(f .. "(" .. ser(name) .. ")") end
+  -- the prompt queue: the next prompt runs what is added to it, the
+  -- lifevision one first, and an addition replaces one of the same name
+  for rank, f in ipairs({ "onprompt_beforelifevision_add", "onprompt_beforeaction_add" }) do
+    local label = rank == 1 and "aiprompt " or "prompt "
+    svo.sk[f] = function(name, func)
+      record(f .. "(" .. ser(name) .. ")")
+      if type(func) == "function" then leave_behind(rank, label .. ser(name), func) end
+    end
   end
+
+  -- f as one unit of svof's machinery: inc(1) before it runs and inc(-1)
+  -- after, whether or not it raised
+  local function guarded(f, inc)
+    return function(...)
+      inc(1)
+      local r = pack(pcall(f, ...))
+      inc(-1)
+      if not r[1] then error(r[2], 0) end
+      return unpack(r, 2, r.n)
+    end
+  end
+  local function in_helper(d) helper_depth = helper_depth + d end
+  local function in_held(d) held_depth = held_depth + d end
 
   -- the codepaste helpers, as units
   for _, k in ipairs(sorted_keys(svo.codepaste)) do
     local f = svo.codepaste[k]
-    if type(f) == "function" then
-      svo.codepaste[k] = function(...)
-        helper_depth = helper_depth + 1
-        local r = pack(pcall(f, ...))
-        helper_depth = helper_depth - 1
-        if not r[1] then error(r[2], 0) end
-        return unpack(r, 2, r.n)
-      end
-    end
+    if type(f) == "function" then svo.codepaste[k] = guarded(f, in_helper) end
   end
 
   -- the signals, as svof's machinery: what their handlers read stays as it
@@ -557,7 +585,7 @@ function B.new(opts)
     for sig in G_pairs(signal_name) do any = sig break end
     local Signal = getmetatable(any).__index
     for _, f in ipairs({ "emit", "emit_with_accumulator" }) do
-      local orig = Signal[f]
+      local held = guarded(Signal[f], in_held)
       Signal[f] = function(self, ...)
         if tracing and held_depth == 0 then
           local a = {}
@@ -565,19 +593,23 @@ function B.new(opts)
           for i = f == "emit" and 1 or 2, args.n do a[#a + 1] = ser(args[i]) end
           record("signal " .. tostring(signal_name[self] or "?") .. "(" .. table.concat(a, ",") .. ")")
         end
-        held_depth = held_depth + 1
-        local r = pack(pcall(orig, self, ...))
-        held_depth = held_depth - 1
-        if not r[1] then error(r[2], 0) end
-        return unpack(r, 2, r.n)
+        return held(self, ...)
       end
     end
     -- the signals whose handlers a call blocked, unblocked, connected or
-    -- disconnected, to put back
+    -- disconnected, to put back; and a handler it connected, to run after
+    -- it while it is still connected
     for _, f in ipairs({ "block", "unblock", "connect", "disconnect" }) do
       local orig = Signal[f]
       Signal[f] = function(self, ...)
-        if tracing then signals_touched[self] = true end
+        if tracing then
+          signals_touched[self] = true
+          local handler, name = ...
+          if f == "connect" and type(handler) == "function" then
+            leave_behind(3, "connect " .. tostring(signal_name[self] or "?") .. " " .. ser(name), handler,
+              { signal = self })
+          end
+        end
         return orig(self, ...)
       end
     end
@@ -591,6 +623,7 @@ function B.new(opts)
     if parent then owner, key = svo[parent], child end
     local orig = owner[key]
     if type(orig) == "function" then
+      local held = guarded(orig, in_held)
       owner[key] = function(...)
         if tracing and held_depth == 0 then
           local a = {}
@@ -598,11 +631,7 @@ function B.new(opts)
           for i = 1, args.n do a[i] = ser(args[i]) end
           record(path .. "(" .. table.concat(a, ",") .. ")")
         end
-        held_depth = held_depth + 1
-        local r = pack(pcall(orig, ...))
-        held_depth = held_depth - 1
-        if not r[1] then error(r[2], 0) end
-        return unpack(r, 2, r.n)
+        return held(...)
       end
     end
   end
@@ -674,36 +703,88 @@ function B.new(opts)
   -- sk.warnings' warned flags and sk.priochangecache.special: put back as
   -- they were before a call that read the key they hang from. Every way to
   -- them is through that key, which the proxy sees.
-  local kept = {}
-  local function keep_nested(t, depth, into, path)
-    for _, k in ipairs(sorted_keys(t)) do
-      local v = t[k]
-      if type(v) == "table" and not proxies[v] and not getmetatable(v) and not kept[v] then
-        kept[v] = true
-        local copy = {}
-        for kk, vv in G_pairs(v) do copy[kk] = vv end
-        local here = path .. "." .. tostring(k)
-        into[#into + 1] = { t = v, copy = copy, path = here }
-        if depth > 1 then keep_nested(v, depth - 1, into, here) end
+  --
+  -- keep_nested: v, a plain table, and the ones in it down to depth levels
+  -- in all, each as { t, copy, count of keys, path }, unless already in seen
+  local function keepable(v, seen)
+    return type(v) == "table" and not proxies[v] and not getmetatable(v) and not seen[v]
+  end
+  local function keep_nested(v, depth, into, path, seen)
+    seen[v] = true
+    local copy, count = {}, 0
+    for kk, vv in G_pairs(v) do copy[kk], count = vv, count + 1 end
+    into[#into + 1] = { t = v, copy = copy, count = count, path = path }
+    if depth > 1 then
+      for _, k in ipairs(sorted_keys(v)) do
+        local c = rawget(v, k)
+        if keepable(c, seen) then keep_nested(c, depth - 1, into, path .. "." .. tostring(k), seen) end
       end
     end
   end
+  local kept = {}
   for _, t in ipairs({ svo.sk, svo.sys, svo.conf, svo.me }) do
     local info = proxies[t]
     info.nested = {}
     for _, k in ipairs(sorted_keys(info.shadow)) do
       local v = info.shadow[k]
-      if type(v) == "table" and not proxies[v] and not getmetatable(v) and not kept[v] then
+      if keepable(v, kept) then
         local list = {}
-        kept[v] = true
-        local copy = {}
-        for kk, vv in G_pairs(v) do copy[kk] = vv end
-        local path = info.name .. "." .. tostring(k)
-        list[1] = { t = v, copy = copy, path = path }
-        keep_nested(v, 2, list, path)
+        keep_nested(v, 3, list, info.name .. "." .. tostring(k), kept)
         info.nested[k] = list
       end
     end
+  end
+  -- And the plain tables on svo itself, such as svo.ignore, svo.defences
+  -- and svo.sps.parry_currently, with what changed in them given key by key.
+  -- svof's scripts keep most of them in locals (local defences =
+  -- svo.defences), which no read of svo sees, so each one that holds keys
+  -- by name is watched itself, as svo is, and the tables in it are kept
+  -- as above, two deep. The rest (empty, a list, or one also under sk,
+  -- sys, conf or me) are kept as above, three deep, from svo's key. A
+  -- watched table's reads go straight to a table of its keys, but for the
+  -- keys that hold kept tables, whose reads go through a function to be
+  -- seen. svo.dict is not one: nearly every call reads it, its entries are
+  -- watched one by one above, and the rest of it, the name maps, is built
+  -- as the dictionary loads; comparing its thousand keys after every call
+  -- would make the whole run several times slower.
+  local function keep_under(info, depth, seen)
+    local shadow, nested = info.shadow, {}
+    for _, k in ipairs(sorted_keys(shadow)) do
+      local v = shadow[k]
+      if keepable(v, seen) then
+        local list = { perkey = true }
+        keep_nested(v, depth, list, info.name .. "." .. tostring(k), seen)
+        nested[k] = list
+      end
+    end
+    if G_next(nested) == nil then return end
+    local fast = {}
+    for k, v in G_pairs(shadow) do if not nested[k] then fast[k] = v end end
+    setmetatable(fast, { __index = function(_, k)
+      local list = nested[k]
+      if tracing and list and not list.read then
+        list.read = true
+        nested_read[#nested_read + 1] = list
+      end
+      return shadow[k]
+    end })
+    info.fast, info.slow = fast, nested
+    local mt = getmetatable(info.t)
+    assert(mt.__index == shadow, info.name .. " is not read straight from its shadow")
+    mt.__index = fast
+  end
+  do
+    local sinfo = proxies[svo]
+    local seen, watched = { [svo.dict] = true }, {}
+    for _, k in ipairs(sorted_keys(sinfo.shadow)) do
+      local v = sinfo.shadow[k]
+      if keepable(v, seen) and not kept[v] and G_next(v) ~= nil and rawget(v, 1) == nil then
+        seen[v] = true
+        watched[#watched + 1] = proxy(v, "svo." .. tostring(k), "watch")
+      end
+    end
+    for _, info in ipairs(watched) do keep_under(info, 2, seen) end
+    keep_under(sinfo, 3, seen)
   end
   -- every signal's blocked handlers, always, and the local state of their
   -- handlers, such as Setup's haddragonform, which an upvalue holds
@@ -761,7 +842,7 @@ function B.new(opts)
   env.tempTimer = function(t, f)
     timer_n = timer_n + 1
     local id = 1000 + timer_n
-    w.timers[id] = { at = w.now + t, f = f, seq = id }
+    w.timers[id] = { at = w.now + t, f = f, seq = id, held = held_depth > 0 }
     return id
   end
   env.killTimer = function(id) w.timers[id] = nil return true end
@@ -784,9 +865,31 @@ function B.new(opts)
 
   -- ----- one call -----
 
+  -- puts kept tables back as their copies have them
+  local function restore(list)
+    for _, n in ipairs(list) do
+      local t, copy = n.t, n.copy
+      for k in G_pairs(t) do if copy[k] == nil then rawset(t, k, nil) end end
+      for k, v in G_pairs(copy) do if rawget(t, k) ~= v then rawset(t, k, v) end end
+    end
+  end
+
+  -- whether t differs from copy, which has count keys
+  local function differs(t, copy, count)
+    local n = 0
+    for k, v in G_next, t do
+      if copy[k] ~= v then return true end
+      n = n + 1
+    end
+    return n ~= count
+  end
+
   local function reset()
     for _, info in ipairs(touched) do
-      for k in G_pairs(info.dirty) do info.shadow[k] = info.base[k] end
+      for k in G_pairs(info.dirty) do
+        info.shadow[k] = info.base[k]
+        if info.fast and not info.slow[k] then info.fast[k] = info.base[k] end
+      end
       info.dirty = nil
     end
     touched = {}
@@ -804,13 +907,6 @@ function B.new(opts)
     for k in G_pairs(reports) do reports[k] = nil end
     for k in G_pairs(w.timers) do w.timers[k] = nil end
     timer_n = 0
-    local function restore(list)
-      for _, n in ipairs(list) do
-        local t, copy = n.t, n.copy
-        for k in G_pairs(t) do if copy[k] == nil then rawset(t, k, nil) end end
-        for k, v in G_pairs(copy) do if rawget(t, k) ~= v then rawset(t, k, v) end end
-      end
-    end
     for sig in G_pairs(signals_touched) do restore(signal_kept[sig]) end
     signals_touched = {}
     for _, list in ipairs(nested_read) do
@@ -831,7 +927,10 @@ function B.new(opts)
   end
   I.reset = reset
 
-  local function result(ok, ret)
+  -- What a call did. since, for something it left behind that ran after
+  -- it, is what settle took just before that ran, so only what that did
+  -- is in its result.
+  local function result(ok, ret, since)
     local parts = {}
     if ok then
       local r = {}
@@ -856,11 +955,16 @@ function B.new(opts)
           if (old == nil) ~= (new == nil) then
             changes[#changes + 1] = (new == nil and "-" or "+") .. "act." .. tostring(k)
           end
-        elseif info.kind == "aff" or info.name == "affl" then
+        elseif info.name == "affl" then
+          -- a record as it is now, with whatever was set on it
+          if new == nil then
+            if old ~= nil then changes[#changes + 1] = "-" .. name end
+          elseif old == nil or ser(old) ~= ser(new) then
+            changes[#changes + 1] = name .. "=" .. ser(new)
+          end
+        elseif info.kind == "aff" then
           if (old == nil) ~= (new == nil) then
             changes[#changes + 1] = (new == nil and "-" or "+") .. name
-          elseif type(new) == "table" and info.name == "affl" and ser(old) ~= ser(new) then
-            changes[#changes + 1] = name .. "=" .. ser(new)
           end
         elseif type(old) == "function" and type(new) == "function" then
           if old ~= new then changes[#changes + 1] = name .. "=new fn" end
@@ -871,12 +975,33 @@ function B.new(opts)
     end
     -- and what changed inside the nested tables it reached, such as a
     -- command it put on sk.sendqueue
+    local refs = since and since.refs or {}
+    local shown = {}
     for _, list in ipairs(nested_read) do
-      for _, n in ipairs(list) do
-        local t, copy, differs = n.t, n.copy, false
-        for k, v in G_pairs(t) do if copy[k] ~= v then differs = true break end end
-        if not differs then for k in G_pairs(copy) do if rawget(t, k) == nil then differs = true break end end end
-        if differs then changes[#changes + 1] = n.path .. "=" .. ser(t) end
+      if not list.perkey then
+        for _, n in ipairs(list) do
+          shown[n.t] = true
+          local ref = refs[n] or n
+          if differs(n.t, ref.copy, ref.count) then changes[#changes + 1] = n.path .. "=" .. ser(n.t) end
+        end
+      end
+    end
+    -- and in the plain tables on svo, key by key, but for one shown above
+    for _, list in ipairs(nested_read) do
+      if list.perkey then
+        for _, n in ipairs(list) do
+          local ref = refs[n] or n
+          if not shown[n.t] and differs(n.t, ref.copy, ref.count) then
+            local t, copy = n.t, ref.copy
+            for _, k in ipairs(sorted_keys(t)) do
+              local v = rawget(t, k)
+              if copy[k] ~= v then changes[#changes + 1] = n.path .. "." .. tostring(k) .. "=" .. ser(v) end
+            end
+            for _, k in ipairs(sorted_keys(copy)) do
+              if rawget(t, k) == nil then changes[#changes + 1] = n.path .. "." .. tostring(k) .. "=nil" end
+            end
+          end
+        end
       end
     end
     table.sort(changes)
@@ -885,11 +1010,11 @@ function B.new(opts)
     for _, t in G_pairs(w.timers) do timers[#timers + 1] = ser(t.at - w.now) end
     if #timers > 0 then parts[#parts + 1] = "timers " .. table.concat(sorted(timers), " ") end
     local made = {}
-    for i = base_triggers + 1, #w.triggers do
+    for i = (since and since.triggers or base_triggers) + 1, #w.triggers do
       local t = w.triggers[i]
       made[#made + 1] = t.kind .. " " .. ser(t.pattern) .. (t.killed and " killed" or "")
     end
-    for i = base_handlers + 1, #w.handlers do
+    for i = (since and since.handlers or base_handlers) + 1, #w.handlers do
       made[#made + 1] = "handler " .. ser(w.handlers[i].name) .. (w.handlers[i].killed and " killed" or "")
     end
     if #made > 0 then parts[#parts + 1] = "made " .. table.concat(sorted(made), " ") end
@@ -907,21 +1032,47 @@ function B.new(opts)
     for _, e in ipairs(w.links) do links[#links + 1] = quote(scrub(e)) end
     if #links > 0 then parts[#parts + 1] = "link " .. table.concat(sorted(links), " ") end
     for _, q in ipairs(QUEUES) do
-      local names = sorted_keys(svo.sk[q])
+      local names = {}
+      for _, name in ipairs(sorted_keys(svo.sk[q])) do
+        if not (since and since.queued[q][name]) then names[#names + 1] = name end
+      end
       if #names > 0 then parts[#parts + 1] = q .. " " .. table.concat(names, " ") end
     end
     if #calls > 0 then parts[#parts + 1] = "calls " .. table.concat(sorted(calls), " ") end
     return table.concat(parts, "; ")
   end
 
-  -- calls fn with these inputs on: -> its result, and the inputs it read
-  local function call(fn, on)
-    reset()
-    for _, id in ipairs(on) do dims[id].apply() end
+  -- Before a callback the call left behind runs: what result needs to give
+  -- only what the callback does (the kept tables as they are now, where
+  -- they differ from their copies, the temp triggers and handlers so far,
+  -- and the prompt queues), with what is recorded as it happens emptied.
+  local function settle()
+    local since = { refs = {}, triggers = #w.triggers, handlers = #w.handlers, queued = {} }
+    local function take(n)
+      if differs(n.t, n.copy, n.count) then
+        local copy, count = {}, 0
+        for k, v in G_next, n.t do copy[k], count = v, count + 1 end
+        since.refs[n] = { copy = copy, count = count }
+      end
+    end
+    for _, list in ipairs(nested_read) do for _, n in ipairs(list) do take(n) end end
+    for _, q in ipairs(QUEUES) do
+      since.queued[q] = {}
+      for _, name in ipairs(sorted_keys(svo.sk[q])) do since.queued[q][name] = true end
+    end
+    for _, info in ipairs(changed) do info.before = nil end
     changed = {}
-    reads, calls = {}, {}
-    tracing = true
+    w.sent, w.echoes, w.links, w.events = {}, {}, {}, {}
+    calls, left = {}, {}
+    return since
+  end
+
+  -- runs fn as a call under test: -> whether it returned, and what it
+  -- returned or the error. held runs it as svof's machinery.
+  local function traced(fn, held)
     local ret = { n = 0 }
+    held_depth = held and 1 or 0
+    tracing = true
     local ok = xpcall(function()
       local r = pack(fn())
       for i = 1, r.n do ret[i] = r[i] end
@@ -929,10 +1080,65 @@ function B.new(opts)
     end, function(e) ret[1] = e return e end)
     tracing = false
     helper_depth, held_depth = 0, 0
+    return ok, ret
+  end
+
+  -- The timers, prompt functions and signal handlers a call left behind,
+  -- in the order they would run: the prompt's (lifevision's, then the
+  -- rest), handlers by signal, then timers by when they fire. A handler
+  -- disconnected again is not left behind, and of two prompt functions of
+  -- one name the later one is.
+  local function leftovers()
+    local list, last = {}, {}
+    for _, c in ipairs(left) do
+      if c.rank < 3 then last[c.label] = c end
+    end
+    for _, c in ipairs(left) do
+      if (c.rank < 3 and last[c.label] == c) or (c.signal and c.signal.handlers:contains(c.f)) then
+        list[#list + 1] = c
+      end
+    end
+    for _, t in G_pairs(w.timers) do
+      list[#list + 1] = { rank = 4, label = "timer " .. ser(t.at - w.now), f = t.f, held = t.held, at = t.at,
+        order = t.seq }
+    end
+    table.sort(list, function(a, b)
+      if a.rank ~= b.rank then return a.rank < b.rank end
+      if (a.at or 0) ~= (b.at or 0) then return (a.at or 0) < (b.at or 0) end
+      if a.label ~= b.label then return a.label < b.label end
+      return a.order < b.order
+    end)
+    return list
+  end
+
+  -- Calls fn with these inputs on, then runs once each timer, prompt
+  -- function and signal handler it left behind, from the state it left,
+  -- with their reads inputs as fn's are. What one of those leaves behind
+  -- in turn is listed in its result and not run. -> the result, with each
+  -- of those as "<what> => (<its result>)" after it, and the inputs read
+  local function call(fn, on)
+    reset()
+    for _, id in ipairs(on) do dims[id].apply() end
+    changed = {}
+    reads, calls, left = {}, {}, {}
+    local out = result(traced(fn))
+    local after = leftovers()
+    for k in G_pairs(w.timers) do w.timers[k] = nil end
+    local ran = {}
+    for _, c in ipairs(after) do
+      local since = settle()
+      local f = c.f
+      if type(f) == "string" then
+        local code = f
+        f = function() return w.run(code, "timer") end
+      end
+      local ok, ret = traced(f, c.held)
+      ran[#ran + 1] = c.label .. " => (" .. result(ok, ret, since) .. ")"
+      for k in G_pairs(w.timers) do w.timers[k] = nil end
+    end
+    if #ran > 0 then out = out .. "; " .. table.concat(sorted(ran), "; ") end
     local got = reads
-    reads = nil
-    local out = result(ok, ret)
-    calls = nil
+    reads, calls, left = nil, nil, nil
     return out, got
   end
   I.call = call
@@ -1276,10 +1482,10 @@ function B.new(opts)
             out[key] = I.line(found[key])
           end
           -- and with arguments, when it takes any
-          local nparams = params_of(v)
+          local params = params_of(v)
           for _, args in ipairs(B.ARGS) do
             local vkey = key .. "(" .. args.label .. ")"
-            if nparams >= args.n and (not only or only[vkey]) then
+            if #params >= args.n and (not args.param or params[1] == args.param) and (not only or only[vkey]) then
               found[vkey] = I.explore(function() return v(unpack(args)) end)
               out[vkey] = I.line(found[vkey])
             end
@@ -1323,6 +1529,19 @@ B.ARGS = {
   { label = "true", n = 1, true },
   { label = "1,true", n = 2, 1, true },
 }
+-- And a function whose first parameter has one of these names is called
+-- with each of its strings too, as "<key>(\"<string>\")": a limb as the
+-- salve fizzling triggers name it, and the affliction checkslows and
+-- checkwrithes are told the last check found
+B.STRING_ARGS = {
+  limb = { "leftarm", "rightarm", "leftleg", "rightleg", "head", "torso" },
+  which = { "aeon", "retardation", "truename", "webbed", "transfixed" },
+}
+for _, param in ipairs({ "limb", "which" }) do
+  for _, s in ipairs(B.STRING_ARGS[param]) do
+    B.ARGS[#B.ARGS + 1] = { label = quote(s), n = 1, param = param, s }
+  end
+end
 B.args_by_label = {}
 for _, a in ipairs(B.ARGS) do B.args_by_label[a.label] = a end
 
@@ -1472,10 +1691,12 @@ end
 
 -- One entry in two instrumented svofs, such as before and after a rewrite:
 -- -> nil when either lacks it, else a list with one item per key that
--- differs, { key, was, now, states }, and how many keys there are. For a
--- function both describe in full, states lists where the two differ, as
--- B.diff gives it; it is nil for a field, or a function either describes
--- only in part, where was and now are the two lines.
+-- differs, { key, was, now, states }, how many keys there are, and how many
+-- of the ones that don't differ are functions described only in part, so
+-- the same only in the states that were tried. For a function both
+-- describe in full, states lists where the two differ, as B.diff gives it;
+-- it is nil for a field, or a function either describes only in part,
+-- where was and now are the two lines.
 function B.compare(A, Bw, name)
   local a, fa = A.describe(name)
   local b, fb = Bw.describe(name)
@@ -1484,16 +1705,18 @@ function B.compare(A, Bw, name)
   for k in pairs(a) do seen[k] = true keys[#keys + 1] = k end
   for k in pairs(b) do if not seen[k] then keys[#keys + 1] = k end end
   table.sort(keys)
-  local out = {}
+  local out, partial = {}, 0
   for _, key in ipairs(keys) do
+    local da, db = fa[key], fb[key]
     if a[key] ~= b[key] then
       local item = { key = key, was = a[key], now = b[key] }
-      local da, db = fa[key], fb[key]
       if da and db and not da.partial and not db.partial then item.states = B.diff(da, db, 50) end
       out[#out + 1] = item
+    elseif da and da.partial then
+      partial = partial + 1
     end
   end
-  return out, #keys
+  return out, #keys, partial
 end
 
 -- the checkout at root against this one, entry by entry: -> true when no
@@ -1503,7 +1726,7 @@ end
 -- the wrapper to read.
 function B.against(root, classes, names)
   if not root:find("[/\\]$") then root = root .. "/" end
-  local same, differ, gone, new = 0, 0, 0, 0
+  local same, inpart, differ, gone, new = 0, 0, 0, 0, 0
   local known = {}
   for _, class in ipairs(classes) do
     local old = B.new({ class = class, root = root })
@@ -1525,8 +1748,9 @@ function B.against(root, classes, names)
         gone = gone + 1
         print(string.format("%s %s: gone", class, name))
       elseif in_old[name] then
-        local items, n = B.compare(old, cur, name)
+        local items, n, partial = B.compare(old, cur, name)
         same = same + n - #items
+        inpart = inpart + partial
         for _, item in ipairs(items) do
           differ = differ + 1
           print(string.format("%s %s: differs", class, item.key))
@@ -1553,7 +1777,10 @@ function B.against(root, classes, names)
       print("unknown entry: " .. n)
     end
   end
-  print(string.format("%d the same, %d differ, %d new entries, %d gone", same, differ, new, gone))
+  -- a function described only in part is the same only in the states
+  -- tried, so how many of those there are is said
+  print(string.format("%d the same (%d only in part), %d differ, %d new entries, %d gone", same, inpart, differ, new,
+    gone))
   return differ == 0 and gone == 0 and new == 0, unknown
 end
 
