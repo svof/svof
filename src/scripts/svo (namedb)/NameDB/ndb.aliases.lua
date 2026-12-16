@@ -2,7 +2,20 @@ function ndb.showwhois(whom)
   whom = whom:lower():title()
   local data = ndb.getname(whom)
 
-  if not data then svo.echof("I'm afraid we don't know person named %s.", matches[2]:title()) svo.showprompt() return end
+  if not data then
+    local status = ndb.lookup and ndb.isvalidname and ndb.isvalidname(whom) and ndb.lookup(whom, true)
+    if status == "queued" then
+      svo.echof("I'm afraid we don't know person named %s yet - looking them up on the Achaea API, so try again in a moment.", whom)
+    elseif status == "stopped" then
+      svo.echof("I'm afraid we don't know person named %s - and Achaea API lookups have stopped until you next log in, so NameDB can't look them up.", whom)
+    elseif status == "off" then
+      svo.echof("I'm afraid we don't know person named %s - and looking people up on the Achaea API is off (vconfig ndbapi).", whom)
+    else
+      svo.echof("I'm afraid we don't know person named %s.", whom)
+    end
+    svo.showprompt()
+    return
+  end
 
   cecho("\n<a_darkblue>--<purple>(svo) <a_grey>"..data.name.."'s ("..data.gender:sub(1,1)..") NameDB profile<a_darkblue>" .. ("-"):rep(55-#data.name) .. "\n")
 
@@ -51,13 +64,20 @@ function ndb.showwhois(whom)
     return (data.infamous == -1 and 'unknown' or (data.infamous == 0 and 'none' or ndb.valid.shortinfamous[data.infamous]))
   end
 
+  -- -2 is a soldier; -1 is never honored, which used to show as (S) too
+  local function getsoldier()
+    if data.city_soldier ~= -2 then return '' end
+    if (tonumber(data.army_rank) or -1) > 0 then return ' (S, ar' .. data.army_rank .. ')' end
+    return ' (S)'
+  end
+
   if data.immortal == 0 then
     cecho("<a_darkcyan>  Orgs:\n")
     cecho(string.format("<a_darkgrey>    House:  %-24s City:        %s (cr%s)%s\n",
       (data.guild == '' and 'unknown' or data.guild),
       (data.city == '' and 'unknown' or data.city),
       (data.city_rank == 0 and '?' or data.city_rank),
-      (data.city_soldier == 0 and '' or ' (S)')
+      getsoldier()
     ))
 
     cecho(string.format("<a_darkgrey>    Order:  %-24s Mark:        %s\n",
@@ -70,6 +90,14 @@ function ndb.showwhois(whom)
       getclass(),
       getinfamous()
     ))
+    -- the other classes they've been seen as; Class above is the current one
+    local others = {}
+    for _, class in ipairs(ndb.getclasses(data.name)) do
+      if class ~= (data.class or ""):lower() then others[#others + 1] = class end
+    end
+    if others[1] then
+      cecho(string.format("<a_darkgrey>    Also:   %s\n", table.concat(others, ", ")))
+    end
     cecho(string.format("<a_darkgrey>    Level:  %-24s XP rank:     %s\n",
       getlevel(),
       getxprank()
