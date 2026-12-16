@@ -539,7 +539,20 @@ jobs:
       - name: test lust serverside priority
         run: lua tools/test_lust_serverprio.lua
 
-      # Gate 1.999991. The herb and smoke cure-line maps are derived from the
+      # Gate 1.999991. Serverside's CURING REJECTION for lust: on only in
+      # whitelist mode with serverside handling lust, the game's whitelist
+      # kept equal to the lust list, svof rejecting itself in blacklist mode
+      # and until the game confirms its rejection is on (and again once the
+      # game says it's off, a player's own OFF included), a whitelist reply
+      # it can't read left unread, serverside's REJECT taking the lust off
+      # only for the name its [Curing]: line named, a lust seen in blackout
+      # passed on with ASSUME, and rejection off when serverside goes off.
+      # Runs the real loaders (tools/svof_world.lua) and feeds the game's
+      # replies.
+      - name: test lust rejection
+        run: lua tools/test_lust_rejection.lua
+
+      # Gate 1.999992. The herb and smoke cure-line maps are derived from the
       # dictionary: every herb's and pipe's group is what it was plus the
       # unweaving afflictions, every handler a trigger calls exists, and an
       # unweavingbody ginseng in flight is claimed by haemophilia's cure line.
