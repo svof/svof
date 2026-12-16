@@ -361,17 +361,14 @@ end, 'save my class')
 
 
 -- A Bard has Sagas or Woe, never both: Bards who live in Cyrene have Woe,
--- every other Bard has Sagas (the repo owner, 2026-11-20). knownskills is the
--- player's own skillsets, so it follows conf.org - see svo.refreshskills
-local function bardskills()
-  local org = conf.org and tostring(conf.org):lower()
-  return {'bladedance', 'composition', org == 'cyrene' and 'woe' or 'sagas'}
-end
-
+-- every other Bard has Sagas (the repo owner, 2026-11-20). knownskills lists
+-- every class's skillsets (vcustomdef and group hiding read it for classes
+-- other than the player's), and an enemy Bard can have either, so it holds
+-- both; svo.refreshskills picks the player's own by conf.org
 svo.knownskills = {
   alchemist                = {'transmutation', 'physiology', 'alchemy'},
   apostate                 = {'evileye', 'necromancy', 'apostasy'},
-  bard                     = bardskills(),
+  bard                     = {'bladedance', 'composition', 'sagas', 'woe'},
   blademaster              = {'twoarts', 'striking', 'shindo'},
   depthswalker             = {'shadowmancy','aeonics','terminus'},
   druid                    = {'groves', 'metamorphosis', 'reclamation'},
@@ -412,12 +409,16 @@ do
   -- systemstart, and when vconfig org changes it - a Bard changing city is
   -- one skillset for the other without a restart
   function svo.refreshskills()
-    svo.knownskills.bard = bardskills()
+    local org = conf.org and tostring(conf.org):lower()
+    local class = svo.me.class:lower()
     for skill in pairs(me.skills) do me.skills[skill] = nil end
     available_skills = {}
-    for _, skill in ipairs(svo.knownskills[svo.me.class:lower()]) do
-      me.skills[skill] = true
-      available_skills[skill] = true
+    for _, skill in ipairs(svo.knownskills[class]) do
+      -- a Bard has Sagas or Woe, by city
+      if not (class == 'bard' and skill == (org == 'cyrene' and 'sagas' or 'woe')) then
+        me.skills[skill] = true
+        available_skills[skill] = true
+      end
     end
   end
   svo.refreshskills()
@@ -711,12 +712,16 @@ signals.gmcpcharvitals:connect(function()
     if voice then
       if voice == "No" then
         sk.voice_gmcp = false
-        if svo.bals.voice then svo.lostbal_voice() end
+        svo.lostbal_voice()
       elseif voice == "Yes" then
         sk.voice_gmcp = true
-        if svo.bals.voice == false then
-          -- what svo.dict.gotbalance.happened does for one balance, without
-          -- waiting for lifevision's prompt, and as the fallback timer does
+        -- what svo.dict.gotbalance.happened does for one balance, without
+        -- waiting for lifevision's prompt, and as the fallback timer does -
+        -- unless the text line is queued for it: Vitals comes before that
+        -- line's prompt, and the prompt prints the time only while voice is
+        -- still down
+        if svo.bals.voice == false
+          and not table.contains(svo.dict.gotbalance.happened.tempmap, 'voice') then
           svo.gotbal_voice()
         end
       end

@@ -90,7 +90,10 @@ do
   eq(svo.havevoicebalance(), true, "and has the voice balance")
   eq(svo.me.skills.sagas, true, "me.skills agrees: sagas")
   eq(svo.me.skills.woe, nil, "me.skills agrees: no woe")
-  eq(has(svo.knownskills.bard, "woe"), false, "knownskills has no woe for them")
+  -- knownskills is read for every class (vcustomdef, group hiding), so it
+  -- lists both; only the player's own skills follow the city
+  eq(has(svo.knownskills.bard, "woe"), true, "knownskills still lists woe for them")
+  eq(has(svo.knownskills.bard, "sagas"), true, "and sagas")
 
   -- the city is read after this file loads, so systemstart and a city change
   -- both work the skills out again
@@ -103,7 +106,8 @@ do
   eq(svo.havevoicebalance(), true, "and has the voice balance")
   eq(svo.me.skills.woe, true, "me.skills agrees: woe")
   eq(svo.me.skills.sagas, nil, "me.skills agrees: no sagas")
-  eq(has(svo.knownskills.bard, "sagas"), false, "knownskills has no sagas for them")
+  eq(has(svo.knownskills.bard, "woe"), true, "knownskills lists woe for a Cyrene Bard")
+  eq(has(svo.knownskills.bard, "sagas"), true, "and sagas, though their own skills hold one")
   svo.conf.org = "Ashtan"
   svo.signals.orgchanged:emit()
   eq(svo.haveskillset("sagas"), true, "moving away from Cyrene gives sagas back")
@@ -692,6 +696,22 @@ do
   w.advance(100)
   eq(count(w, "svo got balance"), 1, "voice: the old fallback timer adds nothing")
 
+  -- a Bard's Vitals with no charstats at all doesn't raise
+  w = fresh("Bard")
+  eq(pcall(w.gmcp_vitals, nil), true, "voice: Vitals with no charstats doesn't raise")
+  eq(w.svo.bals.voice, true, "voice: and leaves the balance alone")
+
+  -- GMCP's Yes puts the voice actions back in the queue
+  w = fresh("Bard")
+  svo = w.svo
+  local gnomes_run = 0
+  local real_gnomes = svo.make_gnomes_work
+  svo.make_gnomes_work = function(...) gnomes_run = gnomes_run + 1 return real_gnomes(...) end
+  svo.lostbal_voice()
+  w.gmcp_vitals({ "Voice: Yes" })
+  eq(svo.bals.voice, true, "voice: Yes from GMCP brings it back")
+  eq(gnomes_run, 1, "voice: and has svof look for what it can do again")
+
   -- the text path and GMCP for one use
   w = fresh("Bard")
   svo = w.svo
@@ -786,6 +806,32 @@ for _, case in ipairs({ { org = "Ashtan", skill = "sagas" }, { org = "Cyrene", s
   eq(got(w), 1, label .. ": and raises one got balance")
   eq(svo.stats.lastvoice, 7, label .. ": and records the time")
   eq(w.echotimes, 0, label .. ": GMCP's path prints no time")
+
+  -- the real order at the recovery line: the text line queues the got balance,
+  -- GMCP's Vitals arrives before the prompt, the prompt settles the line. The
+  -- time prints once, at the prompt
+  w = fresh()
+  svo = w.svo
+  svo.lostbal_voice()
+  w.gmcp_vitals({ "Voice: No" })
+  w.line("You have recovered voice balance.")
+  svo.valid.gotvoicebalance()
+  w.gmcp_vitals({ "Voice: Yes" })
+  w.prompt()
+  eq(svo.bals.voice, true, label .. ": the text line then GMCP then the prompt leaves voice up")
+  eq(w.echotimes, 1, label .. ": and the time prints once")
+  eq(got(w), 1, label .. ": and raises one got balance")
+
+  -- GMCP's Yes on its own, with no text line, still brings it back
+  w = fresh()
+  svo = w.svo
+  svo.lostbal_voice()
+  w.gmcp_vitals({ "Voice: No" })
+  w.gmcp_vitals({ "Voice: Yes" })
+  w.prompt()
+  eq(svo.bals.voice, true, label .. ": GMCP alone brings voice back")
+  eq(w.echotimes, 0, label .. ": and prints no time")
+  eq(got(w), 1, label .. ": and raises one got balance")
 
   -- the fallback timer
   w = fresh()
