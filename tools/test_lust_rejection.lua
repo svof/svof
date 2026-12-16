@@ -2,8 +2,9 @@
 Logic-level test of svof's use of the game's CURING REJECTION for lust.
 
 The game's serverside curing rejects every lust it sees except from names
-on its whitelist, keeps its switch, whitelist and assumed list across
-logins, and only sees a lust when you aren't blacked out (Announce #5524).
+on its whitelist, keeps its switch across logins (whether its whitelist and
+assumed list survive one isn't known), and only sees a lust when you aren't
+blacked out (Announce #5524).
 That's svof's whitelist mode (vconfig autoreject white), with the lust list
 as the whitelist. With serverside on, svof now:
 
@@ -520,6 +521,21 @@ do
   local said = said_since(w, echoes)
   local _, count = said:gsub("rejection whitelist", "")
   check("it's reported once", count == 1, said)
+  check("and isn't also reported as unanswered", said:find("didn't answer", 1, true) == nil, said)
+end
+
+-- ===== the window for svof's ON closes =====
+
+do
+  local w = serverside_on({ "Alex" })
+  w.svo.setserverignore("lovers")
+  settle(w)
+  w.line(NOBODY)
+  settle(w)
+  -- svof sent ON and its reply never came
+  for _ = 1, 15 do w.advance(1) end
+  w.line(ON_NOW)
+  check("an ON reply after the window isn't taken for the answer to svof's", w.svo.serverrejects() == false)
 end
 
 -- ===== add replies are matched by name =====

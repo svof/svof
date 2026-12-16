@@ -915,16 +915,24 @@ signals["svo config changed"]:connect(sk.toggleinsomniaserver, "sk.toggleinsomni
 -- sees except from names on its whitelist, which is svof's whitelist mode
 -- (vconfig autoreject white) with the lust list as the whitelist. It has no
 -- blacklist, so in blacklist mode svof keeps rejecting itself. The game keeps
--- its switch, whitelist and assumed list across logins, so svof reads the
--- whitelist once a login and sends only what differs from then on.
+-- its switch across logins; whether its whitelist and assumed list survive one
+-- isn't known, so svof reads the whitelist once a login and sends only what
+-- differs from then on.
 
 -- on: the switch as svof last set it, nil until then. confirmed: the switch
--- as the game's replies last said, nil until one does. awaiting_on: svof
--- sent ON and its reply hasn't come yet. whitelist: the
--- game's whitelist by lowercase name, nil until read. adds: names sent to
--- it, in order, whose replies haven't come yet. refused: names the game
--- didn't know this login
+-- as the game's replies last said, nil until one does. awaiting_on: svof sent
+-- ON and its reply hasn't come yet. whitelist: the game's whitelist by
+-- lowercase name, nil until read. adds: names sent to it, in order, whose
+-- replies haven't come yet. refused: names the game didn't know this login
 sk.rejection = {adds = {}, refused = {}}
+
+-- what svof knows of the game's rejection, dropped when a login or the
+-- serverside switch may have changed it
+local function forget_game_state()
+  local state = sk.rejection
+  state.on, state.confirmed, state.awaiting_on = nil, nil, nil
+  state.whitelist, state.asked, state.adds, state.refused = nil, nil, {}, {}
+end
 
 -- svof's settings hand lust to the game's rejection
 local function wants_serverrejects()
@@ -1024,7 +1032,8 @@ end
 
 -- The switch's replies. An OFF is heard whoever sent the command: after a
 -- player's own CURING REJECTION OFF the game stops rejecting, so svof starts
--- again, and doesn't send ON against them. An ON hands lust over only as the
+-- again, and doesn't send ON against them (within a login: at the next one,
+-- svof's settings send ON again). An ON hands lust over only as the
 -- answer to svof's own ON (awaiting_on): unlike a [Curing]: line it can be
 -- illusioned, and taking a false one would leave nobody rejecting. A
 -- player's own ON leaves svof rejecting too, which is harmless. They're
@@ -1109,14 +1118,12 @@ end
 
 signals["svo config changed"]:connect(function(config)
   if config == 'serverside' then
-    local state = sk.rejection
-    -- the game's switch may have changed while serverside was off
-    state.on, state.confirmed, state.awaiting_on = nil, nil, nil
+    -- the game's switch may have changed while serverside was off, and it
+    -- would go on rejecting by a whitelist svof no longer keeps
+    forget_game_state()
     if conf.serverside then
       sk.syncrejection()
     else
-      -- the game would go on rejecting by a whitelist svof no longer keeps
-      state.whitelist, state.asked, state.adds = nil, nil, {}
       rejection_send("off")
     end
   elseif config == 'autoreject' or config == 'lustlist' then
@@ -1135,9 +1142,7 @@ function svo.setupserverside()
   if not conf.serverside then return end
 
   -- a new login: read the game's whitelist again, and set its switch
-  sk.rejection.on, sk.rejection.confirmed, sk.rejection.whitelist, sk.rejection.asked = nil, nil, nil, nil
-  sk.rejection.awaiting_on = nil
-  sk.rejection.refused = {}
+  forget_game_state()
   tempTimer(3 + svo.getping(), sk.syncrejection)
 
   svo.sendc("curingset new normal")

@@ -56,6 +56,9 @@ local skel = read_file(SKEL)
 local helper_src = extract(skel, SKEL, "function svo.focus_would_hurt()", "\nend\n", true)
 local check_focus_src = extract(skel, SKEL, "svo.check_focus = function(sync_mode)", "\nend\n", true)
 local probe_src = extract(read_file(DICT), DICT, "    checkimpatience = {", "    checkasthma = {")
+-- setupserverside forgets the lust rejection state through this local, so
+-- both run as one chunk
+local forget_src = extract(read_file(SERVER), SERVER, "local function forget_game_state()", "\nend\n", true)
 local setup_src = extract(read_file(SERVER), SERVER, "function svo.setupserverside()", "\nend\n", true)
 print(string.format("extracted %d, %d, %d and %d bytes of the real helper, check_focus, probe and setupserverside",
   #helper_src, #check_focus_src, #probe_src, #setup_src))
@@ -163,7 +166,7 @@ do
     w.svo.sk.rejection = { on = true, whitelist = {}, refused = { alex = true } }
     w.env.tempTimer = function() return 1 end
     w.env.killTimer = function() end
-    run(setup_src, "setupserverside", w.env)
+    run(forget_src .. "\n" .. setup_src, "setupserverside", w.env)
     w.svo.setupserverside()
     return w
   end
