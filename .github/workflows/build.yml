@@ -494,7 +494,8 @@ jobs:
         run: lua tools/test_counted_floor.lua
 
       # Gate 1.995. Every affliction svof can show on the prompt has a short
-      # tag in @affs, and every tag names an affliction, in every class.
+      # tag, its entry's prompttag, only afflictions have one, and @affs shows
+      # it, in every class.
       - name: test prompt tags
         run: lua tools/test_prompt_tags.lua
 
@@ -537,6 +538,29 @@ jobs:
       # (tools/svof_world.lua) and replays what svof sends.
       - name: test lust serverside priority
         run: lua tools/test_lust_serverprio.lua
+
+      # Gate 1.999991. Serverside's CURING REJECTION for lust: on only in
+      # whitelist mode with serverside handling lust, the game's whitelist
+      # kept equal to the lust list, svof rejecting itself in blacklist mode
+      # and until the game confirms its rejection is on (and again once the
+      # game says it's off, a player's own OFF included), a whitelist reply
+      # it can't read left unread, serverside's REJECT taking the lust off
+      # only for the name its [Curing]: line named, a lust seen in blackout
+      # passed on with ASSUME, and rejection off when serverside goes off.
+      # Runs the real loaders (tools/svof_world.lua) and feeds the game's
+      # replies.
+      - name: test lust rejection
+        run: lua tools/test_lust_rejection.lua
+      # Gate 1.99997. Reading the game's own affliction priorities: CURING
+      # PRIORITY LIST with its wrapped, empty and unwrapped levels and its
+      # stack entries, the line confirming a changed entry, the curingset in
+      # use, a refused stack and a reset of the set in use. A list that is
+      # cut short or has another line in it changes nothing, and reading
+      # sends nothing. Runs the real loaders (tools/svof_world.lua) on
+      # captured lists and lines, and reads the trigger's patterns from
+      # triggers.json.
+      - name: test server priority list
+        run: lua tools/test_server_priority_list.lua
 
       - uses: actions/setup-java@v4
         with:

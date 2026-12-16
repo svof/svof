@@ -293,6 +293,11 @@
       "text": "Trigger  svo (aliases, triggers) svo/General/General cures/svo got myrrh generic [only in the package]"
     },
     {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority lines",
+      "digest": "aec3cae023abdfa6",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority lines [only in the package]"
+    },
+    {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority spam limit",
       "digest": "0d35019022fec114",
       "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority spam limit [only in the package]"
@@ -509,8 +514,8 @@
     },
     {
       "id": "count|Trigger|svo (aliases, triggers)|svo",
-      "digest": "22a3e95ac6a43f86",
-      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2523 in merged"
+      "digest": "faa768e6ce6f5a7d",
+      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2524 in merged"
     },
     {
       "id": "count|Trigger|svo (namedb)|Data Capture",
@@ -1049,7 +1054,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "139397eb7783d566",
+      "digest": "95ddeef2b031ae5c",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1079,12 +1084,12 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "a13b10656c4e392c",
+      "digest": "124134876666f7d5",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Curing skeleton|script",
-      "digest": "8304c3ec3284439c",
+      "digest": "9e77c98c2bbd46a2",
       "text": "Script   svo (curing skeleton, controllers, action system) Curing skeleton [script]"
     },
     {
@@ -1094,7 +1099,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "ca205bc850bedb0a",
+      "digest": "1cf9fae3fb69c08c",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1179,7 +1184,7 @@
     },
     {
       "id": "item|Script|svo (install me in module manager)|svo Utilities/Custom prompt tags/@affs|script",
-      "digest": "04fbe6977ab43590",
+      "digest": "86abbfb7e303b648",
       "text": "Script   svo (install me in module manager) svo Utilities/Custom prompt tags/@affs [script]"
     },
     {
@@ -1369,12 +1374,12 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "e61d4987ba056a01",
+      "digest": "5603ddcf721d609c",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {
       "id": "item|Script|svo (trigger functions)|Simple aff trigger functions|script",
-      "digest": "c9fe660a1b9779cc",
+      "digest": "325640d844ddd76d",
       "text": "Script   svo (trigger functions) Simple aff trigger functions [script]"
     },
     {

@@ -91,15 +91,29 @@ function svo.valid.symp_asleep()
   lifevision.add(actions.sleep_aff.p, 'symptom', nil, first_claim and 1 or nil)
 end
 
+-- serverside's REJECT is svof's cure too. Its [Curing]: line comes first and
+-- can't be illusioned, but the reply after it can, so the reply counts
+-- without svof's own REJECT in flight only when that line named the person
+-- the reply names (sk.curingrejects, from svo.curingcommand)
+local function server_rejected(name)
+  return (name and sk.curingrejects[name:lower()]) and true or nil
+end
+
 function svo.valid.cured_lovers()
-  svo.checkaction(svo.dict.lovers.physical)
+  svo.checkaction(svo.dict.lovers.physical, server_rejected(multimatches[2][2]))
   if actions.lovers_physical then
     lifevision.add(actions.lovers_physical.p, nil, multimatches[2][2])
   end
 end
 
 function svo.valid.cured_lovers_nobody()
-  svo.checkaction(svo.dict.lovers.physical)
+  if server_rejected(matches[2]) and not actions.lovers_physical then
+    -- serverside rejected someone it only assumed had lusted you
+    svo.checkaction(svo.dict.lovers.physical, true)
+    svo.dict.lovers.rejecting = matches[2]
+  else
+    svo.checkaction(svo.dict.lovers.physical)
+  end
   if actions.lovers_physical then
     lifevision.add(actions.lovers_physical.p, 'nobody')
   end
