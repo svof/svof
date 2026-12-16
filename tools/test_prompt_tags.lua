@@ -70,9 +70,9 @@ for _, class in ipairs(classes) do
     if type(entry) == "table" and type(entry.aff) == "table" then affs[name] = true end
     if type(entry) == "table" and entry.prompttag ~= nil then
       tagged[name] = true
-      check(name .. "'s prompttag is a string", type(entry.prompttag) == "string")
-      check(name .. " has a prompttag, and isn't an affliction", type(entry.aff) == "table")
-      check(name .. " is never shown, and has a prompttag", not NOT_SHOWN[name])
+      check(class .. ": " .. name .. "'s prompttag is a string", type(entry.prompttag) == "string")
+      check(class .. ": " .. name .. " has a prompttag, and isn't an affliction", type(entry.aff) == "table")
+      check(class .. ": " .. name .. " is never shown, and has a prompttag", not NOT_SHOWN[name])
       -- unknownany and unknownmental both show as ?, and blackout as nothing
       local tag = entry.prompttag
       if tag ~= "?" and tag ~= "" then
