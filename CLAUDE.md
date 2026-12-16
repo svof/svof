@@ -390,8 +390,8 @@ bugs, all reported. The import was done once with `tools/xml2muddler.py`.
 ## How svof initialises
 
 Each script defines `svo.loader.X = function() ... end`. `svo_init_system`
-runs on `sysLoadEvent` and `sysInstall` and calls 22 required subsystems then
-10 addons in explicit dependency order, so init does not depend on item order.
+runs on `sysLoadEvent` and `sysInstall` and calls the required subsystems then
+the addons, in the explicit dependency order its two lists give, so init does not depend on item order.
 It bails early if Penlight is not loaded or any subsystem is missing. It
 emits `svo.signals.systemstart`, then raises `svo system loaded`.
 
@@ -504,5 +504,9 @@ holds read-only shipped content (`default_prios`, `ndb-help.lua`).
 
 ## Conventions
 
+- Before a pull request, review the change with
+  `.agents/skills/review-own-change/SKILL.md`; then open it with
+  `.agents/skills/open-pr/SKILL.md` (Claude Code reads both through the
+  `.claude/skills` link).
 - In public issues, refer to svof by name and link only - no description of
   what it is.

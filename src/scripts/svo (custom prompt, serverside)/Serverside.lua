@@ -90,6 +90,10 @@ function sk.sendpriorityswitch(action, balance, raffs, rdefs, cache, slow)
     isdefence = 'defence '
     istype = 'defence'
     priority = rdefs[action]
+  elseif svo.dict[action].aff and svo.dict[action].noserverprio then
+    -- the game has no priority for it, so its name would set another's
+    svo.debugf("sk.sendpriorityswitch: %s has no serverside priority", action)
+    return
   elseif svo.dict[action].aff and not svo.dict[action].aff.notagameaff then
     isdefence = ''
     istype = 'affliction'
@@ -129,6 +133,10 @@ function sk.sendpriorityignore(action, balance, rignoreaffs, rignoredefs, cache,
     isdefence = "defence "
     istype = 'defence'
     priority = 'reset'
+  elseif svo.dict[action].aff and svo.dict[action].noserverprio then
+    -- the game has no priority for it, so its name would set another's
+    svo.debugf("sk.sendpriorityignore: %s has no serverside priority", action)
+    return
   elseif svo.dict[action].aff and not svo.dict[action].aff.notagameaff then
     isdefence = ""
     istype = 'affliction'
@@ -538,7 +546,9 @@ end
 --   list       the list being read, and reader, the trigger reading it
 sk.serverread = sk.serverread or {sets = {}, maxstacks = {}}
 
-local serverlist_header = "^Your affliction curing priorities for the priority set (%w+):$"
+local serverlist_opening = "Your affliction curing priorities for the priority set "
+local serverswitch_opening = "You will now cure using the "
+local serverlist_header = "^" .. serverlist_opening .. "(%w+):$"
 local serverlist_footer = "Affs with priority 26 are ignored."
 -- a list is 26 levels and their wraps; past this, something else is being read
 local serverlist_longest = 100
@@ -563,7 +573,7 @@ local function serverlist_closelevel(list)
   if not list.level then return true end
 
   -- the game wraps a long level at the screen width, so the entries are
-  -- split only after joining. A level with nothing on it is an empty line
+  -- split only after joining. A level with nothing on it gives an empty entry
   for listed in table.concat(list.text, " "):gmatch("[^,]+") do
     local entry = listed:match("^%s*(.-)%s*$")
     if entry ~= "" then
@@ -1194,9 +1204,19 @@ function sk.serverprio_line(text)
     return
   end
 
-  set = text:match("^You will now cure using the (%w+) set%.$")
+  set = text:match("^" .. serverswitch_opening .. "(%w+) set%.$")
   if set then
     read.active = set:lower()
+    return
+  end
+
+  -- a line that opens like either of those but names a set svof can't read:
+  -- the set in use is now one it doesn't know, and later changes mustn't be
+  -- filed into the one before
+  if text:find(serverlist_opening, 1, true) == 1
+    or text:find(serverswitch_opening, 1, true) == 1 then
+    serverlist_stop()
+    read.active = nil
     return
   end
 
