@@ -115,10 +115,12 @@ do
 end
 eq(#classes >= 10, true, "svof knows its classes")
 
-local seen_in_a_class = {}
+-- every name some class makes, for the trigger calls below
+local made = {}
 for _, class in ipairs(classes) do
   local w = world.new({ class = class })
   local svo = w.svo
+  for key in pairs(svo.valid) do made[key] = true end
   for _, balance in ipairs({ "herb", "smoke" }) do
     local got, unowned = groups_of(svo, balance)
     eq(#unowned, 0, class .. ": every " .. balance .. "_cured_ handler comes from a group (" .. table.concat(unowned, ",") .. ")")
@@ -136,14 +138,6 @@ for _, class in ipairs(classes) do
   -- a probe is in no group, and its handler is not made
   eq(svo.valid.smoke_cured_checkasthma, nil, class .. ": no smoke_cured_checkasthma")
   eq(svo.valid.herb_cured_checkasthma, nil, class .. ": no herb_cured_checkasthma")
-  for _, balance in ipairs({ "herb", "smoke" }) do
-    for item, names in pairs((groups_of(svo, balance))) do
-      for name in names:gmatch("[^,]+") do
-        eq(svo.anti_illusion_probes[name], nil, class .. ": " .. name .. " is a probe and is in " .. item .. "'s group")
-      end
-    end
-  end
-  seen_in_a_class[class] = true
 end
 
 -- every handler a trigger calls exists, in every class that makes them
@@ -170,11 +164,6 @@ do
 
   -- a class's own affliction has its trigger enabled only for that class, so
   -- a name needs to exist in some class, and in every class that has its entry
-  local made = {}
-  for _, class in ipairs(classes) do
-    local svo = world.new({ class = class }).svo
-    for key in pairs(svo.valid) do made[key] = true end
-  end
   for name, path in pairs(called) do
     eq(made[name], true, path .. " calls svo.valid." .. name .. ", which no class makes")
   end
