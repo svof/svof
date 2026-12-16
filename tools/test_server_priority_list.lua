@@ -339,6 +339,7 @@ do
   eq(g.read.active, nil, "a switch to a set svof can't name leaves the set in use unknown")
   g.line("You have set the 'asthma' affliction to the 2 priority.")
   eq(g.read.sets.normal.asthma, 4, "and a change after it isn't filed into the set before")
+  g.line(SWITCH_NORMAL)
   g.line("Your affliction curing priorities for the priority set pvp_set:")
   eq(g.read.active, nil, "a header naming a set svof can't read does the same")
   eq(#g.readers(), 0, "and starts no reader")

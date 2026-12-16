@@ -531,7 +531,9 @@ end
 --   list       the list being read, and reader, the trigger reading it
 sk.serverread = sk.serverread or {sets = {}, maxstacks = {}}
 
-local serverlist_header = "^Your affliction curing priorities for the priority set (%w+):$"
+local serverlist_opening = "Your affliction curing priorities for the priority set "
+local serverswitch_opening = "You will now cure using the "
+local serverlist_header = "^" .. serverlist_opening .. "(%w+):$"
 local serverlist_footer = "Affs with priority 26 are ignored."
 -- a list is 26 levels and their wraps; past this, something else is being read
 local serverlist_longest = 100
@@ -624,7 +626,7 @@ function sk.serverprio_line(text)
     return
   end
 
-  set = text:match("^You will now cure using the (%w+) set%.$")
+  set = text:match("^" .. serverswitch_opening .. "(%w+) set%.$")
   if set then
     read.active = set:lower()
     return
@@ -633,8 +635,8 @@ function sk.serverprio_line(text)
   -- a line that opens like either of those but names a set svof can't read:
   -- the set in use is now one it doesn't know, and later changes mustn't be
   -- filed into the one before
-  if text:find("Your affliction curing priorities for the priority set ", 1, true) == 1
-    or text:find("You will now cure using the ", 1, true) == 1 then
+  if text:find(serverlist_opening, 1, true) == 1
+    or text:find(serverswitch_opening, 1, true) == 1 then
     serverlist_stop()
     read.active = nil
     return
