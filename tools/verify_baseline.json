@@ -293,6 +293,11 @@
       "text": "Trigger  svo (aliases, triggers) svo/General/General cures/svo got myrrh generic [only in the package]"
     },
     {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority lines",
+      "digest": "aec3cae023abdfa6",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority lines [only in the package]"
+    },
+    {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority spam limit",
       "digest": "0d35019022fec114",
       "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority spam limit [only in the package]"
@@ -509,8 +514,8 @@
     },
     {
       "id": "count|Trigger|svo (aliases, triggers)|svo",
-      "digest": "faa768e6ce6f5a7d",
-      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2524 in merged"
+      "digest": "522b2fb5771c5645",
+      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2525 in merged"
     },
     {
       "id": "count|Trigger|svo (namedb)|Data Capture",
@@ -1089,7 +1094,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "ca205bc850bedb0a",
+      "digest": "abdf2fb8868c196f",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
