@@ -853,6 +853,33 @@ for _, case in ipairs({ { org = "Ashtan", skill = "sagas" }, { org = "Cyrene", s
   eq(w.echotimes, 1, label .. ": and with the flag doesn't")
 end
 
+-- A Cyrene player changing class into Bard: conf persists across the change, so
+-- the load-time gates see Woe and must not look for Sagas
+do
+  local w = world.new({ class = "Monk" })
+  local enabled, disabled = {}, {}
+  w.env.enableTrigger = function(name) enabled[#enabled + 1] = name end
+  w.env.disableTrigger = function(name) disabled[#disabled + 1] = name end
+  local svo = w.svo
+  svo.me.class = "Bard"
+  svo.conf.org = "Cyrene"
+  svo.systemloaded = false
+  svo.dict = {}
+  w.env.svo_init_system()
+  svo = w.env.svo
+  eq(svo.haveskillset("woe"), true, "class change: a Cyrene Bard loads with woe")
+  eq(svo.haveskillset("sagas"), false, "class change: and no sagas")
+  eq(type(svo.valid.usedvoicebalance), "function", "class change: the used voice handler exists")
+  eq(type(svo.valid.gotvoicebalance), "function", "class change: the got voice handler exists")
+  eq(type(svo.cpp.compute_voicebal), "function", "class change: the prompt computes voice")
+  eq(svo.cp.definitions["@voicebal"], "svo.cpp.compute_voicebal()", "class change: and the prompt tag shows it")
+  eq(has(enabled, "Voice balance"), true, "class change: the Voice balance trigger is enabled")
+  eq(has(disabled, "Voice balance"), false, "class change: and not disabled")
+  svo.bals.voice = true
+  w.gmcp_vitals({ "Voice: No" })
+  eq(svo.bals.voice, false, "class change: GMCP's handler is connected, No takes the balance down")
+end
+
 do -- no voice balance, no voice gates
   local w = world.new({ class = "Monk" })
   eq(w.svo.valid.usedvoicebalance, nil, "a Monk has no used voice handler")

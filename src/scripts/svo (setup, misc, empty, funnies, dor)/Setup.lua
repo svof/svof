@@ -404,18 +404,19 @@ me.skills = {}
 do
   local available_skills = {}
 
-  -- Works the skills out again. conf.org isn't loaded yet when this file
-  -- loads (the config loader reads it later), so this runs again on
-  -- systemstart, and when vconfig org changes it - a Bard changing city is
-  -- one skillset for the other without a restart
+  -- Works the skills out again. On the first load conf.org isn't read yet (the
+  -- config loader reads it later); a class-change reload already has it. So
+  -- this runs again on systemstart, and when vconfig org changes it - a Bard
+  -- changing city is one skillset for the other without a restart
   function svo.refreshskills()
     local org = conf.org and tostring(conf.org):lower()
     local class = svo.me.class:lower()
     for skill in pairs(me.skills) do me.skills[skill] = nil end
     available_skills = {}
+    -- a Bard has Sagas or Woe, by city
+    local drop = class == 'bard' and (org == 'cyrene' and 'sagas' or 'woe')
     for _, skill in ipairs(svo.knownskills[class]) do
-      -- a Bard has Sagas or Woe, by city
-      if not (class == 'bard' and skill == (org == 'cyrene' and 'sagas' or 'woe')) then
+      if skill ~= drop then
         me.skills[skill] = true
         available_skills[skill] = true
       end
