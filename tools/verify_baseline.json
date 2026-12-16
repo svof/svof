@@ -19,7 +19,7 @@
     },
     {
       "id": "added|Script|svo (alias and defence functions)|Custom definitions/Custom afflictions",
-      "digest": "41b10197d64a33e6",
+      "digest": "f87d3cd35a2f80cb",
       "text": "Script   svo (alias and defence functions) Custom definitions/Custom afflictions [only in the package]"
     },
     {
@@ -1044,7 +1044,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "c8bbb271f105ce87",
+      "digest": "139397eb7783d566",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1329,7 +1329,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Empty cure handling|script",
-      "digest": "6c2fc48385e366b5",
+      "digest": "8ed427fdeabfe852",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Empty cure handling [script]"
     },
     {
