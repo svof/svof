@@ -1049,7 +1049,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "28774564bbfab1ee",
+      "digest": "40cc25f68c39780f",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1079,12 +1079,12 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "60bac6be8e1cc575",
+      "digest": "3af8b510135bc6fa",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Curing skeleton|script",
-      "digest": "344d9c683f792570",
+      "digest": "d3cd50e67d705be9",
       "text": "Script   svo (curing skeleton, controllers, action system) Curing skeleton [script]"
     },
     {
@@ -1094,7 +1094,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "c22b600c2810ce0d",
+      "digest": "e068bef25d9f09f3",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1364,12 +1364,12 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "10fc07646d1638d6",
+      "digest": "51cf55f81d25d4b3",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {
       "id": "item|Script|svo (trigger functions)|Simple aff trigger functions|script",
-      "digest": "c9fe660a1b9779cc",
+      "digest": "325640d844ddd76d",
       "text": "Script   svo (trigger functions) Simple aff trigger functions [script]"
     },
     {
