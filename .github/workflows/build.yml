@@ -494,7 +494,8 @@ jobs:
         run: lua tools/test_counted_floor.lua
 
       # Gate 1.995. Every affliction svof can show on the prompt has a short
-      # tag in @affs, and every tag names an affliction, in every class.
+      # tag, its entry's prompttag, only afflictions have one, and @affs shows
+      # it, in every class.
       - name: test prompt tags
         run: lua tools/test_prompt_tags.lua
 
@@ -550,6 +551,16 @@ jobs:
       # replies.
       - name: test lust rejection
         run: lua tools/test_lust_rejection.lua
+      # Gate 1.99997. Reading the game's own affliction priorities: CURING
+      # PRIORITY LIST with its wrapped, empty and unwrapped levels and its
+      # stack entries, the line confirming a changed entry, the curingset in
+      # use, a refused stack and a reset of the set in use. A list that is
+      # cut short or has another line in it changes nothing, and reading
+      # sends nothing. Runs the real loaders (tools/svof_world.lua) on
+      # captured lists and lines, and reads the trigger's patterns from
+      # triggers.json.
+      - name: test server priority list
+        run: lua tools/test_server_priority_list.lua
 
       - uses: actions/setup-java@v4
         with:

@@ -293,6 +293,11 @@
       "text": "Trigger  svo (aliases, triggers) svo/General/General cures/svo got myrrh generic [only in the package]"
     },
     {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority lines",
+      "digest": "aec3cae023abdfa6",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority lines [only in the package]"
+    },
+    {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority spam limit",
       "digest": "0d35019022fec114",
       "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority spam limit [only in the package]"
@@ -509,8 +514,8 @@
     },
     {
       "id": "count|Trigger|svo (aliases, triggers)|svo",
-      "digest": "faa768e6ce6f5a7d",
-      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2524 in merged"
+      "digest": "522b2fb5771c5645",
+      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2525 in merged"
     },
     {
       "id": "count|Trigger|svo (namedb)|Data Capture",
@@ -1044,7 +1049,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "add7758eed6496c7",
+      "digest": "95ddeef2b031ae5c",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1089,7 +1094,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "bb6e4c265fed1fd3",
+      "digest": "1cf9fae3fb69c08c",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1174,7 +1179,7 @@
     },
     {
       "id": "item|Script|svo (install me in module manager)|svo Utilities/Custom prompt tags/@affs|script",
-      "digest": "04fbe6977ab43590",
+      "digest": "86abbfb7e303b648",
       "text": "Script   svo (install me in module manager) svo Utilities/Custom prompt tags/@affs [script]"
     },
     {
