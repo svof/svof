@@ -988,11 +988,8 @@ function svo.printorder(balance, limited_around)
     svo.echof("Stuff at the top will be cured first, if it's possible to cure it.")
   end
 
-  local list = svo.prio.getsortedlist(balance)
   local raffs, rdefs = {}, {}
-  local onsync = false
-  for _, syncbalance in ipairs(sk.syncbalances) do onsync = onsync or syncbalance == balance end
-  if conf.serverside and onsync then
+  if conf.serverside and table.contains(sk.syncbalances, balance) then
     -- the sync's own numbers: an affliction on several balances shows the
     -- one position it sends, not this balance's
     local neworderbals = {}
@@ -1002,7 +999,7 @@ function svo.printorder(balance, limited_around)
     local split = sk.splitserverprios(neworderbals)[balance]
     raffs, rdefs = split.affs, split.defs
   else
-    local temp_affs, temp_defs = sk.splitdefs(balance, list)
+    local temp_affs, temp_defs = sk.splitdefs(balance, svo.prio.getsortedlist(balance))
     for index, aff in pairs(temp_affs) do raffs[aff] = index end
     for index, def in pairs(temp_defs) do rdefs[def] = index end
   end

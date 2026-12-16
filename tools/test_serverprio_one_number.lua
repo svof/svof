@@ -195,10 +195,14 @@ do
   local w = serverside_on("Magi")
   local slick = w.svo.dict.slickness
 
-  -- herb to the top, above its smoke position: one number, 1. Smoke goes
-  -- to the bottom first: the default order leaves ties that sort differently
-  -- from run to run, so slickness could start first on smoke
+  -- herb to the top, above its smoke position: one number, 1. The default
+  -- order differs from run to run, so slickness could already start first on
+  -- herb, and moving it would change nothing. Park it low on both first and
+  -- sync that, so the move to the top is a real change
   slick.smoke.aspriority = -1000
+  slick.herb.aspriority = -999
+  resync(w)
+  check("Magi: slickness is not first on herb before the move", normal_position(w, "herb") > 1)
   slick.herb.aspriority = top(w, "herb") + 1
   check("Magi: slickness is lower on smoke than herb now", normal_position(w, "smoke") > 1)
   local got = resync(w)
@@ -297,8 +301,22 @@ do
   end
   check_single_places("Magi, stupidity first on slowcuring", serverside_on("Magi", stupidity_first))
 
-  -- and resynced, with the whole slowcuring list on focus places above it
+  -- and resynced, with the whole slowcuring list on focus places above it.
+  -- The default order differs from run to run, so park stupidity at the
+  -- bottom and sync that first: the move to the top is then a real change
   local w = serverside_on("Magi")
+  w.svo.dict.stupidity.herb.spriority = -1000
+  w.svo.sk.handleserversideswitch()
+  settle(w)
+  check("Magi: stupidity is not first on slowcuring herb before the move",
+    position(w, (function()
+      local list = {}
+      for _, item in ipairs(w.svo.prio.getsortedlist("slowcuring")) do
+        local action, itembalance = item:match("^(.+)_([^_]+)$")
+        if itembalance == "herb" then list[#list + 1] = action end
+      end
+      return list
+    end)(), "stupidity", "herb") > 1)
   stupidity_first(w)
   local from = #w.sent + 1
   w.svo.sk.handleserversideswitch()
@@ -328,6 +346,10 @@ do
     check("Magi: vshow " .. balance .. " lists slickness with the number the sync sends", shown == sent,
       tostring(shown) .. ", sent " .. tostring(sent))
   end
+
+  -- focus is not a sync balance, so the sync's split has no place for it
+  local ok, err = pcall(w.svo.printorder, "focus")
+  check("Magi: vshow focus under serverside does not error", ok, tostring(err))
 end
 
 if #failures == 0 then

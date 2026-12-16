@@ -169,7 +169,9 @@ end
 -- with several - slickness, on herb and smoke - gets the position on the
 -- balance its entry names in serverpriobalance. Without one, it gets the
 -- least urgent of its positions on the sync balances, so it is never cured
--- ahead of something svof puts above it on any of them
+-- ahead of something svof puts above it on any of them. No entry in svof's
+-- dictionary relies on that; an affliction defined with vcustomaff and
+-- cured on two balances does, and gets its least urgent place
 function sk.splitserverprios(neworderbals)
   local split, levels, named, dict = {}, {}, {}, svo.dict
 

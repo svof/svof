@@ -1079,7 +1079,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "4d334cb3d478da79",
+      "digest": "60bac6be8e1cc575",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
@@ -1094,7 +1094,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "db907ec25187e9ef",
+      "digest": "c22b600c2810ce0d",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
