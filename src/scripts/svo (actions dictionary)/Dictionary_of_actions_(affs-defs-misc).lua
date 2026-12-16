@@ -5482,7 +5482,8 @@ if not next(svo.dict) then
         end,
 
         -- the game only rejects in whitelist mode, so svof still does in
-        -- blacklist mode when serverside has lust (svo.serverrejects)
+        -- blacklist mode when serverside has lust, and until the game
+        -- confirms its rejection is on (svo.serverrejects)
         servercannot = function()
           return not svo.serverrejects()
         end,

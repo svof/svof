@@ -15,9 +15,10 @@ as the whitelist. With serverside on, svof now:
   rejection on, as the game asks. Add replies are matched by name; a
   whitelist it can't read, or that never comes, is reported and left
   unread, not taken for an empty one;
-- keeps rejecting itself until the game says its rejection is on, and
-  again once the game says it's off, a player's own CURING REJECTION OFF
-  included, without sending ON against it;
+- keeps rejecting itself until the game answers svof's own ON, and again
+  once the game says it's off, a player's own CURING REJECTION OFF
+  included, without sending ON against it. An ON reply svof didn't ask
+  for, which can be an illusion, hands nothing over;
 - keeps rejecting itself in blacklist mode, which the game can't do;
 - takes a lust off when the game's REJECT gets the reply, which svof
   ignored with anti-illusion on, since svof hadn't sent the REJECT, but
@@ -438,10 +439,34 @@ do
   check("and says so", said:find("rejecting lust itself", 1, true) ~= nil, said)
   settle(w)
   check("without sending ON against the player", #rejections(w, from) == 0, show(rejections(w, from)))
-  check("a hand-typed ON is heard too", w.line(ON_NOW) == 1)
-  check("svof leaves it to serverside again", w.svo.dict.lovers.physical.servercannot() == false)
+  -- an ON reply can be illusioned, and svof didn't ask for this one
+  w.line(ON_NOW)
+  check("an ON svof didn't ask for doesn't hand lust over", w.svo.serverrejects() == false)
+  check("so svof goes on rejecting itself", w.svo.dict.lovers.physical.servercannot() == true)
+end
+
+do
+  local w = handed_over({ "Alex" })
   w.line(OFF_ALREADY)
   check("the 'already not' reply also hands rejecting back to svof", w.svo.dict.lovers.physical.servercannot() == true)
+end
+
+do
+  -- the whitelist never read, so svof never sent ON
+  local w = serverside_on({ "Alex" })
+  w.svo.setserverignore("lovers")
+  settle(w)
+  w.line(ON_NOW)
+  check("with ON never sent, an ON reply doesn't hand lust over", w.svo.serverrejects() == false)
+end
+
+do
+  -- svof's ON answered once; a second ON after the window isn't svof's
+  local w = handed_over({ "Alex" })
+  for _ = 1, 15 do w.advance(1) end
+  w.line(OFF_NOW)
+  w.line(ON_ALREADY)
+  check("after the window, an ON reply doesn't hand lust over again", w.svo.serverrejects() == false)
 end
 
 -- ===== the reply counts as serverside's only for the name it rejected =====
