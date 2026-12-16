@@ -24,8 +24,10 @@ of its source (svof_world's patch option), and checks both:
     for Alchemist
   * what a call leaves behind: a flag in a plain table on svo
     (svo.ignore.extispicy), the fields of a new affl record (paradox's
-    herb), and the timers and signal handlers it leaves, which are run once
-    and only once; and the limb and affliction names a function is given
+    herb), the signal handlers it blocks (recklessness's onremoved), and
+    the timers and signal handlers it leaves, which are run once and only
+    once; and the limb and affliction names a function is given, parry's
+    spaced ones included
   * B.against on a mutated copy of the source tree finds each mistake that
     only those show (blackout's and rebounding's timers, paradox's herb, a
     fizzled salve's limb, extispicy's ignore flag) and nothing else
@@ -457,6 +459,19 @@ do
     line and line:find("addaffdict(@mangledleftarm)", 1, true), line)
   local d2 = base.describe("checkslows")
   check("and one whose parameter is which, with an affliction", d2['checkslows.aff.oncompleted("aeon")'] ~= nil)
+  -- parry's limb is the name a parry command takes, with its space
+  local d3 = base.describe("doparry")
+  local parry = d3['doparry.physical.oncompleted("left arm")']
+  check("doparry's oncompleted is described with a spaced limb name",
+    parry and parry:find("left arm=true", 1, true), parry)
+end
+
+do
+  -- blocking a signal handler is part of a call's result
+  local by = differences(patched({ { "recklessness",
+    "        signals.before_prompt_processing:block(svo.valid.check_recklessness)\n", "" } }), "recklessness")
+  check("no longer blocking check_recklessness changes recklessness's onremoved",
+    by["recklessness.onremoved"] ~= nil, keys(by))
 end
 
 -- a mutated copy of the source, compared with this one by B.against: each

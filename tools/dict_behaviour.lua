@@ -67,12 +67,20 @@ A function that declares parameters is also described with each of the
 arguments in B.ARGS, under its key with the arguments after it, such as
 darkshade.aff.oncompleted(6000), and one whose first parameter is a limb or
 an affliction (limb, which) with the strings in B.STRING_ARGS, such as
-unknowncrippledarm.salve.fizzled("leftarm").
+unknowncrippledarm.salve.fizzled("leftarm"), or the ones B.KEY_STRING_ARGS
+has for its key, such as doparry.physical.oncompleted("left arm").
 
 What it doesn't cover: numbers and strings beyond the flips above, such as
 conf.curemethod (conconly here) or a count's level; arguments other than
 those in B.ARGS; the order of anything but sends; a table a function walks
-without reading a key of it (pairs over svo.affs makes no inputs); a
+without reading a key of it (pairs over svo.affs makes no inputs); numbers
+and flags on svo and the tables on it that are watched, such as
+svo.paragraph_length and svo.ignore's keys, which are not inputs, so the
+paragraph branch of checkslows and checkwrithes is never explored; a change
+inside an affl record that was there before the call (only a record made
+or replaced is seen); arguments to the timers, prompt-queue functions and
+signal handlers a call leaves behind, which run with none; a killTimer one
+of those does on another timer the call left, which has no effect; a
 second level of timers, prompt-queue functions and signal handlers, left
 behind by one that ran after the call; Mudlet, the game, and trigger items,
 as tools/svof_world.lua says. A function that walks a table it also reads
@@ -125,6 +133,18 @@ local function sorted_keys(t)
   local r = {}
   for k in G_pairs(t) do r[#r + 1] = k end
   return sorted(r)
+end
+
+-- a copy of t, and how many keys it has
+local function snapshot(t)
+  local copy, count = {}, 0
+  for k, v in G_next, t do copy[k], count = v, count + 1 end
+  return copy, count
+end
+
+-- empties t; clearing a field during next() is allowed
+local function clear(t)
+  for k in G_next, t do t[k] = nil end
 end
 
 -- the bit for input i (1-based) of a combination
@@ -265,8 +285,8 @@ function B.new(opts)
   local function proxy(t, name, kind)
     if proxies[t] then return proxies[t] end
     local shadow, base = {}, {}
-    for k, v in G_pairs(t) do shadow[k], base[k] = v, v end
-    for k in G_pairs(shadow) do rawset(t, k, nil) end
+    -- clearing a field during next() is allowed
+    for k, v in G_next, t do shadow[k], base[k] = v, v; rawset(t, k, nil) end
     local info = { t = t, name = name, kind = kind, shadow = shadow, base = base, dirty = nil, before = nil,
                    oldmt = getmetatable(t) }
     local mt = {}
@@ -573,6 +593,16 @@ function B.new(opts)
     if type(f) == "function" then svo.codepaste[k] = guarded(f, in_helper) end
   end
 
+  -- a function by the name svof keeps it under, such as
+  -- svo.valid.check_recklessness, filled in below once everything is
+  -- wrapped; else the name it is connected with, else "fn"
+  local fname_of = {}
+  local function fname(f, name)
+    if fname_of[f] then return fname_of[f] end
+    if name ~= nil then return ser(name) end
+    return "fn"
+  end
+
   -- the signals, as svof's machinery: what their handlers read stays as it
   -- is, and which signal a call emits is part of its result
   local signal_name = {}
@@ -597,14 +627,18 @@ function B.new(opts)
       end
     end
     -- the signals whose handlers a call blocked, unblocked, connected or
-    -- disconnected, to put back; and a handler it connected, to run after
-    -- it while it is still connected
+    -- disconnected, to put back; the call itself, as part of its result,
+    -- with the handler by its name in svo; and a handler it connected, to
+    -- run after it while it is still connected
     for _, f in ipairs({ "block", "unblock", "connect", "disconnect" }) do
       local orig = Signal[f]
       Signal[f] = function(self, ...)
         if tracing then
           signals_touched[self] = true
           local handler, name = ...
+          if held_depth == 0 then
+            record(f .. " " .. tostring(signal_name[self] or "?") .. " " .. fname(handler, name))
+          end
           if f == "connect" and type(handler) == "function" then
             leave_behind(3, "connect " .. tostring(signal_name[self] or "?") .. " " .. ser(name), handler,
               { signal = self })
@@ -632,6 +666,18 @@ function B.new(opts)
           record(path .. "(" .. table.concat(a, ",") .. ")")
         end
         return held(...)
+      end
+    end
+  end
+
+  -- the names for fname, from the tables svof keeps its functions in; of
+  -- two names for one function, the first here
+  for _, t in ipairs({ { svo, "svo" }, { svo.valid, "svo.valid" }, { svo.cnrl, "svo.cnrl" }, { svo.sk, "svo.sk" },
+    { svo.codepaste, "svo.codepaste" }, { svo.sps, "svo.sps" }, { svo.defs, "svo.defs" } }) do
+    if type(t[1]) == "table" then
+      for _, k in ipairs(sorted_keys(t[1])) do
+        local f = rawget(t[1], k)
+        if type(f) == "function" and not fname_of[f] then fname_of[f] = t[2] .. "." .. tostring(k) end
       end
     end
   end
@@ -701,8 +747,12 @@ function B.new(opts)
 
   -- the tables inside these, up to three deep, such as sk's send queue,
   -- sk.warnings' warned flags and sk.priochangecache.special: put back as
-  -- they were before a call that read the key they hang from. Every way to
-  -- them is through that key, which the proxy sees.
+  -- they were before a call that read the key they hang from, which the
+  -- proxy sees. A script that keeps one of them in a local reaches it
+  -- without that read, and what it changes there is not seen. The tables
+  -- on svo below are watched for that reason, but not one that was empty
+  -- at load: a module's alias of one, such as Curing_skeleton's
+  -- local watch = svo.watch, is not watched.
   --
   -- keep_nested: v, a plain table, and the ones in it down to depth levels
   -- in all, each as { t, copy, count of keys, path }, unless already in seen
@@ -711,8 +761,7 @@ function B.new(opts)
   end
   local function keep_nested(v, depth, into, path, seen)
     seen[v] = true
-    local copy, count = {}, 0
-    for kk, vv in G_pairs(v) do copy[kk], count = vv, count + 1 end
+    local copy, count = snapshot(v)
     into[#into + 1] = { t = v, copy = copy, count = count, path = path }
     if depth > 1 then
       for _, k in ipairs(sorted_keys(v)) do
@@ -905,7 +954,7 @@ function B.new(opts)
     local lk = rawget(l, "_keys")
     for i = #lk, 1, -1 do rawset(l, lk[i], nil) lk[i] = nil end
     for k in G_pairs(reports) do reports[k] = nil end
-    for k in G_pairs(w.timers) do w.timers[k] = nil end
+    clear(w.timers)
     timer_n = 0
     for sig in G_pairs(signals_touched) do restore(signal_kept[sig]) end
     signals_touched = {}
@@ -1050,8 +1099,7 @@ function B.new(opts)
     local since = { refs = {}, triggers = #w.triggers, handlers = #w.handlers, queued = {} }
     local function take(n)
       if differs(n.t, n.copy, n.count) then
-        local copy, count = {}, 0
-        for k, v in G_next, n.t do copy[k], count = v, count + 1 end
+        local copy, count = snapshot(n.t)
         since.refs[n] = { copy = copy, count = count }
       end
     end
@@ -1123,7 +1171,7 @@ function B.new(opts)
     reads, calls, left = {}, {}, {}
     local out = result(traced(fn))
     local after = leftovers()
-    for k in G_pairs(w.timers) do w.timers[k] = nil end
+    clear(w.timers)
     local ran = {}
     for _, c in ipairs(after) do
       local since = settle()
@@ -1134,7 +1182,7 @@ function B.new(opts)
       end
       local ok, ret = traced(f, c.held)
       ran[#ran + 1] = c.label .. " => (" .. result(ok, ret, since) .. ")"
-      for k in G_pairs(w.timers) do w.timers[k] = nil end
+      clear(w.timers)
     end
     if #ran > 0 then out = out .. "; " .. table.concat(sorted(ran), "; ") end
     local got = reads
@@ -1482,10 +1530,9 @@ function B.new(opts)
             out[key] = I.line(found[key])
           end
           -- and with arguments, when it takes any
-          local params = params_of(v)
-          for _, args in ipairs(B.ARGS) do
+          for _, args in ipairs(B.args_for(key, params_of(v))) do
             local vkey = key .. "(" .. args.label .. ")"
-            if #params >= args.n and (not args.param or params[1] == args.param) and (not only or only[vkey]) then
+            if not only or only[vkey] then
               found[vkey] = I.explore(function() return v(unpack(args)) end)
               out[vkey] = I.line(found[vkey])
             end
@@ -1537,13 +1584,28 @@ B.STRING_ARGS = {
   limb = { "leftarm", "rightarm", "leftleg", "rightleg", "head", "torso" },
   which = { "aeon", "retardation", "truename", "webbed", "transfixed" },
 }
-for _, param in ipairs({ "limb", "which" }) do
-  for _, s in ipairs(B.STRING_ARGS[param]) do
-    B.ARGS[#B.ARGS + 1] = { label = quote(s), n = 1, param = param, s }
-  end
-end
+-- And these, by key, instead of its parameter's: parry's limbs are named as
+-- the parry command takes them (svo.sp_limbs), with a space
+B.KEY_STRING_ARGS = {
+  ["doparry.physical.oncompleted"] = { "head", "torso", "left arm", "right arm", "left leg", "right leg" },
+}
 B.args_by_label = {}
 for _, a in ipairs(B.ARGS) do B.args_by_label[a.label] = a end
+for _, set in ipairs({ B.STRING_ARGS, B.KEY_STRING_ARGS }) do
+  for _, list in pairs(set) do
+    for _, s in ipairs(list) do B.args_by_label[quote(s)] = { label = quote(s), n = 1, s } end
+  end
+end
+
+-- the arguments the function under key, with these parameters, is called
+-- with: B.ARGS it has the parameters for, then its strings
+function B.args_for(key, params)
+  local r = {}
+  for _, a in ipairs(B.ARGS) do if #params >= a.n then r[#r + 1] = a end end
+  local strings = #params >= 1 and (B.KEY_STRING_ARGS[key] or B.STRING_ARGS[params[1]]) or {}
+  for _, s in ipairs(strings) do r[#r + 1] = B.args_by_label[quote(s)] end
+  return r
+end
 
 -- inputs that are never tried: svof stays paused, so nothing else it does
 -- sends anything

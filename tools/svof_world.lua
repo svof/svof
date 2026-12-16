@@ -432,7 +432,7 @@ function world.new(opts)
     deleteLine = noop, selectString = function() return -1 end, replace = noop, creplace = noop,
     setFgColor = noop, setBgColor = noop, setUnderline = noop, setBold = noop, setItalics = noop,
     moveCursor = noop, moveCursorEnd = noop, selectCurrentLine = noop, deselect = noop,
-    fg = noop, bg = noop, resetFormat = noop, copy = noop, paste = noop, wrapLine = noop,
+    fg = noop, bg = noop, resetFormat = noop, copy = noop, paste = noop, wrapLine = noop, appendBuffer = noop,
     getCurrentLine = function() return env.line end, getLineNumber = function() return 1 end,
     getLines = function() return {} end, getLineCount = function() return 1 end,
     getLastLineNumber = function() return 1 end, getTimestamp = function() return "" end,
@@ -556,6 +556,12 @@ function world.new(opts)
   assert(svo.systemloaded, "svo_init_system did not finish loading svof")
   svo.reset.bals()
   svo.conf.paused = opts.paused ~= false
+  -- the single prompt's console: sk.enable_single_prompt makes it with
+  -- Geyser, which isn't here, when singleprompt is on at load or turned on,
+  -- and showprompt and the prompt pipeline use it whenever singleprompt is
+  -- on. One whose every method does nothing stands in.
+  svo.bottomprompt = svo.bottomprompt or setmetatable({ name = "svo.bottomprompt" },
+    { __index = function() return noop end })
 
   w.svo, w.env = svo, env
 
