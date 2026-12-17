@@ -2595,6 +2595,38 @@ local function serverdefs_compare(set, listed)
   return diffs
 end
 
+-- takes the numbers on a curingset's defence list that aren't svof's into
+-- the mode's, as the player's for both curingsets. actions has the defence
+-- action of each name to take, and places the numbers svof has for each,
+-- {name = {[number] = true}}: a number that is one of them is svof's, and
+-- the name keeps what it has or, with clear, has no number of the player's.
+-- skip has names to leave alone. The curingset read has what it takes
+-- already, so the sync's record of that curingset says so, and the next
+-- sendall sends it to the other curingset alone. Returns whether a number
+-- was taken, and how many of the listed names were gone through
+local function serverdefs_takelisted(set, listed, actions, places, skip, clear)
+  local numbers = servermodenumbers(defs.mode)
+  if set == 'slowcuring' then sk.priochangecache.slowcuring = sk.priochangecache.slowcuring or {} end
+  local root = set == 'slowcuring' and sk.priochangecache.slowcuring or sk.priochangecache
+  local took, count = false, 0
+  for name, number in pairs(listed) do
+    local action = actions[name]
+    if action and not (skip and skip[name]) then
+      count = count + 1
+      if places[name] and places[name][number] then
+        if clear then numbers[name] = nil end
+      else
+        numbers[name], took = number, true
+        for _, balance in ipairs(serverdefbalances(action)) do
+          root[balance] = root[balance] or {}
+          root[balance][action] = number
+        end
+      end
+    end
+  end
+  return took, count
+end
+
 -- a defence list was read. asked is why svof asked for it, or nil when the
 -- player did
 function sk.serverdefs_read(set, asked)
@@ -2608,19 +2640,10 @@ function sk.serverdefs_read(set, asked)
     -- auto's, so the defence has none of the player's and each curingset
     -- keeps its own places. Any other number is the player's, for both, so
     -- the sync sends it to the curingset that wasn't read
-    local numbers = servermodenumbers(defs.mode)
     local _, _, autoplaces = sk.serverdefs_expected(set, true)
-    local count = 0
-    for name, number in pairs(listed) do
-      if serverdefaction(name) then
-        if autoplaces[name] and autoplaces[name][number] then
-          numbers[name] = nil
-        else
-          numbers[name] = number
-        end
-        count = count + 1
-      end
-    end
+    local actions = {}
+    for name in pairs(listed) do actions[name] = serverdefaction(name) end
+    local _, count = serverdefs_takelisted(set, listed, actions, autoplaces, nil, true)
     signals.saveconfig:emit()
     sk.serverdefs_sendall()
     svo.echof("Took your serverside defence numbers for %s mode from the game: %d defences. Your other modes "
@@ -2657,15 +2680,13 @@ function sk.serverdefs_read(set, asked)
   -- a list the player asked for: the numbers of what svof keeps on it. One
   -- svof has a send of on its way isn't the player's: the game has yet to
   -- take it, as for an affliction's (sk.serverprios_take). Any of a
-  -- defence's places is svof's
+  -- defence's places is svof's. A number taken is the player's for both,
+  -- so the sync sends it to the curingset that wasn't read
   local _, actions, places = sk.serverdefs_expected(set)
-  local numbers = servermodenumbers(defs.mode)
-  local pending = sk.serverdefs_pending[set]
-  local changed = false
-  for name, number in pairs(listed) do
-    if actions[name] and not places[name][number] and not pending[name] then numbers[name] = number; changed = true end
+  if serverdefs_takelisted(set, listed, actions, places, sk.serverdefs_pending[set]) then
+    signals.saveconfig:emit()
+    sk.serverdefs_sendall()
   end
-  if changed then signals.saveconfig:emit() end
 end
 
 -- after the login check: the game's numbers for what svof keeps up go into
@@ -2678,10 +2699,7 @@ function sk.serverdefs_keepgame(set)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
   if not listed or not sk.customserverprios() then return end
   local _, actions, places = sk.serverdefs_expected(set)
-  local numbers = servermodenumbers(defs.mode)
-  for name, number in pairs(listed) do
-    if actions[name] and not places[name][number] then numbers[name] = number end
-  end
+  serverdefs_takelisted(set, listed, actions, places)
   signals.saveconfig:emit()
   sk.serverdefs_keepsvof(set, true)
   svo.echof("Kept the game's defence numbers for %s mode.", defs.mode)
