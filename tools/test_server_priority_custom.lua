@@ -51,8 +51,11 @@ This covers:
   switch's read and the game's numbers kept after the login check leaving
   auto's places alone, and the switch sending the player's numbers to both
   curingsets; a number taken from a list the player asks for sent to the
-  other curingset, and the switch, that list and the game's numbers kept
-  after the login check sending nothing to the curingset read, which has it
+  other curingset, and the switch and that list sending nothing to the
+  curingset read, which has it; the game's numbers kept after the login
+  check sent to both curingsets, after an edit in game too, and a number
+  the switch takes for a defence off svof's list, or the game resets,
+  sent to both once it goes on the list
 - a curingset other than svof's two, the game's spam-limit refusal resending
   a batch, a defence list that never comes, and a class change keeping the
   sends that wait for the game
@@ -2576,8 +2579,9 @@ for _, set in ipairs({ "normal", "slowcuring" }) do
 end
 
 for _, set in ipairs({ "normal", "slowcuring" }) do
-  -- the game's numbers kept after the login check send nothing to the
-  -- curingset read either
+  -- the game's numbers kept after the login check: the list was read at
+  -- login, and the curingset read can have changed since, so svof's record
+  -- of it stays as it was and both curingsets are sent what differs
   local other = set == "slowcuring" and "normal" or "slowcuring"
   local g, game = cloakplaces()
   local mine = mindseyeedit(g, game, set)
@@ -2586,7 +2590,7 @@ for _, set in ipairs({ "normal", "slowcuring" }) do
   g.line(SWITCH_NORMAL)
   local to = defsent(playout(g, game), "mindseye", "normal")
   eq(table.concat(to[other], " "), tostring(mine), "keeping the game's sends the other curingset its number (" .. set .. ")")
-  eq(table.concat(to[set], " "), "", "and nothing to the one read (" .. set .. ")")
+  eq(table.concat(to[set], " "), tostring(mine), "and the one read, which svof hasn't sent it (" .. set .. ")")
 end
 
 -- the switch, with the player's old number
@@ -2616,6 +2620,123 @@ do
   g.line("", true)
   check("that was the switch's read", g.echoed("Took your serverside defence numbers for combat mode"))
   eq(defmode(g).cloak, nil, "the switch reading auto's place drops the number the player had")
+end
+
+-- ===== round-eight review fixes =====
+
+for _, set in ipairs({ "normal", "slowcuring" }) do
+  -- the player changes mindseye in game in the curingset read after the
+  -- login check and before keeping the game's numbers: the edit reaches
+  -- both curingsets, and keeping the game's then takes the list read at
+  -- login, which both curingsets get
+  local g, game = cloakplaces()
+  local mine = mindseyeedit(g, game, set)
+  local first = set == "slowcuring" and "normal" or "slowcuring"
+  g.svo.sys.sync = set == "slowcuring"
+  g.login()
+  g.sent(true)
+  g.line("You will now cure using the " .. first .. " set.")
+  g.lines(g.model.list(first))
+  g.line("You will now cure using the " .. set .. " set.")
+  g.lines(g.model.list(set))
+  g.deflist(set)
+  local later = mine + 7
+  game.active = set
+  game.edit(g, "mindseye", later)
+  playout(g, game)
+  eq(defmode(g).mindseye .. " " .. game.normal.mindseye .. " " .. game.slowcuring.mindseye,
+    later .. " " .. later .. " " .. later, "this test's premise: the edit in game is in the table and both curingsets ("
+    .. set .. ")")
+  g.sk.serverdefs_keepgame(set)
+  g.svo.sys.sync = false
+  g.line(SWITCH_NORMAL)
+  game.active = "normal"
+  playout(g, game)
+  eq(defmode(g).mindseye, mine, "keeping the game's numbers after an edit in game takes the list's (" .. set .. ")")
+  eq(game.normal.mindseye .. " " .. game.slowcuring.mindseye, mine .. " " .. mine,
+    "and both curingsets get it, the one read too (" .. set .. ")")
+end
+
+-- whether the sync has a record of a number for a defence in either curingset
+local function defrecorded(sk, action)
+  for _, root in ipairs({ sk.priochangecache, sk.priochangecache.slowcuring or {} }) do
+    for _, balance in ipairs(sk.syncbalances) do
+      if root[balance] and root[balance][action] ~= nil then return true end
+    end
+  end
+  return false
+end
+
+for _, set in ipairs({ "normal", "slowcuring" }) do
+  -- the switch to custom reads mindseye at 5 on the game's list in the
+  -- curingset in use, where svof doesn't keep it. The player resets it in
+  -- game, and later keeps it up: both curingsets get the 5
+  local other = set == "slowcuring" and "normal" or "slowcuring"
+  local g = new_game()
+  function g.confirm(name, number)
+    g.line(("You have set the '%s' affliction to the %d priority."):format(name, number))
+  end
+  local game = new_defgame()
+  local svo, sk = g.svo, g.sk
+  svo.defs.mode = "combat"
+  svo.serverignore.mindseye = true
+  check("this test's premise: mindseye isn't on keepup in combat mode (" .. set .. ")",
+    svo.dict.mindseye ~= nil and not svo.defkeepup.combat.mindseye)
+  svo.sys.sync = set == "slowcuring"
+  game[set].mindseye = 5
+  g.mode("custom")
+  g.sent(true)
+  g.line("You will now cure using the " .. other .. " set.")
+  g.lines(other == "slowcuring" and LIST_SLOW or LIST_PLAIN)
+  g.line("You will now cure using the " .. set .. " set.")
+  g.lines(set == "slowcuring" and LIST_SLOW or LIST_PLAIN)
+  g.line("Your defence priorities for curing set " .. set .. ":")
+  g.line(("%-18s: %d"):format("mindseye", 5))
+  g.line("", true)
+  game.active = set
+  playout(g, game)
+  eq(defmode(g).mindseye, 5, "this test's premise: the switch takes mindseye's 5 as the player's (" .. set .. ")")
+  check("the switch keeps no record of it as sent, as svof doesn't keep it on the server's list (" .. set .. ")",
+    not defrecorded(sk, "mindseye"))
+  game.edit(g, "mindseye", 0)
+  playout(g, game)
+  svo.defs.keepup("mindseye", true)
+  sk.priochangetimer = true
+  sk.updateserversideprios()
+  sk.serverdefs_sendall()
+  playout(g, game)
+  eq(game.normal.mindseye .. " " .. game.slowcuring.mindseye, "5 5",
+    "keeping it up after the game reset it sends both curingsets its number (" .. set .. ")")
+  svo.sys.sync = false
+end
+
+for _, set in ipairs({ "normal", "slowcuring" }) do
+  -- mindseye goes off keepup with the sync yet to take it off the server's
+  -- list, so the sync still has a record of what it sent, and the player
+  -- resets it in game in one curingset. The record goes with it: back on
+  -- keepup, that curingset gets its place again
+  local g, game = cloakplaces()
+  local svo, sk = g.svo, g.sk
+  svo.defkeepup.combat.mindseye, svo.serverignore.mindseye = true, true
+  sk.serverdefs_sendall()
+  playout(g, game)
+  local places = tostring(game.normal.mindseye) .. " " .. tostring(game.slowcuring.mindseye)
+  check("this test's premise: the game has mindseye in both curingsets (" .. set .. ")",
+    (game.normal.mindseye or 0) > 0 and (game.slowcuring.mindseye or 0) > 0, places)
+  check("this test's premise: the sync has a record of it (" .. set .. ")", defrecorded(sk, "mindseye"))
+  svo.defkeepup.combat.mindseye = false
+  svo.sys.sync = set == "slowcuring"
+  game.active = set
+  g.line("You will now cure using the " .. set .. " set.")
+  game.edit(g, "mindseye", 0)
+  check("the game resetting a defence off svof's list drops the sync's record of it (" .. set .. ")",
+    not defrecorded(sk, "mindseye"))
+  svo.defkeepup.combat.mindseye = true
+  sk.serverdefs_sendall()
+  playout(g, game)
+  eq(tostring(game.normal.mindseye) .. " " .. tostring(game.slowcuring.mindseye), places,
+    "so back on keepup, the curingset reset gets its place again (" .. set .. ")")
+  svo.sys.sync = false
 end
 
 if #failures == 0 then
