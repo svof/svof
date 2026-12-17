@@ -551,6 +551,13 @@ jobs:
       # replies.
       - name: test lust rejection
         run: lua tools/test_lust_rejection.lua
+
+      # Gate 1.999992. The herb and smoke cure-line maps are derived from the
+      # dictionary: every herb's and pipe's group is what it was plus the
+      # unweaving afflictions, every handler a trigger calls exists, and an
+      # unweavingbody ginseng in flight is claimed by haemophilia's cure line.
+      - name: test cure line maps
+        run: lua tools/test_cure_line_maps.lua
       # Gate 1.99997. Reading the game's own affliction priorities: CURING
       # PRIORITY LIST with its wrapped, empty and unwrapped levels and its
       # stack entries, the line confirming a changed entry, the curingset in
