@@ -1054,7 +1054,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "95ddeef2b031ae5c",
+      "digest": "40cc25f68c39780f",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1084,7 +1084,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "124134876666f7d5",
+      "digest": "3af8b510135bc6fa",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
@@ -1099,7 +1099,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "1cf9fae3fb69c08c",
+      "digest": "e068bef25d9f09f3",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
