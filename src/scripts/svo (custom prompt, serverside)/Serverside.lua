@@ -2349,11 +2349,31 @@ local function serverdefbalances(action)
   return balances
 end
 
--- the defence action the game's name stands for
-local function serverdefaction(name)
-  for action, entry in pairs(svo.dict) do
-    if type(entry) == 'table' and serverdefbalances(action)[1] and serverdefname(action) == name then return action end
+-- whether the server can keep a defence action up: a balance with the defence
+-- on it that isn't undeffable in game (sk.splitdefs)
+local function serverdefdeffable(action)
+  for _, balance in ipairs(serverdefbalances(action)) do
+    if not svo.dict[action][balance].undeffable then return true end
   end
+  return false
+end
+
+-- the defence action the game's name stands for. Two can share it: a
+-- Sentinel's or Druid's frost is the game's temperance, and so is the
+-- temperance morph, which the server can't keep up. The one the server can
+-- keep up has it, and else the first by name, so it doesn't depend on the
+-- order pairs takes
+local function serverdefaction(name)
+  local found, deffable
+  for action, entry in pairs(svo.dict) do
+    if type(entry) == 'table' and serverdefbalances(action)[1] and serverdefname(action) == name then
+      local can = serverdefdeffable(action)
+      if not found or (can and not deffable) or (can == deffable and action < found) then
+        found, deffable = action, can
+      end
+    end
+  end
+  return found
 end
 
 -- whether svof puts a defence on the server's list now, by the rule the sync
@@ -2393,12 +2413,18 @@ function sk.serverdefs_sending(gamename, number, slow)
   serverprios_pend(slow and 'slowcuring' or 'normal', name, number, sk.serverdefs_pending)
 end
 
--- the numbers svof expects on the server's defence list now: {name = number}
--- for each defence it puts there, the player's number or auto's
-function sk.serverdefs_expected()
+-- the numbers svof expects on a curingset's defence list now: {name = number}
+-- for each defence it puts there, the player's number or auto's. Auto's is
+-- the defence's place in that curingset's lists, as sk.serverdefs_sendall
+-- sends it, so it can differ between the two. set is 'normal' or
+-- 'slowcuring', normal if not given
+function sk.serverdefs_expected(set)
   local expected, actions = {}, {}
+  local slowlists = set == 'slowcuring' and sk.splitbals(svo.prio.getsortedlist('slowcuring'))
   for _, balance in ipairs(servernormalbalances) do
-    local _, defslist = sk.splitdefs(balance, svo.prio.getsortedlist(balance))
+    local list
+    if slowlists then list = slowlists[balance] else list = svo.prio.getsortedlist(balance) end
+    local _, defslist = sk.splitdefs(balance, list or {})
     for index, action in pairs(defslist) do
       local name = serverdefname(action)
       local number = sk.customserverprios() and sk.serverdefs_number(action) or (index > 25 and 25 or index)
@@ -2544,10 +2570,11 @@ function sk.serverdefs_confirmed(set, name, number)
   end
 end
 
--- where the game's defence list differs from what svof expects of it, by name:
--- {name, the game's number, svof's}, nil for one that isn't there
-local function serverdefs_compare(listed)
-  local expected = sk.serverdefs_expected()
+-- where the game's defence list of a curingset differs from what svof expects
+-- of it, by name: {name, the game's number, svof's}, nil for one that isn't
+-- there
+local function serverdefs_compare(set, listed)
+  local expected = sk.serverdefs_expected(set)
   local diffs = {}
   for name, number in pairs(listed) do
     if expected[name] ~= number then diffs[#diffs+1] = {name, number, expected[name]} end
@@ -2564,7 +2591,7 @@ end
 function sk.serverdefs_read(set, asked)
   if not sk.customserverprios() or not svofsets[set] then return end
   local listed = sk.serverread.defsets[set]
-  local expected, actions = sk.serverdefs_expected()
+  local expected, actions = sk.serverdefs_expected(set)
 
   if asked == 'switch' then
     -- auto mode's numbers, or the player's from before, are where custom starts
@@ -2580,7 +2607,7 @@ function sk.serverdefs_read(set, asked)
   end
 
   if asked == 'login' then
-    local diffs = serverdefs_compare(listed)
+    local diffs = serverdefs_compare(set, listed)
     if not diffs[1] then return end
     svo.echof("Your serverside defences in the game aren't the ones Svof has for %s mode:", defs.mode)
     for _, diff in ipairs(diffs) do
@@ -2605,11 +2632,14 @@ function sk.serverdefs_read(set, asked)
     return
   end
 
-  -- a list the player asked for: the numbers of what svof keeps on it
+  -- a list the player asked for: the numbers of what svof keeps on it. One
+  -- svof has a send of on its way isn't the player's: the game has yet to
+  -- take it, as for an affliction's (sk.serverprios_take)
   local numbers = servermodenumbers(defs.mode)
+  local pending = sk.serverdefs_pending[set]
   local changed = false
   for name, number in pairs(listed) do
-    if actions[name] and expected[name] ~= number then numbers[name] = number; changed = true end
+    if actions[name] and expected[name] ~= number and not pending[name] then numbers[name] = number; changed = true end
   end
   if changed then signals.saveconfig:emit() end
 end
@@ -2619,7 +2649,7 @@ end
 function sk.serverdefs_keepgame(set)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
   if not listed or not sk.customserverprios() then return end
-  local expected, actions = sk.serverdefs_expected()
+  local expected, actions = sk.serverdefs_expected(set)
   local numbers = servermodenumbers(defs.mode)
   for name, number in pairs(listed) do
     if actions[name] then numbers[name] = number end
@@ -2633,7 +2663,7 @@ end
 function sk.serverdefs_keepsvof(set, quiet)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
   if not listed or not sk.customserverprios() then return end
-  local expected, actions = sk.serverdefs_expected()
+  local expected, actions = sk.serverdefs_expected(set)
   for name in pairs(listed) do
     local action = serverdefaction(name)
     if action and not expected[name] then serverdefs_takeoff(action) end
@@ -2682,7 +2712,7 @@ end
 -- vp serverdefs: the defence numbers of the mode in use
 function sk.serverdefs_show()
   local custom = sk.customserverprios()
-  local expected, actions = sk.serverdefs_expected()
+  local expected, actions = sk.serverdefs_expected('normal')
   local levels = {}
   for name, number in pairs(expected) do
     levels[number] = levels[number] or {}
