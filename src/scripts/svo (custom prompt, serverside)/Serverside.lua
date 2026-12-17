@@ -2479,6 +2479,18 @@ local function serverdefs_forget(action)
   end
 end
 
+-- records that a curingset has this number for a defence, as if the sync had
+-- sent it there, so the next sendall sends it to that curingset only if it
+-- differs
+local function serverdefs_record(set, action, number)
+  if set == 'slowcuring' then sk.priochangecache.slowcuring = sk.priochangecache.slowcuring or {} end
+  local root = set == 'slowcuring' and sk.priochangecache.slowcuring or sk.priochangecache
+  for _, balance in ipairs(serverdefbalances(action)) do
+    root[balance] = root[balance] or {}
+    root[balance][action] = number
+  end
+end
+
 -- takes a defence off the server's list in both curingsets
 local function serverdefs_takeoff(action)
   local gamename = svo.dict[action].gamename or action
@@ -2544,9 +2556,10 @@ function sk.serverdefs_confirmed(set, name, number)
   local onlist = serverdefonlist(action)
 
   if number == 0 then
-    -- taken off in game: keepup decides what is on the list
+    -- taken off in game: keepup decides what is on the list. Whatever the
+    -- sync sent it, or took from a list, the game no longer has
+    serverdefs_forget(action)
     if onlist then
-      serverdefs_forget(action)
       sk.serverdefs_sendall()
       svo.echofn("%s is on your keepup in %s mode, so Svof put it back on the server's list. To take it off, use ",
         action, defs.mode)
@@ -2564,10 +2577,7 @@ function sk.serverdefs_confirmed(set, name, number)
   if onlist then
     -- the other curingset gets the same number
     serverdefs_forget(action)
-    for _, balance in ipairs(serverdefbalances(action)) do
-      local cache = set == 'slowcuring' and sk.priochangecache.slowcuring or sk.priochangecache
-      if cache and cache[balance] then cache[balance][action] = number end
-    end
+    serverdefs_record(set, action, number)
     sk.serverdefs_sendall()
     svo.echof("%s is %d in %s mode.", action, number, defs.mode)
   else
@@ -2600,14 +2610,14 @@ end
 -- action of each name to take, and places the numbers svof has for each,
 -- {name = {[number] = true}}: a number that is one of them is svof's, and
 -- the name keeps what it has or, with clear, has no number of the player's.
--- skip has names to leave alone. The curingset read has what it takes
--- already, so the sync's record of that curingset says so, and the next
--- sendall sends it to the other curingset alone. Returns whether a number
--- was taken, and how many of the listed names were gone through
-local function serverdefs_takelisted(set, listed, actions, places, skip, clear)
+-- skip has names to leave alone. With record, the list was just read, so the
+-- curingset read has what it takes: for a defence svof keeps on the server's
+-- list, the sync's record of that curingset says so, and the next sendall
+-- sends it to the other curingset alone. A list read a while ago is no
+-- record of what the game has now. Returns whether a number was taken, and
+-- how many of the listed names were gone through
+local function serverdefs_takelisted(set, listed, actions, places, skip, clear, record)
   local numbers = servermodenumbers(defs.mode)
-  if set == 'slowcuring' then sk.priochangecache.slowcuring = sk.priochangecache.slowcuring or {} end
-  local root = set == 'slowcuring' and sk.priochangecache.slowcuring or sk.priochangecache
   local took, count = false, 0
   for name, number in pairs(listed) do
     local action = actions[name]
@@ -2617,10 +2627,7 @@ local function serverdefs_takelisted(set, listed, actions, places, skip, clear)
         if clear then numbers[name] = nil end
       else
         numbers[name], took = number, true
-        for _, balance in ipairs(serverdefbalances(action)) do
-          root[balance] = root[balance] or {}
-          root[balance][action] = number
-        end
+        if record and serverdefonlist(action) then serverdefs_record(set, action, number) end
       end
     end
   end
@@ -2643,7 +2650,7 @@ function sk.serverdefs_read(set, asked)
     local _, _, autoplaces = sk.serverdefs_expected(set, true)
     local actions = {}
     for name in pairs(listed) do actions[name] = serverdefaction(name) end
-    local _, count = serverdefs_takelisted(set, listed, actions, autoplaces, nil, true)
+    local _, count = serverdefs_takelisted(set, listed, actions, autoplaces, nil, true, true)
     signals.saveconfig:emit()
     sk.serverdefs_sendall()
     svo.echof("Took your serverside defence numbers for %s mode from the game: %d defences. Your other modes "
@@ -2683,7 +2690,7 @@ function sk.serverdefs_read(set, asked)
   -- defence's places is svof's. A number taken is the player's for both,
   -- so the sync sends it to the curingset that wasn't read
   local _, actions, places = sk.serverdefs_expected(set)
-  if serverdefs_takelisted(set, listed, actions, places, sk.serverdefs_pending[set]) then
+  if serverdefs_takelisted(set, listed, actions, places, sk.serverdefs_pending[set], nil, true) then
     signals.saveconfig:emit()
     sk.serverdefs_sendall()
   end
@@ -2694,7 +2701,9 @@ end
 -- read, as for the switch (sk.serverdefs_read): a number svof expects here
 -- is the player's own already, or one of auto's places in this curingset,
 -- which the other can't share, so it stays as it is. Any other number is
--- the player's, for both
+-- the player's, for both. The list was read at login, and the player can
+-- have changed a number in game since, so both curingsets are sent what
+-- differs from the sync's record, the one read too
 function sk.serverdefs_keepgame(set)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
   if not listed or not sk.customserverprios() then return end
