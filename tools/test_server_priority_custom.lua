@@ -6,8 +6,9 @@ In auto mode svof works out the game's affliction priorities from its own
 lists. In custom mode it takes them from the game's list into
 svo.serverprios, keeps them up from the lines confirming a change, and sends
 only two things: 26 for an affliction it cures itself or is told to ignore,
-and the player's number when that ends. Defence priorities are svof's in
-both modes.
+and the player's number when that ends. The defence numbers are the
+player's too, for each defence mode, and keepup still decides which
+defences are on the server's list.
 
 This covers:
 - the switch to custom, which reads both curingsets and changes no number
@@ -44,6 +45,9 @@ This covers:
   sync sending the player's numbers, edits in game and from vset, keepup
   deciding what is on the list, defence modes, vp serverdefs, the login
   check, and export and import
+- a curingset other than svof's two, the game's spam-limit refusal resending
+  a batch, a defence list that never comes, and a class change keeping the
+  sends that wait for the game
 
 It runs the real loaders through tools/svof_world.lua and feeds the game's
 lines to the handlers the trigger and the list's reader call. The lists are
@@ -1453,6 +1457,281 @@ do
   eq(g.sk.serverread.asked, nil, "svof stops waiting for a list that never comes")
   check("and says so", g.echoed("The game didn't list your serverside priorities"))
   eq(g.count("normal"), 0, "with no numbers taken")
+end
+
+-- ===== round-one review fixes =====
+
+local function defmode(g)
+  return g.svo.serverprios.defences and g.svo.serverprios.defences[g.svo.defs.mode] or {}
+end
+
+do
+  -- a curingset other than normal and slowcuring, such as the game's DEFAULT
+  local g = new_custom()
+  local svo = g.svo
+  svo.defkeepup.basic.cloak, svo.serverignore.cloak = true, true
+  g.sk.serverprios_ask("switch")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.line("Your defence priorities for curing set normal:")
+  g.line("cloak             : 3")
+  g.line("", true)
+  eq(defmode(g).cloak, 3, "this test's premise: cloak is 3 in the mode in use")
+  g.sent()
+
+  local ok, err = pcall(function()
+    g.line("You will now cure using the default set.")
+    g.lines((LIST_PLAIN:gsub("priority set normal", "priority set default", 1):gsub("2:  paralysis, ", "2:  ", 1)
+      :gsub("26: blindness", "26: paralysis, blindness", 1)))
+  end)
+  check("a list of a curingset svof doesn't manage reads without an error", ok, err)
+  eq(svo.serverprios.default, nil, "and isn't taken as a set of svof's")
+  eq(svo.serverprios.normal.paralysis, 2, "nor into the normal set")
+  ok, err = pcall(g.line, "You have set the 'paralysis' affliction to the 9 priority.")
+  check("an affliction confirmed in that set reads without an error", ok, err)
+  eq(svo.serverprios.normal.paralysis, 2, "and isn't the player's number in svof's sets")
+  ok, err = pcall(g.line, "You have set the 'cloak' defence to the 7 priority.")
+  check("a defence confirmed in that set reads without an error", ok, err)
+  eq(defmode(g).cloak, 3, "and isn't the player's number for the mode")
+  ok, err = pcall(function()
+    g.line("Your defence priorities for curing set default:")
+    g.line("cloak             : 9")
+    g.line("", true)
+  end)
+  check("a defence list of that set reads without an error", ok, err)
+  eq(defmode(g).cloak, 3, "and isn't taken into the mode's numbers")
+  local sent = g.sent()
+  eq(any_affliction(sent), nil, "none of it sends an affliction number")
+  eq(sent:find("defence cloak", 1, true), nil, "nor a defence number")
+end
+
+do
+  -- the game refuses a priority command past its spam limit, and svof sends
+  -- the recent ones again: each is confirmed twice
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local function N() return svo.serverprios.normal end
+  sk.serverprios_toggle("pva")
+  local sent = g.sent(true)
+  check("this test's premise: pva's batch went out", sets(sent, "paralysis", 4) and sets(sent, "asthma", 2), sent)
+  svo.hitpriospamlimit()
+  sent = g.sent()
+  check("a refusal sends the batch again", select(2, sent:gsub(" paralysis 4", "")) == 2, sent)
+  for _ = 1, 2 do
+    g.confirm("paralysis", 4)
+    g.confirm("asthma", 2)
+  end
+  eq(N().paralysis .. " " .. N().asthma, "2 4", "the batch confirmed twice isn't the player's")
+  eq(any_affliction(g.sent()), nil, "and isn't answered")
+end
+
+do
+  -- a resent stack entry svof made, which follows its plain entry
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  vignore(g, "unweavingmind", 2)
+  g.sent()
+  g.confirm("unweavingmind(2)", 26)
+  vignore(g, "unweavingmind", 2)
+  local sent = g.sent(true)
+  check("this test's premise: the stack entry svof made gets the plain entry's 25", sets(sent, "unweavingmind2", 25), sent)
+  svo.hitpriospamlimit()
+  g.sent()
+  local list = sk.serverprios_pending.normal["unweavingmind(2)"]
+  eq(list and #list, 2, "the resent stack entry waits again under the name the game lists")
+  for _ = 1, 2 do g.confirm("unweavingmind(2)", 25) end
+  eq(svo.serverprios.normal["unweavingmind(2)"], nil, "and both confirmations are svof's")
+end
+
+do
+  -- a resent affliction the game takes under another name
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.serverprios.normal.blindness = 5
+  sk.serverprios_send()
+  local sent = g.sent(true)
+  check("this test's premise: blindness goes out as blind", sets(sent, "blind", 5), sent)
+  svo.hitpriospamlimit()
+  g.sent()
+  local p = sk.serverprios_pending.normal
+  eq(p.blindness and #p.blindness, 2, "blind, resent, waits again under blindness, the name the game confirms")
+  eq(p.blind, nil, "and not under blind")
+end
+
+do
+  -- a resent defence
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local sent
+  svo.defkeepup.basic.cloak, svo.serverignore.cloak = true, true
+  sk.serverdefs_sendall()
+  sent = g.sent(true)
+  local number = tonumber(sent:match("defence[^\n]* cloak (%d+)"))
+  check("this test's premise: cloak's number went out", number ~= nil, sent)
+  svo.hitpriospamlimit()
+  g.sent()
+  g.w.echoes = {}
+  for _ = 1, 2 do g.line(("You have set the 'cloak' defence to the %d priority."):format(number or 0)) end
+  check("a resent defence confirmed twice is svof's both times", not g.echoed("cloak is "))
+  eq(sk.serverdefs_pending.normal.cloak, nil, "and nothing is left waiting")
+end
+
+do
+  -- the spam-limit resend works without the hook
+  local g = new_custom()
+  g.sk.onprioresend = nil
+  g.sk.serverprios_toggle("pva")
+  g.sent(true)
+  local ok, err = pcall(g.svo.hitpriospamlimit)
+  check("without Serverside's hook, the resend still works", ok, err)
+  check("and sends the batch again", sets(g.sent(), "paralysis", 4))
+end
+
+do
+  -- a defence list svof asked for that never comes
+  local g = new_game()
+  g.sent()
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.settle()
+  eq(g.sk.serverread.defasked, nil, "svof stops waiting for a defence list that never comes")
+  g.line("Your defence priorities for curing set normal:")
+  eq(g.sk.serverread.deflist and g.sk.serverread.deflist.asked, nil, "so the player's own list later is the player's")
+  g.line("", true)
+end
+
+do
+  -- defences on two balances are sent once, so they wait for one confirmation
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local two = {}
+  for _, action in ipairs({ "deathsight", "insomnia", "thirdeye" }) do
+    local n = 0
+    for _, data in pairs(svo.dict[action] or {}) do
+      if type(data) == "table" and data.def then n = n + 1 end
+    end
+    if n == 2 then two[#two + 1] = action end
+  end
+  eq(#two, 3, "this test's premise: deathsight, insomnia and thirdeye are defences on two balances")
+  svo.defkeepup.basic.thirdeye, svo.serverignore.thirdeye = true, true
+  -- with the player's number, both balances send the same
+  svo.serverprios.defences = { basic = { thirdeye = 7 } }
+  g.sent()
+  sk.serverdefs_sendall()
+  local sent = g.sent(true)
+  eq(select(2, sent:gsub(" thirdeye 7", "")), 2, "this test's premise: thirdeye goes out once to each curingset")
+  local list = sk.serverdefs_pending.normal.thirdeye
+  eq(list and #list, 1, "and waits for one confirmation")
+end
+
+do
+  -- a class change reruns the loader
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  sk.serverprios_vset("paralysis", nil, "3")
+  g.sent()
+  svo.loader.serverside()
+  eq(sk.serverprios_edits.normal.paralysis, 3, "a class change keeps the edits waiting for the game")
+  check("and what svof sent", sk.serverprios_pending.normal.paralysis ~= nil)
+  g.confirm("paralysis", 3)
+  eq(svo.serverprios.normal.paralysis, 3, "so the edit goes into the table once the game takes it")
+end
+
+-- ===== the checks behind the pending sends and the edits =====
+
+do
+  -- the same entry and number twice in one tick go out once
+  local g = new_custom()
+  local svo = g.svo
+  svo.setignore("paralysis", true)
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  svo.unsetignore("paralysis")
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  svo.setignore("paralysis", true)
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  local sent = g.sent()
+  check("this test's premise: 26 and 2 go out once each", sent:find(" paralysis 26 paralysis 2\n", 1, true) ~= nil, sent)
+  g.confirm("paralysis", 26)
+  g.confirm("paralysis", 2)
+  check("both confirmed, the game gets 26 back for the ignore", sets(g.sent(), "paralysis", 26))
+end
+
+do
+  -- a send whose confirmation was lost stops waiting at the next one confirmed
+  local g = new_custom()
+  local svo = g.svo
+  svo.setignore("paralysis", true)
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  g.sent()
+  svo.unsetignore("paralysis")
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  g.sent()
+  g.confirm("paralysis", 2)
+  g.confirm("paralysis", 26)
+  eq(svo.serverprios.normal.paralysis, 26, "a 26 after svof's later 2 was confirmed is the player's")
+end
+
+do
+  -- a stack entry svof made, given the player's own number from elsewhere
+  local g = new_custom()
+  vignore(g, "unweavingmind", 2)
+  g.model.apply(g.sent())
+  vignore(g, "unweavingmind", 2)
+  g.model.apply(g.sent())
+  g.model.sets.normal["unweavingmind(2)"] = 7
+  g.lines(g.model.list("normal"))
+  eq(g.svo.serverprios.normal["unweavingmind(2)"], 7, "a number of the player's on a stack entry svof made is taken")
+end
+
+do
+  -- a reset in game asks for no defence list
+  local g = new_custom()
+  g.line(RESET)
+  eq(g.sk.serverread.defasked, nil, "a reset doesn't wait for a defence list")
+end
+
+do
+  -- autoslick moves only plain entries out of 1
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.conf.autoslick = true
+  g.confirm("unweavingmind(2)", 1)
+  g.sent()
+  svo.affl.slickness, svo.affl.asthma, svo.affl.anorexia = {}, {}, {}
+  sk.serverprios_autoslick()
+  local sent = g.sent()
+  check("this test's premise: autoslick puts asthma first", sets(sent, "asthma", 1), sent)
+  check("and leaves a stack entry at 1 where it is", not sent:find(" unweavingmind2 ", 1, true), sent)
+end
+
+do
+  -- auto mode's numbers stop at 25
+  local g = new_custom()
+  local most = 0
+  for _, number in pairs(g.sk.autoserverprios("normal")) do most = math.max(most, number) end
+  eq(most, 25, "auto mode's numbers go up to 25 and no further")
+end
+
+do
+  -- stack 1 is the plain entry
+  local g = new_custom()
+  g.sk.serverprios_vset("unweavingmind1", nil, "3")
+  local sent = g.sent()
+  check("vset of stack 1 sets the plain entry", sets(sent, "unweavingmind", 3) and not sent:find("unweavingmind1", 1, true), sent)
+end
+
+do
+  -- vset of the number the game already has, while svof keeps another
+  local g = new_custom()
+  local svo = g.svo
+  svo.setignore("paralysis", true)
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  g.sent()
+  g.confirm("paralysis", 26)
+  g.sent()
+  g.sk.serverprios_vset("paralysis", nil, "26")
+  eq(svo.serverprios.normal.paralysis, 26, "a number the game already has goes into the table at once")
 end
 
 if #failures == 0 then

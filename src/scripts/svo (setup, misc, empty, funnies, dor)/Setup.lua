@@ -185,8 +185,11 @@ setmetatable(svo.affs, affmt)
 
 svo.affl = svo.affl or {}
 svo.serverignore = svo.serverignore or {}
--- the player's own serverside affliction priorities, for vconfig serverprios
--- custom: one table per curingset, keyed as the game's list names an entry
+-- the player's own serverside priorities, for vconfig serverprios custom:
+-- normal and slowcuring, one table per curingset keyed as the game's list
+-- names an entry, and made, the stack entries svof made in each; toggles, the
+-- swaps that are on; stackignore, the stacks ignored; and defences, the
+-- defence numbers of each defence mode
 svo.serverprios = svo.serverprios or {}
 svo.ignore = svo.ignore or {}
 svo.dict = svo.dict or {}

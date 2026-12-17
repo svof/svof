@@ -344,6 +344,15 @@ do
   eq(g.read.active, nil, "a header naming a set svof can't read does the same")
   eq(#g.readers(), 0, "and starts no reader")
   g.line(SWITCH_NORMAL)
+  -- and a defence list's header, inside an open defence list
+  g.line("Your defence priorities for curing set normal:")
+  g.read.defasked = "login"
+  g.line("Your defence priorities for curing set pvp_set:")
+  eq(g.read.active, nil, "a defence header naming a set svof can't read leaves the set in use unknown")
+  eq(g.read.deflist, nil, "and closes the open defence list")
+  eq(g.read.defreader, nil, "and its reader")
+  eq(g.read.defasked, nil, "and isn't waited on as the list svof asked for")
+  g.line(SWITCH_NORMAL)
 
   -- svof wraps a change to the set not in use in two switches
   g.line(SWITCH_SLOW)
