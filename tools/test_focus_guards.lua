@@ -56,6 +56,9 @@ local skel = read_file(SKEL)
 local helper_src = extract(skel, SKEL, "function svo.focus_would_hurt()", "\nend\n", true)
 local check_focus_src = extract(skel, SKEL, "svo.check_focus = function(sync_mode)", "\nend\n", true)
 local probe_src = extract(read_file(DICT), DICT, "    checkimpatience = {", "    checkasthma = {")
+-- setupserverside forgets the lust rejection state through this local, so
+-- both run as one chunk
+local forget_src = extract(read_file(SERVER), SERVER, "local function forget_game_state()", "\nend\n", true)
 local setup_src = extract(read_file(SERVER), SERVER, "function svo.setupserverside()", "\nend\n", true)
 print(string.format("extracted %d, %d, %d and %d bytes of the real helper, check_focus, probe and setupserverside",
   #helper_src, #check_focus_src, #probe_src, #setup_src))
@@ -161,13 +164,17 @@ do
     w.svo.sendc = function(c) w.sent[#w.sent + 1] = c end
     w.svo.getping = function() return 0.1 end
     w.svo.sk.sendfocuswith = function(only) w.focuswith = w.focuswith + 1 w.only = only end
+    -- lust rejection's state from an earlier login (tools/test_lust_rejection.lua)
+    w.svo.sk.rejection = { on = true, whitelist = {}, refused = { alex = true } }
     w.env.tempTimer = function() return 1 end
     w.env.killTimer = function() end
-    run(setup_src, "setupserverside", w.env)
+    run(forget_src .. "\n" .. setup_src, "setupserverside", w.env)
     w.svo.setupserverside()
     return w
   end
   local w = login(true)
+  check("login with serverside: lust rejection is read again",
+    w.svo.sk.rejection.whitelist == nil and w.svo.sk.rejection.on == nil and next(w.svo.sk.rejection.refused) == nil, true)
   check("login with serverside: both focus-with switches sent once", w.focuswith, 1)
   check("login with serverside: sent for both, not one", w.only, nil)
   check("login with serverside: curing sets still created", w.sent[1], "curingset new normal")
