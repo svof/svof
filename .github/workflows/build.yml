@@ -539,6 +539,25 @@ jobs:
       - name: test lust serverside priority
         run: lua tools/test_lust_serverprio.lua
 
+      # Gate 1.999991. Serverside's CURING REJECTION for lust: on only in
+      # whitelist mode with serverside handling lust, the game's whitelist
+      # kept equal to the lust list, svof rejecting itself in blacklist mode
+      # and until the game confirms its rejection is on (and again once the
+      # game says it's off, a player's own OFF included), a whitelist reply
+      # it can't read left unread, serverside's REJECT taking the lust off
+      # only for the name its [Curing]: line named, a lust seen in blackout
+      # passed on with ASSUME, and rejection off when serverside goes off.
+      # Runs the real loaders (tools/svof_world.lua) and feeds the game's
+      # replies.
+      - name: test lust rejection
+        run: lua tools/test_lust_rejection.lua
+
+      # Gate 1.999992. The herb and smoke cure-line maps are derived from the
+      # dictionary: every herb's and pipe's group is what it was plus the
+      # unweaving afflictions, every handler a trigger calls exists, and an
+      # unweavingbody ginseng in flight is claimed by haemophilia's cure line.
+      - name: test cure line maps
+        run: lua tools/test_cure_line_maps.lua
       # Gate 1.99997. Reading the game's own affliction priorities: CURING
       # PRIORITY LIST with its wrapped, empty and unwrapped levels and its
       # stack entries, the line confirming a changed entry, the curingset in
@@ -560,6 +579,15 @@ jobs:
       # (tools/svof_world.lua) on the captured lists.
       - name: test custom server priorities
         run: lua tools/test_server_priority_custom.lua
+
+      # Gate 1.99992. The serverside sync sends each affliction one number
+      # per curingset, in every class: slickness, on herb and smoke, gets its
+      # herb position (serverpriobalance), once, and every affliction on more
+      # than one balance names its balance. Runs the real loaders
+      # (tools/svof_world.lua) and replays what svof sends through a model of
+      # the curingsets.
+      - name: test one serverside number per affliction
+        run: lua tools/test_serverprio_one_number.lua
 
       - uses: actions/setup-java@v4
         with:
