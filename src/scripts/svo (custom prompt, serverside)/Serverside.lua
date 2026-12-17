@@ -2079,14 +2079,14 @@ end
 function sk.serverdefs_read(set, asked)
   if not sk.customserverprios() or not svofsets[set] then return end
   local listed = sk.serverread.defsets[set]
-  local _, actions, places = sk.serverdefs_expected(set)
 
   if asked == 'switch' then
     -- auto mode's numbers, or the player's from before, are where custom
     -- starts. Only this curingset's list is read, and auto's places can
     -- differ between the two: a number that is one of auto's places here is
     -- auto's, so the defence has none of the player's and each curingset
-    -- keeps its own places. Any other number is the player's, for both
+    -- keeps its own places. Any other number is the player's, for both, so
+    -- the sync sends it to the curingset that wasn't read
     local numbers = servermodenumbers(defs.mode)
     local _, _, autoplaces = sk.serverdefs_expected(set, true)
     local count = 0
@@ -2101,6 +2101,7 @@ function sk.serverdefs_read(set, asked)
       end
     end
     signals.saveconfig:emit()
+    sk.serverdefs_sendall()
     svo.echof("Took your serverside defence numbers for %s mode from the game: %d defences. Your other modes "
       .."start from Svof's own order.", defs.mode, count)
     return
@@ -2136,6 +2137,7 @@ function sk.serverdefs_read(set, asked)
   -- svof has a send of on its way isn't the player's: the game has yet to
   -- take it, as for an affliction's (sk.serverprios_take). Any of a
   -- defence's places is svof's
+  local _, actions, places = sk.serverdefs_expected(set)
   local numbers = servermodenumbers(defs.mode)
   local pending = sk.serverdefs_pending[set]
   local changed = false
@@ -2146,14 +2148,18 @@ function sk.serverdefs_read(set, asked)
 end
 
 -- after the login check: the game's numbers for what svof keeps up go into
--- the mode's, and keepup puts the list right
+-- the mode's, and keepup puts the list right. Only this curingset's list was
+-- read, as for the switch (sk.serverdefs_read): a number svof expects here
+-- is the player's own already, or one of auto's places in this curingset,
+-- which the other can't share, so it stays as it is. Any other number is
+-- the player's, for both
 function sk.serverdefs_keepgame(set)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
   if not listed or not sk.customserverprios() then return end
-  local expected, actions = sk.serverdefs_expected(set)
+  local _, actions, places = sk.serverdefs_expected(set)
   local numbers = servermodenumbers(defs.mode)
   for name, number in pairs(listed) do
-    if actions[name] then numbers[name] = number end
+    if actions[name] and not places[name][number] then numbers[name] = number end
   end
   signals.saveconfig:emit()
   sk.serverdefs_keepsvof(set, true)
