@@ -50,7 +50,9 @@ This covers:
   whose game keeps either place, vset temperance server for frost, the
   switch's read and the game's numbers kept after the login check leaving
   auto's places alone, and the switch sending the player's numbers to both
-  curingsets
+  curingsets; a number taken from a list the player asks for sent to the
+  other curingset, and the switch, that list and the game's numbers kept
+  after the login check sending nothing to the curingset read, which has it
 - a curingset other than svof's two, the game's spam-limit refusal resending
   a batch, a defence list that never comes, and a class change keeping the
   sends that wait for the game
@@ -1359,7 +1361,10 @@ do
   local sent = g.sent()
   check("the switch sends a defence the player's number",
     sent:find("curingset switch slowcuring\ncuring priority defence[^\n]* cloak 3[ \n]") ~= nil, sent)
+  check("to the curingset that wasn't read alone", select(2, sent:gsub(" cloak 3", "")) == 1, sent)
+  g.line(SWITCH_SLOW)
   g.line("You have set the 'cloak' defence to the 3 priority.")
+  g.line(SWITCH_NORMAL)
   eq(M().cloak, 3, "and its confirmation is svof's own")
   sk.serverdefs_sendall()
   eq(g.sent():find("defence cloak", 1, true), nil, "with nothing sent again")
@@ -2492,6 +2497,125 @@ for _, def in ipairs({ "insomnia", "deathsight", "thirdeye" }) do
     eq(more:find(" " .. def .. " ", 1, true), nil, def .. ": so nothing is sent for it (" .. set .. ")")
     eq(game.normal[def] .. " " .. game.slowcuring[def], before, def .. ": and the game keeps its places (" .. set .. ")")
   end
+end
+
+-- ===== round-seven review fixes =====
+
+-- the numbers each curingset was sent for a defence: { normal = {...},
+-- slowcuring = {...} }, as the words sent, in order. inuse is the curingset
+-- in use when sent begins
+local function defsent(sent, name, inuse)
+  local to, active = { normal = {}, slowcuring = {} }, inuse
+  for cmd in sent:gmatch("[^\n]+") do
+    local set = cmd:match("^curingset switch (%w+)$")
+    if set then active = set end
+    local defences = cmd:match("^curing priority defence (.+)$")
+    for sentname, value in (defences or ""):gmatch("(%S+) (%S+)") do
+      if sentname == name then table.insert(to[active], value) end
+    end
+  end
+  return to
+end
+
+for _, set in ipairs({ "normal", "slowcuring" }) do
+  -- mindseye at its places, changed in game in one curingset with no line
+  -- confirming it, and the player's own list of that curingset read
+  local other = set == "slowcuring" and "normal" or "slowcuring"
+  local g, game = cloakplaces()
+  local mine = mindseyeedit(g, game, set)
+  eq(defmode(g).mindseye, nil, "this test's premise: mindseye has no number of the player's (" .. set .. ")")
+  g.svo.sys.sync = set == "slowcuring"
+  game.active = set
+  g.line("You will now cure using the " .. set .. " set.")
+  g.deflist(set)
+  eq(defmode(g).mindseye, mine, "a list the player asks for takes a number that isn't svof's (" .. set .. ")")
+  local to = defsent(playout(g, game), "mindseye", set)
+  eq(table.concat(to[other], " "), tostring(mine), "and sends it to the other curingset (" .. set .. ")")
+  eq(table.concat(to[set], " "), "", "and nothing to the one read, which has it (" .. set .. ")")
+  eq(game.normal.mindseye .. " " .. game.slowcuring.mindseye, mine .. " " .. mine,
+    "so both curingsets have it (" .. set .. ")")
+  g.svo.sys.sync = false
+end
+
+for _, set in ipairs({ "normal", "slowcuring" }) do
+  -- the switch to custom reading a number that isn't auto's, which the
+  -- player set in game in the curingset in use
+  local other = set == "slowcuring" and "normal" or "slowcuring"
+  local g = new_game()
+  function g.confirm(name, number)
+    g.line(("You have set the '%s' affliction to the %d priority."):format(name, number))
+  end
+  local game = new_defgame()
+  local svo, sk = g.svo, g.sk
+  svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true
+  svo.defs.mode = "combat"
+  svo.sys.sync = set == "slowcuring"
+  g.sent()
+  sk.serverdefs_sendall()
+  game.apply(g.sent())
+  check("this test's premise: auto mode gave cloak a place in each curingset (" .. set .. ")",
+    game.normal.cloak ~= nil and game.slowcuring.cloak ~= nil)
+  local mine = 3
+  while mine == game.normal.cloak or mine == game.slowcuring.cloak do mine = mine + 1 end
+  game[set].cloak = mine
+  g.mode("custom")
+  g.sent(true)
+  g.line("You will now cure using the " .. other .. " set.")
+  g.lines(other == "slowcuring" and LIST_SLOW or LIST_PLAIN)
+  g.line("You will now cure using the " .. set .. " set.")
+  g.lines(set == "slowcuring" and LIST_SLOW or LIST_PLAIN)
+  g.line("Your defence priorities for curing set " .. set .. ":")
+  g.line(("%-18s: %d"):format("cloak", mine))
+  g.line("", true)
+  eq(defmode(g).cloak, mine, "this test's premise: the switch takes cloak's number as the player's (" .. set .. ")")
+  local to = defsent(playout(g, game), "cloak", set)
+  eq(table.concat(to[other], " "), tostring(mine), "the switch sends it to the other curingset (" .. set .. ")")
+  eq(table.concat(to[set], " "), "", "and nothing to the one read, which has it (" .. set .. ")")
+  eq(game.normal.cloak .. " " .. game.slowcuring.cloak, mine .. " " .. mine, "so both have it (" .. set .. ")")
+  svo.sys.sync = false
+end
+
+for _, set in ipairs({ "normal", "slowcuring" }) do
+  -- the game's numbers kept after the login check send nothing to the
+  -- curingset read either
+  local other = set == "slowcuring" and "normal" or "slowcuring"
+  local g, game = cloakplaces()
+  local mine = mindseyeedit(g, game, set)
+  keepgame(g, set)
+  -- keepgame puts sync back off, and the game is on the normal set again
+  g.line(SWITCH_NORMAL)
+  local to = defsent(playout(g, game), "mindseye", "normal")
+  eq(table.concat(to[other], " "), tostring(mine), "keeping the game's sends the other curingset its number (" .. set .. ")")
+  eq(table.concat(to[set], " "), "", "and nothing to the one read (" .. set .. ")")
+end
+
+-- the switch, with the player's old number
+do
+  -- a number the player had for a defence before custom, with the game at
+  -- auto's place for it in the curingset the switch reads: the defence has
+  -- none of the player's from then on
+  local g = new_game()
+  function g.confirm(name, number)
+    g.line(("You have set the '%s' affliction to the %d priority."):format(name, number))
+  end
+  local svo, sk = g.svo, g.sk
+  svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true
+  svo.defs.mode = "combat"
+  g.sent()
+  sk.serverdefs_sendall()
+  local sent = g.sent()
+  local auto = tonumber(sent:match("^\ncuring priority defence[^\n]* cloak (%d+)"))
+  check("auto mode sent cloak its place in the normal set", auto ~= nil, sent)
+  local mine = auto == 9 and 10 or 9
+  svo.serverprios.defences = { combat = { cloak = mine } }
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.line("Your defence priorities for curing set normal:")
+  g.line(("%-18s: %d"):format("cloak", auto))
+  g.line("", true)
+  check("that was the switch's read", g.echoed("Took your serverside defence numbers for combat mode"))
+  eq(defmode(g).cloak, nil, "the switch reading auto's place drops the number the player had")
 end
 
 if #failures == 0 then
