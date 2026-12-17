@@ -2577,11 +2577,14 @@ function svo.hitpriospamlimit()
     return
   end
 
+  -- sk.onprioresend, when set, hears of each command sent again: the game
+  -- confirms it a second time
   local resend = {}
   for _, use in ipairs(sk.priosent) do
     if not use.cleared and now - use.time < sk.prio_resend_window then
       resend[#resend+1] = {what = use.what, queue = use.queue}
       use.cleared = true
+      if sk.onprioresend then sk.onprioresend(use.what, use.queue) end
     end
   end
   for _, use in ipairs(sk.priopending) do resend[#resend+1] = use end

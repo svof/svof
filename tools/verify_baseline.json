@@ -294,7 +294,7 @@
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority lines",
-      "digest": "aec3cae023abdfa6",
+      "digest": "17ebe9dd92c207ed",
       "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority lines [only in the package]"
     },
     {
@@ -1018,9 +1018,69 @@
       "text": "Trigger  svo (aliases, triggers) svo/Harmonics/Paxmusicalis [only in the originals]"
     },
     {
+      "id": "item|Alias|svo (aliases, triggers)|svo/(avs) Toggle slickness and impatience|script",
+      "digest": "e0832aa916e5f460",
+      "text": "Alias    svo (aliases, triggers) svo/(avs) Toggle slickness and impatience [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/(pva) Toggle paralysis & asthma priority|script",
+      "digest": "3d0f408675b5a55c",
+      "text": "Alias    svo (aliases, triggers) svo/(pva) Toggle paralysis & asthma priority [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/(pvd) Toggle paralysis and darkshade|script",
+      "digest": "a953582fca6fd621",
+      "text": "Alias    svo (aliases, triggers) svo/(pvd) Toggle paralysis and darkshade [script]"
+    },
+    {
       "id": "item|Alias|svo (aliases, triggers)|svo/(vversion) Show system version|script",
       "digest": "7b8e8fa2b7a3b73d",
       "text": "Alias    svo (aliases, triggers) svo/(vversion) Show system version [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Clear all gaps in a prio mode|regex",
+      "digest": "db3ad74c9f4c8f71",
+      "text": "Alias    svo (aliases, triggers) svo/Clear all gaps in a prio mode [regex]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Clear all gaps in a prio mode|script",
+      "digest": "0381bb52ad5aa226",
+      "text": "Alias    svo (aliases, triggers) svo/Clear all gaps in a prio mode [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Export prios|script",
+      "digest": "48c84c6d575d491b",
+      "text": "Alias    svo (aliases, triggers) svo/Export prios [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Ignore things/Toggle ignore things|regex",
+      "digest": "50ab33394bc37702",
+      "text": "Alias    svo (aliases, triggers) svo/Ignore things/Toggle ignore things [regex]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Ignore things/Toggle ignore things|script",
+      "digest": "ce94c95f1c408403",
+      "text": "Alias    svo (aliases, triggers) svo/Ignore things/Toggle ignore things [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Import prios|regex",
+      "digest": "4fc399485c2994f6",
+      "text": "Alias    svo (aliases, triggers) svo/Import prios [regex]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Import prios|script",
+      "digest": "b342cb57023f17ac",
+      "text": "Alias    svo (aliases, triggers) svo/Import prios [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Set an affliction priority|regex",
+      "digest": "4d66fc2ba5c92c6c",
+      "text": "Alias    svo (aliases, triggers) svo/Set an affliction priority [regex]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Set an affliction priority|script",
+      "digest": "dbee219f3a96a706",
+      "text": "Alias    svo (aliases, triggers) svo/Set an affliction priority [script]"
     },
     {
       "id": "item|Alias|svo (aliases, triggers)|svo/Show hidelist|regex",
@@ -1031,6 +1091,31 @@
       "id": "item|Alias|svo (aliases, triggers)|svo/Show hidelist|script",
       "digest": "f6002ce9a5d2cb57",
       "text": "Alias    svo (aliases, triggers) svo/Show hidelist [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Show priority lists|regex",
+      "digest": "0c74b540f320e5bb",
+      "text": "Alias    svo (aliases, triggers) svo/Show priority lists [regex]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Show priority lists|script",
+      "digest": "e5ce3422d6dcdc44",
+      "text": "Alias    svo (aliases, triggers) svo/Show priority lists [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Swap affliction priorities|script",
+      "digest": "84a230f477e08c9b",
+      "text": "Alias    svo (aliases, triggers) svo/Swap affliction priorities [script]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Swap slow mode affliction priorities|regex",
+      "digest": "99b6df05f8a1bd6c",
+      "text": "Alias    svo (aliases, triggers) svo/Swap slow mode affliction priorities [regex]"
+    },
+    {
+      "id": "item|Alias|svo (aliases, triggers)|svo/Swap slow mode affliction priorities|script",
+      "digest": "5b4be2eecdc1b2ce",
+      "text": "Alias    svo (aliases, triggers) svo/Swap slow mode affliction priorities [script]"
     },
     {
       "id": "item|Alias|svo (namedb)|NameDB/(ndb update all) Re-check every person in the database|script",
@@ -1059,12 +1144,12 @@
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Alias functions|script",
-      "digest": "454e35e58aefa0a3",
+      "digest": "52f7339b29193c66",
       "text": "Script   svo (alias and defence functions) Alias functions [script]"
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Defences|script",
-      "digest": "671ae9f8142e16a7",
+      "digest": "e7a3eae15a68ef6e",
       "text": "Script   svo (alias and defence functions) Defences [script]"
     },
     {
@@ -1084,12 +1169,12 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "3af8b510135bc6fa",
+      "digest": "a323c826b71184c0",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Curing skeleton|script",
-      "digest": "9e77c98c2bbd46a2",
+      "digest": "8447a744ec942d48",
       "text": "Script   svo (curing skeleton, controllers, action system) Curing skeleton [script]"
     },
     {
@@ -1099,7 +1184,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "e068bef25d9f09f3",
+      "digest": "18f4b9aaa110b2f2",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1208,6 +1293,11 @@
       "text": "Script   svo (install me in module manager) svo Utilities/Tree curing strats [script]"
     },
     {
+      "id": "item|Script|svo (install me in module manager)|svo Utilities/svo_autoslickprio|script",
+      "digest": "3ddd0f0a858a49f4",
+      "text": "Script   svo (install me in module manager) svo Utilities/svo_autoslickprio [script]"
+    },
+    {
       "id": "item|Script|svo (install me in module manager)|svo Utilities/svo_onimportant_aff|script",
       "digest": "caceef663b2b8413",
       "text": "Script   svo (install me in module manager) svo Utilities/svo_onimportant_aff [script]"
@@ -1219,7 +1309,7 @@
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Config system|script",
-      "digest": "42b36a13119af836",
+      "digest": "16351a4e69d0bb1d",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Config system [script]"
     },
     {
@@ -1359,7 +1449,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Setup|script",
-      "digest": "b1ba1cb5e0cc9e18",
+      "digest": "e59b23779775b254",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Setup [script]"
     },
     {
