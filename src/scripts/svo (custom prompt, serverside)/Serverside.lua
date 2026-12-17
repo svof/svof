@@ -2554,11 +2554,12 @@ function sk.serverdefs_confirmed(set, name, number)
   local action = serverdefaction(name)
   if not action then return end
   local onlist = serverdefonlist(action)
+  -- the sync's record of it no longer holds, whichever way this goes
+  serverdefs_forget(action)
 
   if number == 0 then
-    -- taken off in game: keepup decides what is on the list. Whatever the
-    -- sync sent it, or took from a list, the game no longer has
-    serverdefs_forget(action)
+    -- taken off in game: keepup decides what is on the list. The game no
+    -- longer has it in this curingset
     if onlist then
       sk.serverdefs_sendall()
       svo.echofn("%s is on your keepup in %s mode, so Svof put it back on the server's list. To take it off, use ",
@@ -2576,7 +2577,6 @@ function sk.serverdefs_confirmed(set, name, number)
   signals.saveconfig:emit()
   if onlist then
     -- the other curingset gets the same number
-    serverdefs_forget(action)
     serverdefs_record(set, action, number)
     sk.serverdefs_sendall()
     svo.echof("%s is %d in %s mode.", action, number, defs.mode)
@@ -2646,11 +2646,16 @@ function sk.serverdefs_read(set, asked)
     -- differ between the two: a number that is one of auto's places here is
     -- auto's, so the defence has none of the player's and each curingset
     -- keeps its own places. Any other number is the player's, for both, so
-    -- the sync sends it to the curingset that wasn't read
+    -- the sync sends it to the curingset that wasn't read. Keepup decides
+    -- what is on the list: a defence svof doesn't keep there keeps its
+    -- number for later and comes off, as after the login check
     local _, _, autoplaces = sk.serverdefs_expected(set, true)
     local actions = {}
     for name in pairs(listed) do actions[name] = serverdefaction(name) end
     local _, count = serverdefs_takelisted(set, listed, actions, autoplaces, nil, true, true)
+    for _, action in pairs(actions) do
+      if not serverdefonlist(action) then serverdefs_takeoff(action) end
+    end
     signals.saveconfig:emit()
     sk.serverdefs_sendall()
     svo.echof("Took your serverside defence numbers for %s mode from the game: %d defences. Your other modes "

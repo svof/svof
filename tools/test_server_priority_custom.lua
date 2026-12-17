@@ -54,8 +54,9 @@ This covers:
   other curingset, and the switch and that list sending nothing to the
   curingset read, which has it; the game's numbers kept after the login
   check sent to both curingsets, after an edit in game too, and a number
-  the switch takes for a defence off svof's list, or the game resets,
-  sent to both once it goes on the list
+  the switch takes for a defence off svof's list, which the switch takes
+  off the game's list, or the game resets, sent to both once it goes on
+  the list
 - a curingset other than svof's two, the game's spam-limit refusal resending
   a batch, a defence list that never comes, and a class change keeping the
   sends that wait for the game
@@ -2669,8 +2670,9 @@ end
 
 for _, set in ipairs({ "normal", "slowcuring" }) do
   -- the switch to custom reads mindseye at 5 on the game's list in the
-  -- curingset in use, where svof doesn't keep it. The player resets it in
-  -- game, and later keeps it up: both curingsets get the 5
+  -- curingset in use, where svof doesn't keep it. Keepup decides what is on
+  -- the list, so the switch keeps the 5 and takes it off in both curingsets,
+  -- and keeping it up later gives both curingsets the 5
   local other = set == "slowcuring" and "normal" or "slowcuring"
   local g = new_game()
   function g.confirm(name, number)
@@ -2694,19 +2696,26 @@ for _, set in ipairs({ "normal", "slowcuring" }) do
   g.line(("%-18s: %d"):format("mindseye", 5))
   g.line("", true)
   game.active = set
-  playout(g, game)
-  eq(defmode(g).mindseye, 5, "this test's premise: the switch takes mindseye's 5 as the player's (" .. set .. ")")
+  check("the switch's takeoffs wait for the game's confirmations, so those are svof's own (" .. set .. ")",
+    sk.serverdefs_pending.normal.mindseye ~= nil and sk.serverdefs_pending.slowcuring.mindseye ~= nil)
+  local to = defsent(playout(g, game), "mindseye", set)
+  check("and none is left waiting once confirmed (" .. set .. ")",
+    sk.serverdefs_pending.normal.mindseye == nil and sk.serverdefs_pending.slowcuring.mindseye == nil)
+  eq(defmode(g).mindseye, 5, "the switch takes mindseye's 5 as the player's, off keepup too, and its own "
+    .. "confirmations of the takeoff keep it (" .. set .. ")")
+  eq(table.concat(to.normal, " ") .. " / " .. table.concat(to.slowcuring, " "), "reset / reset",
+    "and takes it off the server's list in both curingsets, as keepup decides (" .. set .. ")")
+  eq(tostring(game.normal.mindseye) .. " " .. tostring(game.slowcuring.mindseye), "0 0",
+    "so the game has it in neither (" .. set .. ")")
   check("the switch keeps no record of it as sent, as svof doesn't keep it on the server's list (" .. set .. ")",
     not defrecorded(sk, "mindseye"))
-  game.edit(g, "mindseye", 0)
-  playout(g, game)
   svo.defs.keepup("mindseye", true)
   sk.priochangetimer = true
   sk.updateserversideprios()
   sk.serverdefs_sendall()
   playout(g, game)
   eq(game.normal.mindseye .. " " .. game.slowcuring.mindseye, "5 5",
-    "keeping it up after the game reset it sends both curingsets its number (" .. set .. ")")
+    "keeping it up after the switch took it off sends both curingsets its number (" .. set .. ")")
   svo.sys.sync = false
 end
 
