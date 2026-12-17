@@ -1280,12 +1280,53 @@ end
 
 -- ===== defences =====
 
+-- A defence's auto place is its rank in svof's sorted list for a balance, and
+-- where priorities tie, pairs decides which entry survives and so the rank,
+-- which Lua 5.2 and later randomise for each run. This gives the action's
+-- entry on a balance a fixed rank, 1 or 2, in each curingset's list, so the
+-- places a test assumes don't depend on that order. Rank 1 is a priority
+-- above every other, which no tie can touch. Rank 2 is one just under the
+-- first entry by name on that balance, put above every other, so that entry
+-- is first and the action's is second. Every value it gives is above all
+-- that exist, so two calls never share one. places is
+-- { normal = rank, slowcuring = rank }
+local function pinplaces(svo, action, balance, places)
+  local fields = { aspriority = "normal", spriority = "slowcuring" }
+  local top = { aspriority = 0, spriority = 0 }
+  for _, entry in pairs(svo.dict) do
+    for _, data in pairs(type(entry) == "table" and entry or {}) do
+      if type(data) == "table" then
+        for field in pairs(top) do
+          if type(data[field]) == "number" then top[field] = math.max(top[field], data[field]) end
+        end
+      end
+    end
+  end
+  local names = {}
+  for name, entry in pairs(svo.dict) do
+    local data = type(entry) == "table" and entry[balance]
+    if name ~= action and type(data) == "table" and type(data.aspriority) == "number"
+      and type(data.spriority) == "number" then
+      names[#names + 1] = name
+    end
+  end
+  table.sort(names)
+  local ahead = svo.dict[names[1]][balance]
+  for field, set in pairs(fields) do
+    svo.dict[action][balance][field] = top[field] + 1
+    if places[set] == 2 then ahead[field] = top[field] + 2 end
+  end
+end
+
 do
   local g = new_game()
   local svo, sk = g.svo, g.sk
   -- cloak on keepup, kept up by the server
   svo.defkeepup.basic.cloak, svo.defkeepup.combat.cloak = true, true
   svo.serverignore.cloak = true
+  -- with auto's place for it fixed, first, so it is none of the player's
+  -- numbers below
+  pinplaces(svo, "cloak", "physical", { normal = 1, slowcuring = 1 })
   -- another defence, off keepup
   local other
   local names = {}
@@ -1476,6 +1517,7 @@ do
   local g = new_custom()
   local svo = g.svo
   svo.defkeepup.basic.cloak, svo.serverignore.cloak = true, true
+  pinplaces(svo, "cloak", "physical", { normal = 1, slowcuring = 1 })
   g.sk.serverprios_ask("switch")
   g.sent(true)
   g.answer(LIST_SLOW, LIST_PLAIN)
@@ -1807,6 +1849,7 @@ do
   local svo, sk = g.svo, g.sk
   svo.defkeepup.basic.cloak, svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true, true
   svo.serverprios.defences = { basic = { cloak = 6 } }
+  pinplaces(svo, "cloak", "physical", { normal = 1, slowcuring = 1 })
   local function mode(name)
     svo.defs.mode = name
     svo.signals["svo switched defence mode"]:emit(name)
@@ -1990,13 +2033,7 @@ do
   local g = new_custom()
   local game = new_defgame()
   local svo, sk = g.svo, g.sk
-  local top = 0
-  for _, entry in pairs(svo.dict) do
-    for _, data in pairs(type(entry) == "table" and entry or {}) do
-      if type(data) == "table" and type(data.spriority) == "number" then top = math.max(top, data.spriority) end
-    end
-  end
-  svo.dict.cloak.physical.spriority = top + 1
+  pinplaces(svo, "cloak", "physical", { normal = 2, slowcuring = 1 })
   svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true
   svo.defs.mode = "combat"
   svo.signals["svo switched defence mode"]:emit("combat")
@@ -2129,13 +2166,7 @@ local function cloakplaces()
   local g = new_custom()
   local game = new_defgame()
   local svo, sk = g.svo, g.sk
-  local top = 0
-  for _, entry in pairs(svo.dict) do
-    for _, data in pairs(type(entry) == "table" and entry or {}) do
-      if type(data) == "table" and type(data.spriority) == "number" then top = math.max(top, data.spriority) end
-    end
-  end
-  svo.dict.cloak.physical.spriority = top + 1
+  pinplaces(svo, "cloak", "physical", { normal = 2, slowcuring = 1 })
   svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true
   -- everything goes out again, as after a reset
   sk.priochangecache = { special = {} }
@@ -2198,8 +2229,9 @@ end
 -- ===== round-five review fixes =====
 
 -- a defence on two balances, with no number of the player's, in combat mode,
--- first on the first of its balances by name in both curingsets, so its two
--- places differ whichever way pairs breaks ties in svof's lists, and a game
+-- first on the first of its balances by name and second on the other in both
+-- curingsets (pinplaces), so its two places differ whichever way pairs breaks
+-- ties in svof's lists, and a game
 -- that took all svof sent. Then, in each curingset, the place that isn't the
 -- one serverdefs_expected keeps is sent alone, as an incremental sync of that
 -- balance does, so the game keeps it: the order the sync walks balances in
@@ -2208,22 +2240,14 @@ local function twoplaces(def)
   local g = new_custom()
   local game = new_defgame()
   local svo, sk = g.svo, g.sk
-  local balances, top, stop = {}, 0, 0
-  for _, entry in pairs(svo.dict) do
-    for _, data in pairs(type(entry) == "table" and entry or {}) do
-      if type(data) == "table" then
-        if type(data.aspriority) == "number" then top = math.max(top, data.aspriority) end
-        if type(data.spriority) == "number" then stop = math.max(stop, data.spriority) end
-      end
-    end
-  end
+  local balances = {}
   for balance, data in pairs(svo.dict[def]) do
     if type(data) == "table" and data.def then balances[#balances + 1] = balance end
   end
   table.sort(balances)
   check(def .. ": this test's premise: it is a defence on two balances", #balances == 2, #balances)
-  svo.dict[def][balances[1]].aspriority = top + 1
-  svo.dict[def][balances[1]].spriority = stop + 1
+  pinplaces(svo, def, balances[1], { normal = 1, slowcuring = 1 })
+  pinplaces(svo, def, balances[2], { normal = 2, slowcuring = 2 })
   svo.defkeepup.combat[def], svo.serverignore[def] = true, true
   sk.priochangecache = { special = {} }
   svo.defs.mode = "combat"
@@ -2339,13 +2363,7 @@ do
   end
   local game = new_defgame()
   local svo, sk = g.svo, g.sk
-  local top = 0
-  for _, entry in pairs(svo.dict) do
-    for _, data in pairs(type(entry) == "table" and entry or {}) do
-      if type(data) == "table" and type(data.spriority) == "number" then top = math.max(top, data.spriority) end
-    end
-  end
-  svo.dict.cloak.physical.spriority = top + 1
+  pinplaces(svo, "cloak", "physical", { normal = 2, slowcuring = 1 })
   svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true
   svo.defs.mode = "combat"
   g.sent()
