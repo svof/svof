@@ -41,7 +41,9 @@ function sk.resetserversideprios()
   if conf.serverside then
     -- clear both curingsets, not just the one in use, or the other keeps the
     -- old class's defences on keepup. Anything still queued was meant for the
-    -- old class and is resent from scratch after this
+    -- old class and is resent from scratch after this, so custom mode stops
+    -- waiting for it first
+    sk.serverprios_dropunsent()
     sk.affqueue, sk.defqueue, sk.affqueueslow, sk.defqueueslow = {}, {}, {}, {}
     sk.priolength = {affqueue = 0, affqueueslow = 0, defqueue = 0, defqueueslow = 0}
     sk.clearpriocommands()
@@ -597,6 +599,10 @@ end
 --   maxstacks  the game's affliction name -> the most stacks it said it has
 --   list       the list being read, and reader, the trigger reading it
 sk.serverread = sk.serverread or {sets = {}, maxstacks = {}}
+
+-- the game can have more curingsets, such as DEFAULT: their lists are read,
+-- but nothing in them is the player's numbers for svof's
+local svofsets = {normal = true, slowcuring = true}
 
 local serverlist_opening = "Your affliction curing priorities for the priority set "
 local serverswitch_opening = "You will now cure using the "
@@ -1329,8 +1335,9 @@ function sk.serverprio_line(text)
       read.sets = {}
     end
     -- the player's own numbers are the game's defaults now: read them, and
-    -- then put back at 26 what svof keeps there
-    if sk.customserverprios() then sk.serverprios_ask('reset') end
+    -- then put back at 26 what svof keeps there. A reset of another
+    -- curingset, such as DEFAULT, leaves svof's alone
+    if sk.customserverprios() and (not read.active or svofsets[read.active]) then sk.serverprios_ask('reset') end
   end
 end
 
@@ -1397,9 +1404,6 @@ function sk.customserverprios()
 end
 
 local serversets = {'normal', 'slowcuring'}
--- the game can have more curingsets, such as DEFAULT: their lists are read,
--- but nothing in them is the player's numbers for svof's
-local svofsets = {normal = true, slowcuring = true}
 
 -- whether svof keeps an affliction action at 26 on the server: the test the
 -- sync uses for the afflictions it sends 26 for (sk.splitdefs)
@@ -1456,12 +1460,14 @@ sk.serverprios_pending = sk.serverprios_pending or {normal = {}, slowcuring = {}
 local serverpending_life = 60
 
 -- defences have a table of their own, sk.serverdefs_pending: blindness is
--- both an affliction and a defence
-local function serverprios_pend(set, entry, number, from)
+-- both an affliction and a defence. unsent is how many of the entry's last
+-- records are of sends that haven't gone out yet, when this one goes out
+-- ahead of them
+local function serverprios_pend(set, entry, number, from, unsent)
   local pending = (from or sk.serverprios_pending)[set]
   pending[entry] = pending[entry] or {}
   local list = pending[entry]
-  list[#list+1] = {number = number, at = getEpoch()}
+  table.insert(list, #list + 1 - math.min(unsent or 0, #list), {number = number, at = getEpoch()})
 end
 
 -- whether a confirmed number is one svof sent. It and what was sent before it
@@ -1519,33 +1525,95 @@ local function serverprios_listedentry(sendname)
   return sk.serverentry(entry) and entry or nil
 end
 
+-- what a priority command sets: {entry, number} for each, by the name the
+-- game confirms it under, and whether they are defences. A reset of a whole
+-- list has none
+local function serverprios_commandentries(command)
+  local entries = {}
+  local defences = command:match("^curing priority defence (.+)$")
+  if defences then
+    -- the list's own reset has no entries
+    if defences == "list reset" then return entries, true end
+    for name, value in defences:gmatch("(%S+) (%S+)") do
+      -- the game confirms a reset as 0
+      local number = value == 'reset' and 0 or tonumber(value)
+      if number then entries[#entries+1] = {sk.serverlistnames[name] or name, number} end
+    end
+    return entries, true
+  end
+
+  local afflictions = command:match("^curing priority (.+)$")
+  for name, number in (afflictions or ""):gmatch("(%S+) (%d+)") do
+    local entry = serverprios_listedentry(name)
+    if entry then entries[#entries+1] = {entry, tonumber(number)} end
+  end
+  return entries, false
+end
+
+-- how many sends of an entry to a curingset haven't gone out: in commands
+-- waiting their turn under the game's limit, and in this tick's queue. Each
+-- has a record, and they are the entry's last ones, as they go out last
+local function serverprios_unsent(set, entry, defence)
+  local queue = set == 'slowcuring' and 'slow' or 'normal'
+  local commands = {}
+  for _, use in ipairs(sk.priopending or {}) do
+    if use.queue == queue then commands[#commands+1] = use.what end
+  end
+  local tick
+  if defence then
+    tick = set == 'slowcuring' and sk.defqueueslow or sk.defqueue
+  else
+    tick = set == 'slowcuring' and sk.affqueueslow or sk.affqueue
+  end
+  commands[#commands+1] = (defence and "curing priority defence" or "curing priority") .. table.concat(tick or {})
+
+  local count = 0
+  for _, command in ipairs(commands) do
+    local entries, defences = serverprios_commandentries(command)
+    if defences == defence then
+      for _, sets in ipairs(entries) do
+        if sets[1] == entry then count = count + 1 end
+      end
+    end
+  end
+  return count
+end
+
 -- the game refused a priority command past its spam limit, and
 -- svo.hitpriospamlimit sent the recent ones again: the game confirms each
--- entry in them a second time, so each waits again. queue is "normal" or
--- "slow" for that curingset; a command for the one in use is a reset, and
+-- entry in them a second time, so each waits again. They go out ahead of
+-- what hasn't gone out yet, so they wait ahead of it too. queue is "normal"
+-- or "slow" for that curingset; a command for the one in use is a reset, and
 -- has no entries
 function sk.onprioresend(command, queue)
   if not sk.customserverprios() then return end
   local set = (queue == 'slow' and 'slowcuring') or (queue == 'normal' and 'normal') or nil
   if not set then return end
 
-  local defences = command:match("^curing priority defence (.+)$")
-  if defences then
-    -- the list's own reset has no entries
-    if defences == "list reset" then return end
-    for name, value in defences:gmatch("(%S+) (%S+)") do
-      -- the game confirms a reset as 0
-      local number = value == 'reset' and 0 or tonumber(value)
-      if number then serverprios_pend(set, sk.serverlistnames[name] or name, number, sk.serverdefs_pending) end
-    end
-    return
+  local entries, defences = serverprios_commandentries(command)
+  local from = defences and sk.serverdefs_pending or nil
+  for _, sets in ipairs(entries) do
+    local entry, number = sets[1], sets[2]
+    serverprios_pend(set, entry, number, from, serverprios_unsent(set, entry, defences))
   end
+end
 
-  local afflictions = command:match("^curing priority (.+)$")
-  if not afflictions then return end
-  for name, number in afflictions:gmatch("(%S+) (%d+)") do
-    local entry = serverprios_listedentry(name)
-    if entry then serverprios_pend(set, entry, tonumber(number)) end
+-- a class change drops every priority command that hasn't gone out: their
+-- records stop waiting, and so does an edit of the player's one of them
+-- carried, which never reached the game
+function sk.serverprios_dropunsent()
+  for _, set in ipairs({'normal', 'slowcuring'}) do
+    for _, defence in ipairs({false, true}) do
+      local pending = (defence and sk.serverdefs_pending or sk.serverprios_pending)[set]
+      local edits = not defence and sk.serverprios_edits and sk.serverprios_edits[set] or {}
+      for entry, list in pairs(pending) do
+        for _ = 1, math.min(serverprios_unsent(set, entry, defence), #list) do
+          local record = table.remove(list)
+          if edits[entry] == record.number then edits[entry] = nil end
+        end
+        if not list[1] then pending[entry] = nil end
+      end
+    end
   end
 end
 

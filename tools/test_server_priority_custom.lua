@@ -1734,6 +1734,137 @@ do
   eq(svo.serverprios.normal.paralysis, 26, "a number the game already has goes into the table at once")
 end
 
+-- ===== round-two review fixes =====
+
+-- the game answering what svof sent, in the order sent: each curingset
+-- switch, and each affliction and defence a priority command sets
+local function play(g, sent)
+  local listnames = { blind = "blindness", deaf = "deafness" }
+  for cmd in sent:gmatch("[^\n]+") do
+    local set = cmd:match("^curingset switch (%w+)$")
+    if set then g.line("You will now cure using the " .. set .. " set.") end
+    local defences = cmd:match("^curing priority defence (.+)$")
+    local afflictions = not defences and cmd:match("^curing priority (.+)$")
+    if defences and defences ~= "list" and defences ~= "list reset" then
+      for name, value in defences:gmatch("(%S+) (%S+)") do
+        local number = value == "reset" and 0 or tonumber(value)
+        if number then
+          g.line(("You have set the '%s' defence to the %d priority."):format(listnames[name] or name, number))
+        end
+      end
+    elseif afflictions and afflictions ~= "list" and not afflictions:lower():find("^reset") then
+      for name, number in afflictions:gmatch("(%S+) (%d+)") do
+        local plain, stack = name:match("^(.-)(%d+)$")
+        local entry = (plain and plain ~= "") and (plain .. "(" .. stack .. ")") or listnames[name] or name
+        g.confirm(entry, tonumber(number))
+      end
+    end
+  end
+end
+
+-- the game refuses past its spam limit while a later send hasn't gone out:
+-- in this tick's queue, or waiting its turn under the limit. The resend goes
+-- out ahead of it, so it is confirmed ahead of it
+for _, where in ipairs({ "queue", "pending" }) do
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local function N() return svo.serverprios.normal end
+  sk.serverprios_toggle("pva")
+  play(g, g.sent(true))
+  g.w.advance(2.5)
+  sk.serverprios_toggle("pva")
+  play(g, g.sent(true))
+  -- on again, before the refusal of the sends above comes
+  local allowed = sk.prio_uses_allowed
+  if where == "pending" then sk.prio_uses_allowed = 2 end
+  sk.serverprios_toggle("pva")
+  if where == "pending" then
+    play(g, g.sent(true))
+    check("this test's premise: pva's third send waits its turn under the limit", #sk.priopending > 0)
+  else
+    check("this test's premise: pva's third send waits in this tick's queue", #sk.affqueue > 0)
+  end
+  svo.hitpriospamlimit()
+  sk.prio_uses_allowed = allowed
+  for _ = 1, 4 do g.w.advance(3); play(g, g.sent(true)) end
+  eq(N().paralysis .. " " .. N().asthma, "2 4",
+    "a resend, confirmed ahead of a send still to go out (" .. where .. "), isn't the player's")
+  sk.serverprios_toggle("pva")
+  for _ = 1, 4 do g.w.advance(3); play(g, g.sent(true)) end
+  eq(N().paralysis .. " " .. N().asthma, "2 4", "and pva off after it leaves the player's numbers (" .. where .. ")")
+end
+
+do
+  -- the same for a defence: cloak has the player's 6 in basic mode and
+  -- Svof's order in combat
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.defkeepup.basic.cloak, svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true, true
+  svo.serverprios.defences = { basic = { cloak = 6 } }
+  local function mode(name)
+    svo.defs.mode = name
+    svo.signals["svo switched defence mode"]:emit(name)
+  end
+  mode("combat")
+  local sent = g.sent(true)
+  local auto = tonumber(sent:match("defence[^\n]* cloak (%d+)"))
+  check("this test's premise: combat mode sends cloak Svof's order", auto ~= nil and auto ~= 6, sent)
+  play(g, sent)
+  g.w.advance(2.5)
+  mode("basic")
+  sent = g.sent(true)
+  check("this test's premise: basic mode sends cloak the player's 6", sets(sent, "cloak", 6), sent)
+  play(g, sent)
+  g.w.echoes = {}
+  mode("combat")
+  local queued = false
+  for _, prio in ipairs(sk.defqueue) do
+    if prio == " cloak " .. tostring(auto) then queued = true end
+  end
+  check("this test's premise: combat's number waits in this tick's queue", queued)
+  svo.hitpriospamlimit()
+  for _ = 1, 4 do g.w.advance(3); play(g, g.sent(true)) end
+  eq(svo.serverprios.defences.combat and svo.serverprios.defences.combat.cloak, nil,
+    "a resent defence, confirmed ahead of a send still to go out, gives combat mode no number of the player's")
+  check("and svof doesn't take a number as the player's", not g.echoed("cloak is "))
+end
+
+do
+  -- a reset of a curingset that isn't svof's, such as the game's DEFAULT
+  local g = new_custom()
+  g.sent()
+  g.w.echoes = {}
+  g.line("You will now cure using the default set.")
+  g.line(RESET)
+  local sent = g.sent(true)
+  check("a reset of a curingset svof doesn't manage asks for no list", not sent:find("curing priority list", 1, true), sent)
+  check("and doesn't switch curingsets", not sent:find("curingset switch", 1, true), sent)
+  check("nor says svof's priorities were reset", not g.echoed("Your serverside priorities were reset"))
+end
+
+do
+  -- a vset whose command a class change dropped before it went out never
+  -- reached the game, so a later send of that number is svof's
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local function N() return svo.serverprios.normal end
+  sk.serverprios_vset("paralysis", nil, "3")
+  sk.resetserversideprios()
+  sk.resyncserversideprios()
+  local sent = g.sent()
+  check("this test's premise: the vset never went out", not sets(sent, "paralysis", 3), sent)
+  eq(sk.serverprios_edits.normal.paralysis, nil, "a class change drops an edit whose command it dropped")
+  play(g, sent)
+  eq(N().paralysis, 2, "this test's premise: the game kept the player's 2")
+  -- the player sets asthma to 3 in game, and pva gives paralysis that number
+  g.confirm("asthma", 3)
+  sk.serverprios_toggle("pva")
+  sent = g.sent()
+  check("this test's premise: pva sends paralysis 3", sets(sent, "paralysis", 3), sent)
+  play(g, sent)
+  eq(N().paralysis, 2, "svof's own 3 isn't taken for the dropped vset of 3")
+end
+
 if #failures == 0 then
   print(("ALL PASS (%d checks)"):format(checks))
 else
