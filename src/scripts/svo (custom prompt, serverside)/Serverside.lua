@@ -1551,8 +1551,12 @@ local function serverprios_commandentries(command)
 end
 
 -- how many sends of an entry to a curingset haven't gone out: in commands
--- waiting their turn under the game's limit, and in this tick's queue. Each
--- has a record, and they are the entry's last ones, as they go out last
+-- waiting their turn under the game's limit, and in this tick's queue. Their
+-- records are the entry's last ones, as they go out last, but not every send
+-- has one: a send queued in auto mode has none, and neither does the same
+-- entry and number queued again as a command too long is flushed, which goes
+-- out twice and waits once. So the callers take no more than the entry's list
+-- has
 local function serverprios_unsent(set, entry, defence)
   local queue = set == 'slowcuring' and 'slow' or 'normal'
   local commands = {}
@@ -1602,7 +1606,7 @@ end
 -- records stop waiting, and so does an edit of the player's one of them
 -- carried, which never reached the game
 function sk.serverprios_dropunsent()
-  for _, set in ipairs({'normal', 'slowcuring'}) do
+  for _, set in ipairs(serversets) do
     for _, defence in ipairs({false, true}) do
       local pending = (defence and sk.serverdefs_pending or sk.serverprios_pending)[set]
       local edits = not defence and sk.serverprios_edits and sk.serverprios_edits[set] or {}
@@ -2457,10 +2461,48 @@ local function serverdefs_vkeeplink(action)
   setUnderline(false)
 end
 
+-- svof's own send of a defence to a curingset was confirmed with none of its
+-- sends left on the way, so the game keeps this number. An edit in game that
+-- crossed svof's send, or a spam-limit resend of an older send landing after
+-- the edit, leaves svof's old number there: it gets the one svof keeps back.
+-- What svof keeps is what the sync last sent, or the player's number an edit
+-- took (sk.serverdefs_confirmed), for each of the defence's balances in this
+-- curingset. A defence on two balances is sent its place on each and the
+-- game keeps the last, so either will do, or the two would undo each other
+local function serverdefs_settled(set, name, number)
+  local action = serverdefaction(name)
+  if not action then return end
+  local slow = set == 'slowcuring'
+
+  if not serverdefonlist(action) then
+    if number ~= 0 then
+      local gamename = svo.dict[action].gamename or action
+      sk.serverdefs_sending(gamename, 0, slow)
+      svo.sendcuringprio(gamename .. " reset", 'defence', slow)
+    end
+    return
+  end
+
+  local root = slow and sk.priochangecache.slowcuring or sk.priochangecache
+  local caches = {}
+  for _, balance in ipairs(serverdefbalances(action)) do
+    if root and root[balance] then caches[#caches+1] = root[balance] end
+  end
+  for _, cache in ipairs(caches) do
+    if cache[action] == number then return end
+  end
+  -- the sync sends where its record differs, so this curingset alone
+  for _, cache in ipairs(caches) do cache[action] = nil end
+  sk.serverdefs_sendall()
+end
+
 -- the game confirmed a defence's number in a curingset
 function sk.serverdefs_confirmed(set, name, number)
   if not sk.customserverprios() or not svofsets[set] then return end
-  if serverprios_unpend(set, name, number, sk.serverdefs_pending) then return end
+  if serverprios_unpend(set, name, number, sk.serverdefs_pending) then
+    if not sk.serverdefs_pending[set][name] then serverdefs_settled(set, name, number) end
+    return
+  end
 
   local action = serverdefaction(name)
   if not action then return end

@@ -1865,6 +1865,171 @@ do
   eq(N().paralysis, 2, "svof's own 3 isn't taken for the dropped vset of 3")
 end
 
+-- ===== round-three review fixes =====
+
+-- the game's defence numbers in each curingset, from the commands it took in
+-- the order sent, and the player's edits in game
+local function new_defgame()
+  local game = { normal = {}, slowcuring = {}, active = "normal" }
+  function game.apply(sent)
+    for cmd in sent:gmatch("[^\n]+") do
+      local set = cmd:match("^curingset switch (%w+)$")
+      if set then game.active = set end
+      local defences = cmd:match("^curing priority defence (.+)$")
+      if defences and defences ~= "list" and defences ~= "list reset" then
+        for name, value in defences:gmatch("(%S+) (%S+)") do
+          game[game.active][name] = value == "reset" and 0 or tonumber(value)
+        end
+      end
+    end
+  end
+  -- the player sets a defence in game, in the curingset in use
+  function game.edit(g, name, number)
+    game[game.active][name] = number
+    g.line(("You have set the '%s' defence to the %d priority."):format(name, number))
+  end
+  return game
+end
+
+-- cloak with the player's 6 in basic mode, sent by the switch to it
+local function cloak6(g)
+  local svo = g.svo
+  svo.defkeepup.basic.cloak, svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true, true
+  svo.serverprios.defences = { basic = { cloak = 6 } }
+  svo.defs.mode = "basic"
+  svo.signals["svo switched defence mode"]:emit("basic")
+  local sent = g.sent(true)
+  check("this test's premise: the switch sends cloak the player's 6 in both curingsets",
+    select(2, sent:gsub("defence cloak 6", "")) == 2, sent)
+  return sent
+end
+
+-- lets everything svof sends go out and be confirmed, and returns it
+local function playout(g, game)
+  local all = ""
+  for _ = 1, 4 do
+    g.w.advance(3)
+    local sent = g.sent(true)
+    game.apply(sent)
+    play(g, sent)
+    all = all .. sent
+  end
+  return all
+end
+
+do
+  -- the player's edit in game reaches the game ahead of svof's own send
+  local g = new_custom()
+  local game = new_defgame()
+  local sent = cloak6(g)
+  game.edit(g, "cloak", 9)
+  eq(g.svo.serverprios.defences.basic.cloak, 9, "a defence edit crossing svof's send is the player's number")
+  game.apply(sent)
+  play(g, sent)
+  playout(g, game)
+  eq(game.normal.cloak, 9, "svof's crossed send landing after it gets the player's number back in the set in use")
+  eq(game.slowcuring.cloak, 9, "and the other curingset has it too")
+  eq(g.svo.serverprios.defences.basic.cloak, 9, "and svof keeps it")
+end
+
+do
+  -- a spam-limit resend of svof's older send lands after the player's edit
+  local g = new_custom()
+  local game = new_defgame()
+  local sent = cloak6(g)
+  game.apply(sent)
+  play(g, sent)
+  g.w.advance(1)
+  game.edit(g, "cloak", 9)
+  g.svo.hitpriospamlimit()
+  local resent = playout(g, game)
+  check("this test's premise: the refusal resends cloak 6", resent:find("defence cloak 6", 1, true) ~= nil, resent)
+  eq(game.normal.cloak, 9, "a resend landing after the player's defence edit gets the player's number back")
+  eq(game.slowcuring.cloak, 9, "in both curingsets")
+  eq(g.svo.serverprios.defences.basic.cloak, 9, "and svof keeps it")
+end
+
+do
+  -- nothing crossed: svof's own confirmations send nothing more
+  local g = new_custom()
+  local game = new_defgame()
+  local sent = cloak6(g)
+  game.apply(sent)
+  play(g, sent)
+  local more = playout(g, game)
+  eq(more:find("curing priority defence", 1, true), nil, "svof's own defence numbers, confirmed, aren't answered")
+  eq(game.normal.cloak .. " " .. game.slowcuring.cloak, "6 6", "and the game keeps them")
+end
+
+do
+  -- a defence on two balances with no number of the player's is sent its
+  -- place on each, and the game keeps the last: that isn't sent again
+  local g = new_custom()
+  local game = new_defgame()
+  local svo, sk = g.svo, g.sk
+  svo.defkeepup.basic.thirdeye, svo.serverignore.thirdeye = true, true
+  g.sent()
+  sk.serverdefs_sendall()
+  local sent = g.sent(true)
+  check("this test's premise: thirdeye goes out", sent:find(" thirdeye ", 1, true) ~= nil, sent)
+  game.apply(sent)
+  play(g, sent)
+  local more = playout(g, game)
+  eq(more:find("curing priority defence", 1, true), nil, "a defence sent two places isn't sent again once confirmed")
+end
+
+do
+  -- with no number of the player's, each curingset has the defence's place
+  -- in its own list, and the two can differ
+  local g = new_custom()
+  local game = new_defgame()
+  local svo, sk = g.svo, g.sk
+  local top = 0
+  for _, entry in pairs(svo.dict) do
+    for _, data in pairs(type(entry) == "table" and entry or {}) do
+      if type(data) == "table" and type(data.spriority) == "number" then top = math.max(top, data.spriority) end
+    end
+  end
+  svo.dict.cloak.physical.spriority = top + 1
+  svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true
+  svo.defs.mode = "combat"
+  svo.signals["svo switched defence mode"]:emit("combat")
+  local sent = g.sent(true)
+  local normal = tonumber(sent:match("^\ncuring priority defence[^\n]* cloak (%d+)"))
+  local slow = tonumber(sent:match("curingset switch slowcuring\ncuring priority defence[^\n]* cloak (%d+)"))
+  check("this test's premise: cloak has another place in each curingset",
+    normal ~= nil and slow ~= nil and normal ~= slow, sent)
+  game.apply(sent)
+  play(g, sent)
+  local more = playout(g, game)
+  eq(more:find("curing priority defence", 1, true), nil, "each curingset's own number, confirmed, isn't sent again")
+end
+
+do
+  -- a number of svof's own, the last on its way, confirmed after the defence
+  -- went off the server's list. Waited on directly: a resend repeats the
+  -- reset after it, so the game's own order doesn't leave it last
+  local g = new_custom()
+  local game = new_defgame()
+  local svo, sk = g.svo, g.sk
+  local sent = cloak6(g)
+  game.apply(sent)
+  play(g, sent)
+  g.w.advance(1)
+  svo.serverignore.cloak = false
+  svo.signals["svo serverignore changed"]:emit("cloak")
+  playout(g, game)
+  check("this test's premise: svof keeping cloak up itself takes it off the game's list",
+    game.normal.cloak == 0 and game.slowcuring.cloak == 0, game.normal.cloak .. " " .. game.slowcuring.cloak)
+  sk.serverdefs_sending("cloak", 6, false)
+  game.normal.cloak = 6
+  g.w.echoes = {}
+  g.line("You have set the 'cloak' defence to the 6 priority.")
+  check("this test's premise: the 6 is svof's own, not the player's edit", not g.echoed("cloak is 6"))
+  playout(g, game)
+  eq(game.normal.cloak .. " " .. game.slowcuring.cloak, "0 0", "a defence off the list goes off again")
+end
+
 if #failures == 0 then
   print(("ALL PASS (%d checks)"):format(checks))
 else
