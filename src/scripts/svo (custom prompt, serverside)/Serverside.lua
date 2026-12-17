@@ -41,7 +41,9 @@ function sk.resetserversideprios()
   if conf.serverside then
     -- clear both curingsets, not just the one in use, or the other keeps the
     -- old class's defences on keepup. Anything still queued was meant for the
-    -- old class and is resent from scratch after this
+    -- old class and is resent from scratch after this, so custom mode stops
+    -- waiting for it first
+    sk.serverprios_dropunsent()
     sk.affqueue, sk.defqueue, sk.affqueueslow, sk.defqueueslow = {}, {}, {}, {}
     sk.priolength = {affqueue = 0, affqueueslow = 0, defqueue = 0, defqueueslow = 0}
     sk.clearpriocommands()
@@ -90,6 +92,10 @@ function sk.sendpriorityswitch(action, balance, raffs, rdefs, cache, slow)
     isdefence = 'defence '
     istype = 'defence'
     priority = rdefs[action]
+  elseif svo.dict[action].aff and svo.dict[action].noserverprio then
+    -- the game has no priority for it, so its name would set another's
+    svo.debugf("sk.sendpriorityswitch: %s has no serverside priority", action)
+    return
   elseif svo.dict[action].aff and not svo.dict[action].aff.notagameaff then
     isdefence = ''
     istype = 'affliction'
@@ -129,6 +135,10 @@ function sk.sendpriorityignore(action, balance, rignoreaffs, rignoredefs, cache,
     isdefence = "defence "
     istype = 'defence'
     priority = 'reset'
+  elseif svo.dict[action].aff and svo.dict[action].noserverprio then
+    -- the game has no priority for it, so its name would set another's
+    svo.debugf("sk.sendpriorityignore: %s has no serverside priority", action)
+    return
   elseif svo.dict[action].aff and not svo.dict[action].aff.notagameaff then
     isdefence = ""
     istype = 'affliction'
@@ -156,6 +166,64 @@ function sk.sendpriorityignore(action, balance, rignoreaffs, rignoredefs, cache,
   svo.sendcuringprio(gamename .. " " .. priority, istype, slow)
 end
 
+-- the balances a curingset syncs: the importables without slowcuring. The
+-- slowcuring list also holds focus, happened and tempmap places, which
+-- the game has no priority for, so they never enter a split
+sk.syncbalances = {'herb', 'smoke', 'salve', 'sip', 'purgative', 'physical', 'moss', 'misc'}
+
+-- the slowcuring list split by balance, narrowed to the sync balances
+function sk.splitsyncbals(list)
+  local balances, split = sk.splitbals(list), {}
+  for _, balance in ipairs(sk.syncbalances) do
+    if balances[balance] then split[balance] = balances[balance] end
+  end
+  return split
+end
+
+-- splits every balance of one curingset into afflictions, defences and
+-- ignored ones, each a name - position table. An affliction has one
+-- priority in the game however many balances svof cures it on, so one
+-- with several - slickness, on herb and smoke - gets the position on the
+-- balance its entry names in serverpriobalance. Without one, it gets the
+-- least urgent of its positions on the sync balances, so it is never cured
+-- ahead of something svof puts above it on any of them. No entry in svof's
+-- dictionary relies on that; an affliction defined with vcustomaff and
+-- cured on two balances does, and gets its least urgent place
+function sk.splitserverprios(neworderbals)
+  local split, levels, named, dict = {}, {}, {}, svo.dict
+
+  for balance, neworder in pairs(neworderbals) do
+    local affs, defs, ignoreaffs, ignoredefs = sk.splitdefs(balance, neworder)
+    local r = {affs = {}, defs = {}, ignoreaffs = {}, ignoredefs = {}}
+    for index, aff in pairs(affs) do
+      r.affs[aff] = index
+      if dict[aff].serverpriobalance == balance then
+        named[aff] = index
+      elseif not levels[aff] or index > levels[aff] then
+        levels[aff] = index
+      end
+    end
+    for index, def in pairs(defs) do r.defs[def] = index end
+    for index, aff in pairs(ignoreaffs) do r.ignoreaffs[aff] = index end
+    for index, def in pairs(ignoredefs) do r.ignoredefs[def] = index end
+    split[balance] = r
+  end
+
+  for _, r in pairs(split) do
+    for aff in pairs(r.affs) do r.affs[aff] = named[aff] or levels[aff] end
+  end
+
+  return split
+end
+
+-- an affliction has one priority in a curingset whatever its balances, so
+-- its balances share one cache; a defence's cache is its balance's
+local function serverpriocache(caches, balance, action)
+  local key = svo.dict[action][balance].def and balance or 'affliction'
+  caches[key] = caches[key] or {}
+  return caches[key]
+end
+
 function sk.updateserversideprios()
 --Don't do anything before we log in. Clear the timer on the way out, or
 --nothing would ever start another sync
@@ -172,6 +240,17 @@ function sk.updateserversideprios()
 
   local basictableindexdiff = svo.basictableindexdiff
 
+  -- the normal curingset's balances are split together, so an affliction on
+  -- two of them gets one number
+  local neworderbals = {}
+  for _, balance in ipairs(sk.syncbalances) do
+    if sk.priosbeforechange[balance] then
+      -- get the new list of prios, sorted in importance
+      neworderbals[balance] = svo.prio.getsortedlist(balance)
+    end
+  end
+  local split = sk.splitserverprios(neworderbals)
+
   for balance, data in pairs(sk.priosbeforechange) do
     if balance == 'slowcuring' then
       sk.priochangecache[balance] = sk.priochangecache[balance] or {}
@@ -185,54 +264,37 @@ function sk.updateserversideprios()
       -- get the new list of prios, sorted in importance
       local neworderslow = svo.prio.getsortedlist(balance)
       -- split the action_balance actions into separate balances
-      local neworderbals = sk.splitbals(neworderslow)
+      local splitslow = sk.splitserverprios(sk.splitsyncbals(neworderslow))
 
       -- if not in slowcuring mode, switch to slowcuring prios first
-      for balance, neworder in pairs(neworderbals) do
+      for balance, r in pairs(splitslow) do
         if diff[balance] then
-          priochangecache[balance] = priochangecache[balance] or {}
-          local affs, defs, ignoreaffs, ignoredefs = sk.splitdefs(balance, neworder)
-          local raffs, rdefs, rignoreaffs, rignoredefs = {}, {}, {}, {}
-          for index, aff in pairs(affs) do raffs[aff] = index end
-          for index, def in pairs(defs) do rdefs[def] = index end
-          for index, aff in pairs(ignoreaffs) do rignoreaffs[aff] = index end
-          for index, def in pairs(ignoredefs) do rignoredefs[def] = index end
-
           -- update for the changes
           for _, action in pairs(diff[balance]) do
+            local cache = serverpriocache(priochangecache, balance, action)
             -- check if this is something actually on prios. an aff could be ignored, a def not on keepup
-            if raffs[action] or rdefs[action] then
-
-              sk.sendpriorityswitch(action, balance, raffs, rdefs, priochangecache[balance], true)
-            elseif rignoreaffs[action] or rignoredefs[action] then
-              sk.sendpriorityignore(action, balance, rignoreaffs, rignoredefs, priochangecache[balance], true)
+            if r.affs[action] or r.defs[action] then
+              sk.sendpriorityswitch(action, balance, r.affs, r.defs, cache, true)
+            elseif r.ignoreaffs[action] or r.ignoredefs[action] then
+              sk.sendpriorityignore(action, balance, r.ignoreaffs, r.ignoredefs, cache, true)
             end
           end
         end
       end
     else
-      sk.priochangecache[balance] = sk.priochangecache[balance] or {}
-
       -- make the diff of snapshots
       local diff = basictableindexdiff(data.data, afterstate[balance].newdata)
       -- if next(diff) then svo.debugf("%s diff: %s", balance, pl.pretty.write(diff)) end
-      -- get the new list of prios, sorted in importance
-      local neworder = svo.prio.getsortedlist(balance)
-      local affs, defs, ignoreaffs, ignoredefs = sk.splitdefs(balance, neworder)
-      local raffs, rdefs, rignoreaffs, rignoredefs = {}, {}, {}, {}
-      for index, aff in pairs(affs) do raffs[aff] = index end
-      for index, def in pairs(defs) do rdefs[def] = index end
-      for index, aff in pairs(ignoreaffs) do rignoreaffs[aff] = index end
-      for index, def in pairs(ignoredefs) do rignoredefs[def] = index end
-      
+      local r = split[balance]
+
       -- update for the changes
       for _, action in pairs(diff) do
+        local cache = serverpriocache(sk.priochangecache, balance, action)
         -- check if this is something actually on prios. an aff could be ignored, a def not on keepup
-        if raffs[action] or rdefs[action] then
-
-          sk.sendpriorityswitch(action, balance, raffs, rdefs, sk.priochangecache[balance], false)
-        elseif rignoreaffs[action] or rignoredefs[action] then
-          sk.sendpriorityignore(action, balance, rignoreaffs, rignoredefs, sk.priochangecache[balance], false)
+        if r.affs[action] or r.defs[action] then
+          sk.sendpriorityswitch(action, balance, r.affs, r.defs, cache, false)
+        elseif r.ignoreaffs[action] or r.ignoredefs[action] then
+          sk.sendpriorityignore(action, balance, r.ignoreaffs, r.ignoredefs, cache, false)
         end
       end
     end
@@ -538,7 +600,13 @@ end
 --   list       the list being read, and reader, the trigger reading it
 sk.serverread = sk.serverread or {sets = {}, maxstacks = {}}
 
-local serverlist_header = "^Your affliction curing priorities for the priority set (%w+):$"
+-- the game can have more curingsets, such as DEFAULT: their lists are read,
+-- but nothing in them is the player's numbers for svof's
+local svofsets = {normal = true, slowcuring = true}
+
+local serverlist_opening = "Your affliction curing priorities for the priority set "
+local serverswitch_opening = "You will now cure using the "
+local serverlist_header = "^" .. serverlist_opening .. "(%w+):$"
 local serverlist_footer = "Affs with priority 26 are ignored."
 -- a list is 26 levels and their wraps; past this, something else is being read
 local serverlist_longest = 100
@@ -563,7 +631,7 @@ local function serverlist_closelevel(list)
   if not list.level then return true end
 
   -- the game wraps a long level at the screen width, so the entries are
-  -- split only after joining. A level with nothing on it is an empty line
+  -- split only after joining. A level with nothing on it gives an empty entry
   for listed in table.concat(list.text, " "):gmatch("[^,]+") do
     local entry = listed:match("^%s*(.-)%s*$")
     if entry ~= "" then
@@ -1194,9 +1262,19 @@ function sk.serverprio_line(text)
     return
   end
 
-  set = text:match("^You will now cure using the (%w+) set%.$")
+  set = text:match("^" .. serverswitch_opening .. "(%w+) set%.$")
   if set then
     read.active = set:lower()
+    return
+  end
+
+  -- a line that opens like either of those but names a set svof can't read:
+  -- the set in use is now one it doesn't know, and later changes mustn't be
+  -- filed into the one before
+  if text:find(serverlist_opening, 1, true) == 1
+    or text:find(serverswitch_opening, 1, true) == 1 then
+    serverlist_stop()
+    read.active = nil
     return
   end
 
@@ -1211,6 +1289,15 @@ function sk.serverprio_line(text)
     return
   end
 
+  -- a defence list's header naming a set svof can't read: as above for an
+  -- affliction list's
+  if text:find("Your defence priorities for curing set ", 1, true) == 1 then
+    sk.serverdeflist_stop()
+    read.defasked = nil
+    read.active = nil
+    return
+  end
+
   local def, defnumber = text:match("^You have set the '(.-)' defence to the (%d+) priority%.$")
   if def then
     if read.active then sk.serverdefs_confirmed(read.active, def, tonumber(defnumber)) end
@@ -1222,11 +1309,9 @@ function sk.serverprio_line(text)
     number = tonumber(number)
     -- only into a set that was read whole: one entry alone would pass for
     -- knowing the set, and without the set in use there is nowhere to put it
-    local entries = read.active and read.sets[read.active]
-    if entries and sk.serverentry(entry) and number >= 1 and number <= 26 then
-      entries[entry] = number
-    end
     if read.active and sk.serverentry(entry) and number >= 1 and number <= 26 then
+      local entries = read.sets[read.active]
+      if entries then entries[entry] = number end
       sk.serverprios_confirmed(read.active, entry, number)
     end
     return
@@ -1250,8 +1335,9 @@ function sk.serverprio_line(text)
       read.sets = {}
     end
     -- the player's own numbers are the game's defaults now: read them, and
-    -- then put back at 26 what svof keeps there
-    if sk.customserverprios() then sk.serverprios_ask('reset') end
+    -- then put back at 26 what svof keeps there. A reset of another
+    -- curingset, such as DEFAULT, leaves svof's alone
+    if sk.customserverprios() and (not read.active or svofsets[read.active]) then sk.serverprios_ask('reset') end
   end
 end
 
@@ -1309,7 +1395,9 @@ end
 -- curingset, taken from the game's list and kept up from the lines confirming
 -- a change, so a number set in game stays. svof still keeps at 26 what it
 -- cures itself or is told to ignore, and gives the player's number back
--- afterwards. Defence priorities are svof's in both modes.
+-- afterwards. The defence numbers are the player's too, for each defence
+-- mode, while keepup still decides which defences are on the server's list
+-- (below).
 
 function sk.customserverprios()
   return (conf.serverside and conf.serverprios == 'custom') and true or false
@@ -1365,18 +1453,21 @@ serverprios_forgetsent()
 -- curingset: the numbers in the order they went out, each with when. A
 -- confirmation of one of them is svof's own send and not the player's edit.
 -- One the game never confirms is dropped after a while, so a lost line or a
--- refused command doesn't leave it waiting
-sk.serverprios_pending = {normal = {}, slowcuring = {}}
+-- refused command doesn't leave it waiting. A class change reruns this
+-- loader with sends still on their way, so it keeps them
+sk.serverprios_pending = sk.serverprios_pending or {normal = {}, slowcuring = {}}
 -- in seconds, long enough for a whole table paced under the game's limit
 local serverpending_life = 60
 
 -- defences have a table of their own, sk.serverdefs_pending: blindness is
--- both an affliction and a defence
-local function serverprios_pend(set, entry, number, from)
+-- both an affliction and a defence. unsent is how many of the entry's last
+-- records are of sends that haven't gone out yet, when this one goes out
+-- ahead of them
+local function serverprios_pend(set, entry, number, from, unsent)
   local pending = (from or sk.serverprios_pending)[set]
   pending[entry] = pending[entry] or {}
   local list = pending[entry]
-  list[#list+1] = {number = number, at = getEpoch()}
+  table.insert(list, #list + 1 - math.min(unsent or 0, #list), {number = number, at = getEpoch()})
 end
 
 -- whether a confirmed number is one svof sent. It and what was sent before it
@@ -1419,6 +1510,115 @@ local function serverprios_sendentry(set, entry, number)
   local queue = set == 'slowcuring' and sk.affqueueslow or sk.affqueue
   if not table.contains(queue, " "..prio) then serverprios_pend(set, entry, number) end
   svo.sendcuringprio(prio, 'affliction', set == 'slowcuring')
+end
+
+-- the entry the game lists for a name svof sent, or nil: unweavingmind2 is
+-- unweavingmind(2), and blind is blindness
+local function serverprios_listedentry(sendname)
+  local base, stack = sendname:match("^(.-)(%d+)$")
+  local entry
+  if base and base ~= "" then
+    entry = (sk.serverlistnames[base] or base) .. "(" .. stack .. ")"
+  else
+    entry = sk.serverlistnames[sendname] or sendname
+  end
+  return sk.serverentry(entry) and entry or nil
+end
+
+-- what a priority command sets: {entry, number} for each, by the name the
+-- game confirms it under, and whether they are defences. A reset of a whole
+-- list has none
+local function serverprios_commandentries(command)
+  local entries = {}
+  local defences = command:match("^curing priority defence (.+)$")
+  if defences then
+    -- the list's own reset has no entries
+    if defences == "list reset" then return entries, true end
+    for name, value in defences:gmatch("(%S+) (%S+)") do
+      -- the game confirms a reset as 0
+      local number = value == 'reset' and 0 or tonumber(value)
+      if number then entries[#entries+1] = {sk.serverlistnames[name] or name, number} end
+    end
+    return entries, true
+  end
+
+  local afflictions = command:match("^curing priority (.+)$")
+  for name, number in (afflictions or ""):gmatch("(%S+) (%d+)") do
+    local entry = serverprios_listedentry(name)
+    if entry then entries[#entries+1] = {entry, tonumber(number)} end
+  end
+  return entries, false
+end
+
+-- how many sends of an entry to a curingset haven't gone out: in commands
+-- waiting their turn under the game's limit, and in this tick's queue. Their
+-- records are the entry's last ones, as they go out last, but not every send
+-- has one: a send queued in auto mode has none, and neither does the same
+-- entry and number queued again as a command too long is flushed, which goes
+-- out twice and waits once. So the callers take no more than the entry's list
+-- has
+local function serverprios_unsent(set, entry, defence)
+  local queue = set == 'slowcuring' and 'slow' or 'normal'
+  local commands = {}
+  for _, use in ipairs(sk.priopending or {}) do
+    if use.queue == queue then commands[#commands+1] = use.what end
+  end
+  local tick
+  if defence then
+    tick = set == 'slowcuring' and sk.defqueueslow or sk.defqueue
+  else
+    tick = set == 'slowcuring' and sk.affqueueslow or sk.affqueue
+  end
+  commands[#commands+1] = (defence and "curing priority defence" or "curing priority") .. table.concat(tick or {})
+
+  local count = 0
+  for _, command in ipairs(commands) do
+    local entries, defences = serverprios_commandentries(command)
+    if defences == defence then
+      for _, sets in ipairs(entries) do
+        if sets[1] == entry then count = count + 1 end
+      end
+    end
+  end
+  return count
+end
+
+-- the game refused a priority command past its spam limit, and
+-- svo.hitpriospamlimit sent the recent ones again: the game confirms each
+-- entry in them a second time, so each waits again. They go out ahead of
+-- what hasn't gone out yet, so they wait ahead of it too. queue is "normal"
+-- or "slow" for that curingset; a command for the one in use is a reset, and
+-- has no entries
+function sk.onprioresend(command, queue)
+  if not sk.customserverprios() then return end
+  local set = (queue == 'slow' and 'slowcuring') or (queue == 'normal' and 'normal') or nil
+  if not set then return end
+
+  local entries, defences = serverprios_commandentries(command)
+  local from = defences and sk.serverdefs_pending or nil
+  for _, sets in ipairs(entries) do
+    local entry, number = sets[1], sets[2]
+    serverprios_pend(set, entry, number, from, serverprios_unsent(set, entry, defences))
+  end
+end
+
+-- a class change drops every priority command that hasn't gone out: their
+-- records stop waiting, and so does an edit of the player's one of them
+-- carried, which never reached the game
+function sk.serverprios_dropunsent()
+  for _, set in ipairs(serversets) do
+    for _, defence in ipairs({false, true}) do
+      local pending = (defence and sk.serverdefs_pending or sk.serverprios_pending)[set]
+      local edits = not defence and sk.serverprios_edits and sk.serverprios_edits[set] or {}
+      for entry, list in pairs(pending) do
+        for _ = 1, math.min(serverprios_unsent(set, entry, defence), #list) do
+          local record = table.remove(list)
+          if edits[entry] == record.number then edits[entry] = nil end
+        end
+        if not list[1] then pending[entry] = nil end
+      end
+    end
+  end
 end
 
 -- afflictions the game has that its list can lack: a reset set's list has
@@ -1539,6 +1739,23 @@ end
 -- what the tactical overrides moved when they were last sent, for each
 -- curingset, so an entry they stop moving gets its number back
 sk.serverprios_lastmoved = {normal = {}, slowcuring = {}}
+
+-- puts back the 26s, and the numbers after them, of every overridden action
+local function serverprios_refreshoverridden(toserver, toaction)
+  for action in pairs(serverprios_overridden(toserver, toaction)) do sk.serverprios_refresh(action, toserver) end
+end
+
+-- sends a curingset what svof expects the game to have for each entry of the
+-- table and each stack entry svof made, where it differs from what was sent
+local function serverprios_sendset(set, toserver, toaction)
+  local moved = serverprios_moved(set, toserver)
+  sk.serverprios_lastmoved[set] = moved
+  for _, from in ipairs({svo.serverprios[set], servermade(set)}) do
+    for entry in pairs(from) do
+      serverprios_sendentry(set, entry, serverprios_want(set, entry, toaction, moved))
+    end
+  end
+end
 
 -- sends what the tactical overrides move now, and gives back what they no
 -- longer do
@@ -1765,7 +1982,7 @@ function sk.serverprios_send()
     end
   end
 
-  for action in pairs(serverprios_overridden(toserver, toaction)) do sk.serverprios_refresh(action, toserver) end
+  serverprios_refreshoverridden(toserver, toaction)
 end
 
 -- takes a curingset's numbers as the game listed them. A 26 on an affliction
@@ -1854,9 +2071,19 @@ function sk.serverprios_ask(why)
 
   local inuse, other = 'normal', 'slowcuring'
   if sys.sync then inuse, other = other, inuse end
-  -- the defence list too, of the set in use: both have the same numbers.
-  -- A reset in game leaves the defences alone
-  if why ~= 'reset' then read.defasked = why end
+  -- the defence list too, of the set in use only: the player's numbers are
+  -- the same in both, and auto's places in it stay auto's (sk.serverdefs_read).
+  -- A reset in game leaves the defences alone. It has a wait of its own, as
+  -- the one above ends once both affliction lists are in, and a defence list
+  -- that never comes mustn't make the player's own later one svof's
+  if why ~= 'reset' then
+    read.defasked = why
+    if read.defaskedtimer then killTimer(read.defaskedtimer) end
+    read.defaskedtimer = tempTimer(15, function()
+      read.defaskedtimer = nil
+      read.defasked = nil
+    end)
+  end
   sendAll("curingset switch "..other, "curing priority list",
     "curingset switch "..inuse, "curing priority list", false)
   if why ~= 'reset' then send("curing priority defence list", false) end
@@ -1937,7 +2164,7 @@ function sk.serverprios_keepgame()
   -- what svof keeps at 26 stays there, and the tactical overrides that are on
   -- stay on
   local toserver, toaction = sk.serverprionames()
-  for action in pairs(serverprios_overridden(toserver, toaction)) do sk.serverprios_refresh(action, toserver) end
+  serverprios_refreshoverridden(toserver, toaction)
   sk.serverprios_applymoves()
   signals.saveconfig:emit()
   svo.echof("Kept the game's serverside priorities.")
@@ -1959,15 +2186,9 @@ function sk.serverprios_keepsvof()
       if not numbers[entry] and not made[entry] and not serverstackignored(entry) then numbers[entry] = number end
     end
     -- what was sent stands for what the game listed, so only what differs goes
-    local moved = serverprios_moved(set, toserver)
-    sk.serverprios_lastmoved[set] = moved
-    for _, from in ipairs({numbers, made}) do
-      for entry in pairs(from) do
-        serverprios_sendentry(set, entry, serverprios_want(set, entry, toaction, moved))
-      end
-    end
+    serverprios_sendset(set, toserver, toaction)
   end
-  for action in pairs(serverprios_overridden(toserver, toaction)) do sk.serverprios_refresh(action, toserver) end
+  serverprios_refreshoverridden(toserver, toaction)
   signals.saveconfig:emit()
   svo.echof("Sent Svof's serverside priorities to the game.")
 end
@@ -1977,7 +2198,7 @@ end
 function sk.serverlist_read(set, asked)
   local read = sk.serverread
   if asked and read.asked then read.asked[set] = nil end
-  if not sk.customserverprios() then return end
+  if not sk.customserverprios() or not svofsets[set] then return end
 
   if asked == 'login' then
     -- what the game has, whatever svof makes of it
@@ -2008,7 +2229,7 @@ function sk.serverlist_read(set, asked)
   -- put at 26 what svof keeps there and the list had elsewhere: all of it
   -- after a reset, and little or nothing after auto mode's own numbers
   local toserver, toaction = sk.serverprionames()
-  for action in pairs(serverprios_overridden(toserver, toaction)) do sk.serverprios_refresh(action, toserver) end
+  serverprios_refreshoverridden(toserver, toaction)
   -- and the tactical overrides that are on, which a reset or auto mode undid
   sk.serverprios_applymoves()
 
@@ -2035,7 +2256,7 @@ end
 -- the player's edits, and neither is a 26 on an affliction svof keeps at 26:
 -- that one is svof's too, confirmed after it stopped waiting
 function sk.serverprios_confirmed(set, entry, number)
-  if not sk.customserverprios() then return end
+  if not sk.customserverprios() or not svofsets[set] then return end
 
   local numbers = svo.serverprios[set]
   if not numbers or not next(numbers) then return end
@@ -2106,13 +2327,14 @@ end
 -- game's name. What is on the server's list stays svof's: keepup and defup
 -- decide it, as in auto mode. A defence with no number of the player's in
 -- the mode has auto's, its place in svof's lists, so a new mode needs none.
--- Both curingsets get the same numbers
+-- Both curingsets get the player's same numbers; auto's places are each
+-- curingset's own, and can differ
 
 local servernormalbalances = {'herb', 'smoke', 'salve', 'sip', 'purgative', 'physical', 'moss', 'misc'}
 
 -- what svof sent for each defence of each curingset that the game hasn't
 -- confirmed yet, as for afflictions. A reset is confirmed as 0
-sk.serverdefs_pending = {normal = {}, slowcuring = {}}
+sk.serverdefs_pending = sk.serverdefs_pending or {normal = {}, slowcuring = {}}
 
 -- the name the game confirms a defence by
 local function serverdefname(action)
@@ -2129,11 +2351,31 @@ local function serverdefbalances(action)
   return balances
 end
 
--- the defence action the game's name stands for
-local function serverdefaction(name)
-  for action, entry in pairs(svo.dict) do
-    if type(entry) == 'table' and serverdefbalances(action)[1] and serverdefname(action) == name then return action end
+-- whether the server can keep a defence action up: a balance with the defence
+-- on it that isn't undeffable in game (sk.splitdefs)
+local function serverdefdeffable(action)
+  for _, balance in ipairs(serverdefbalances(action)) do
+    if not svo.dict[action][balance].undeffable then return true end
   end
+  return false
+end
+
+-- the defence action the game's name stands for. Two can share it: a
+-- Sentinel's or Druid's frost is the game's temperance, and so is the
+-- temperance morph, which the server can't keep up. The one the server can
+-- keep up has it, and else the first by name, so it doesn't depend on the
+-- order pairs takes
+local function serverdefaction(name)
+  local found, deffable
+  for action, entry in pairs(svo.dict) do
+    if type(entry) == 'table' and serverdefbalances(action)[1] and serverdefname(action) == name then
+      local can = serverdefdeffable(action)
+      if not found or (can and not deffable) or (can == deffable and action < found) then
+        found, deffable = action, can
+      end
+    end
+  end
+  return found
 end
 
 -- whether svof puts a defence on the server's list now, by the rule the sync
@@ -2165,22 +2407,40 @@ function sk.serverdefs_sending(gamename, number, slow)
   -- ever unpend it
   if not sk.customserverprios() then return end
   local name = sk.serverlistnames[gamename] or gamename
+  -- a defence on two balances is sent for each, and the same number already
+  -- waiting this tick goes out only once, so it's confirmed only once
+  local queue = slow and sk.defqueueslow or sk.defqueue
+  local prio = gamename .. " " .. (number == 0 and "reset" or number)
+  if table.contains(queue, " "..prio) then return end
   serverprios_pend(slow and 'slowcuring' or 'normal', name, number, sk.serverdefs_pending)
 end
 
--- the numbers svof expects on the server's defence list now: {name = number}
--- for each defence it puts there, the player's number or auto's
-function sk.serverdefs_expected()
-  local expected, actions = {}, {}
+-- the numbers svof expects on a curingset's defence list now: {name = number}
+-- for each defence it puts there, the player's number or auto's. Auto's is
+-- the defence's place in that curingset's lists, as sk.serverdefs_sendall
+-- sends it, so it can differ between the two. set is 'normal' or
+-- 'slowcuring', normal if not given. The third table has every number the
+-- game can have for each name, {name = {[number] = true}}: a defence on two
+-- balances with no number of the player's is sent its place on each, in no
+-- fixed order, and the game keeps whichever lands last, so either will do.
+-- With auto, the numbers are auto's whatever the mode
+function sk.serverdefs_expected(set, auto)
+  local expected, actions, places = {}, {}, {}
+  local custom = not auto and sk.customserverprios()
+  local slowlists = set == 'slowcuring' and sk.splitbals(svo.prio.getsortedlist('slowcuring'))
   for _, balance in ipairs(servernormalbalances) do
-    local _, defslist = sk.splitdefs(balance, svo.prio.getsortedlist(balance))
+    local list
+    if slowlists then list = slowlists[balance] else list = svo.prio.getsortedlist(balance) end
+    local _, defslist = sk.splitdefs(balance, list or {})
     for index, action in pairs(defslist) do
       local name = serverdefname(action)
-      local number = sk.customserverprios() and sk.serverdefs_number(action) or (index > 25 and 25 or index)
+      local number = custom and sk.serverdefs_number(action) or (index > 25 and 25 or index)
       expected[name], actions[name] = number, action
+      places[name] = places[name] or {}
+      places[name][number] = true
     end
   end
-  return expected, actions
+  return expected, actions, places
 end
 
 -- sends every defence on the server's list the number it should have, in both
@@ -2219,6 +2479,18 @@ local function serverdefs_forget(action)
   end
 end
 
+-- records that a curingset has this number for a defence, as if the sync had
+-- sent it there, so the next sendall sends it to that curingset only if it
+-- differs
+local function serverdefs_record(set, action, number)
+  if set == 'slowcuring' then sk.priochangecache.slowcuring = sk.priochangecache.slowcuring or {} end
+  local root = set == 'slowcuring' and sk.priochangecache.slowcuring or sk.priochangecache
+  for _, balance in ipairs(serverdefbalances(action)) do
+    root[balance] = root[balance] or {}
+    root[balance][action] = number
+  end
+end
+
 -- takes a defence off the server's list in both curingsets
 local function serverdefs_takeoff(action)
   local gamename = svo.dict[action].gamename or action
@@ -2236,19 +2508,59 @@ local function serverdefs_vkeeplink(action)
   setUnderline(false)
 end
 
+-- svof's own send of a defence to a curingset was confirmed with none of its
+-- sends left on the way, so the game keeps this number. An edit in game that
+-- crossed svof's send, or a spam-limit resend of an older send landing after
+-- the edit, leaves svof's old number there: it gets the one svof keeps back.
+-- What svof keeps is what the sync last sent, or the player's number an edit
+-- took (sk.serverdefs_confirmed), for each of the defence's balances in this
+-- curingset. A defence on two balances is sent its place on each and the
+-- game keeps the last, so either will do, or the two would undo each other
+local function serverdefs_settled(set, name, number)
+  local action = serverdefaction(name)
+  if not action then return end
+  local slow = set == 'slowcuring'
+
+  if not serverdefonlist(action) then
+    if number ~= 0 then
+      local gamename = svo.dict[action].gamename or action
+      sk.serverdefs_sending(gamename, 0, slow)
+      svo.sendcuringprio(gamename .. " reset", 'defence', slow)
+    end
+    return
+  end
+
+  local root = slow and sk.priochangecache.slowcuring or sk.priochangecache
+  local caches = {}
+  for _, balance in ipairs(serverdefbalances(action)) do
+    if root and root[balance] then caches[#caches+1] = root[balance] end
+  end
+  for _, cache in ipairs(caches) do
+    if cache[action] == number then return end
+  end
+  -- the sync sends where its record differs, so this curingset alone
+  for _, cache in ipairs(caches) do cache[action] = nil end
+  sk.serverdefs_sendall()
+end
+
 -- the game confirmed a defence's number in a curingset
 function sk.serverdefs_confirmed(set, name, number)
-  if not sk.customserverprios() then return end
-  if serverprios_unpend(set, name, number, sk.serverdefs_pending) then return end
+  if not sk.customserverprios() or not svofsets[set] then return end
+  if serverprios_unpend(set, name, number, sk.serverdefs_pending) then
+    if not sk.serverdefs_pending[set][name] then serverdefs_settled(set, name, number) end
+    return
+  end
 
   local action = serverdefaction(name)
   if not action then return end
   local onlist = serverdefonlist(action)
+  -- the sync's record of it no longer holds, whichever way this goes
+  serverdefs_forget(action)
 
   if number == 0 then
-    -- taken off in game: keepup decides what is on the list
+    -- taken off in game: keepup decides what is on the list. The game no
+    -- longer has it in this curingset
     if onlist then
-      serverdefs_forget(action)
       sk.serverdefs_sendall()
       svo.echofn("%s is on your keepup in %s mode, so Svof put it back on the server's list. To take it off, use ",
         action, defs.mode)
@@ -2265,11 +2577,7 @@ function sk.serverdefs_confirmed(set, name, number)
   signals.saveconfig:emit()
   if onlist then
     -- the other curingset gets the same number
-    serverdefs_forget(action)
-    for _, balance in ipairs(serverdefbalances(action)) do
-      local cache = set == 'slowcuring' and sk.priochangecache.slowcuring or sk.priochangecache
-      if cache and cache[balance] then cache[balance][action] = number end
-    end
+    serverdefs_record(set, action, number)
     sk.serverdefs_sendall()
     svo.echof("%s is %d in %s mode.", action, number, defs.mode)
   else
@@ -2281,13 +2589,14 @@ function sk.serverdefs_confirmed(set, name, number)
   end
 end
 
--- where the game's defence list differs from what svof expects of it, by name:
--- {name, the game's number, svof's}, nil for one that isn't there
-local function serverdefs_compare(listed)
-  local expected = sk.serverdefs_expected()
+-- where the game's defence list of a curingset differs from what svof expects
+-- of it, by name: {name, the game's number, svof's}, nil for one that isn't
+-- there. Any of a defence's places will do
+local function serverdefs_compare(set, listed)
+  local expected, _, places = sk.serverdefs_expected(set)
   local diffs = {}
   for name, number in pairs(listed) do
-    if expected[name] ~= number then diffs[#diffs+1] = {name, number, expected[name]} end
+    if not (places[name] and places[name][number]) then diffs[#diffs+1] = {name, number, expected[name]} end
   end
   for name, number in pairs(expected) do
     if not listed[name] then diffs[#diffs+1] = {name, nil, number} end
@@ -2296,28 +2605,66 @@ local function serverdefs_compare(listed)
   return diffs
 end
 
+-- takes the numbers on a curingset's defence list that aren't svof's into
+-- the mode's, as the player's for both curingsets. actions has the defence
+-- action of each name to take, and places the numbers svof has for each,
+-- {name = {[number] = true}}: a number that is one of them is svof's, and
+-- the name keeps what it has or, with clear, has no number of the player's.
+-- skip has names to leave alone. With record, the list was just read, so the
+-- curingset read has what it takes: for a defence svof keeps on the server's
+-- list, the sync's record of that curingset says so, and the next sendall
+-- sends it to the other curingset alone. A list read a while ago is no
+-- record of what the game has now. Returns whether a number was taken, and
+-- how many of the listed names were gone through
+local function serverdefs_takelisted(set, listed, actions, places, skip, clear, record)
+  local numbers = servermodenumbers(defs.mode)
+  local took, count = false, 0
+  for name, number in pairs(listed) do
+    local action = actions[name]
+    if action and not (skip and skip[name]) then
+      count = count + 1
+      if places[name] and places[name][number] then
+        if clear then numbers[name] = nil end
+      else
+        numbers[name], took = number, true
+        if record and serverdefonlist(action) then serverdefs_record(set, action, number) end
+      end
+    end
+  end
+  return took, count
+end
+
 -- a defence list was read. asked is why svof asked for it, or nil when the
 -- player did
 function sk.serverdefs_read(set, asked)
-  if not sk.customserverprios() then return end
+  if not sk.customserverprios() or not svofsets[set] then return end
   local listed = sk.serverread.defsets[set]
-  local expected, actions = sk.serverdefs_expected()
 
   if asked == 'switch' then
-    -- auto mode's numbers, or the player's from before, are where custom starts
-    local numbers = servermodenumbers(defs.mode)
-    local count = 0
-    for name, number in pairs(listed) do
-      if serverdefaction(name) then numbers[name] = number; count = count + 1 end
+    -- auto mode's numbers, or the player's from before, are where custom
+    -- starts. Only this curingset's list is read, and auto's places can
+    -- differ between the two: a number that is one of auto's places here is
+    -- auto's, so the defence has none of the player's and each curingset
+    -- keeps its own places. Any other number is the player's, for both, so
+    -- the sync sends it to the curingset that wasn't read. Keepup decides
+    -- what is on the list: a defence svof doesn't keep there keeps its
+    -- number for later and comes off, as after the login check
+    local _, _, autoplaces = sk.serverdefs_expected(set, true)
+    local actions = {}
+    for name in pairs(listed) do actions[name] = serverdefaction(name) end
+    local _, count = serverdefs_takelisted(set, listed, actions, autoplaces, nil, true, true)
+    for _, action in pairs(actions) do
+      if not serverdefonlist(action) then serverdefs_takeoff(action) end
     end
     signals.saveconfig:emit()
+    sk.serverdefs_sendall()
     svo.echof("Took your serverside defence numbers for %s mode from the game: %d defences. Your other modes "
       .."start from Svof's own order.", defs.mode, count)
     return
   end
 
   if asked == 'login' then
-    local diffs = serverdefs_compare(listed)
+    local diffs = serverdefs_compare(set, listed)
     if not diffs[1] then return end
     svo.echof("Your serverside defences in the game aren't the ones Svof has for %s mode:", defs.mode)
     for _, diff in ipairs(diffs) do
@@ -2342,25 +2689,31 @@ function sk.serverdefs_read(set, asked)
     return
   end
 
-  -- a list the player asked for: the numbers of what svof keeps on it
-  local numbers = servermodenumbers(defs.mode)
-  local changed = false
-  for name, number in pairs(listed) do
-    if actions[name] and expected[name] ~= number then numbers[name] = number; changed = true end
+  -- a list the player asked for: the numbers of what svof keeps on it. One
+  -- svof has a send of on its way isn't the player's: the game has yet to
+  -- take it, as for an affliction's (sk.serverprios_take). Any of a
+  -- defence's places is svof's. A number taken is the player's for both,
+  -- so the sync sends it to the curingset that wasn't read
+  local _, actions, places = sk.serverdefs_expected(set)
+  if serverdefs_takelisted(set, listed, actions, places, sk.serverdefs_pending[set], nil, true) then
+    signals.saveconfig:emit()
+    sk.serverdefs_sendall()
   end
-  if changed then signals.saveconfig:emit() end
 end
 
 -- after the login check: the game's numbers for what svof keeps up go into
--- the mode's, and keepup puts the list right
+-- the mode's, and keepup puts the list right. Only this curingset's list was
+-- read, as for the switch (sk.serverdefs_read): a number svof expects here
+-- is the player's own already, or one of auto's places in this curingset,
+-- which the other can't share, so it stays as it is. Any other number is
+-- the player's, for both. The list was read at login, and the player can
+-- have changed a number in game since, so both curingsets are sent what
+-- differs from the sync's record, the one read too
 function sk.serverdefs_keepgame(set)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
   if not listed or not sk.customserverprios() then return end
-  local expected, actions = sk.serverdefs_expected()
-  local numbers = servermodenumbers(defs.mode)
-  for name, number in pairs(listed) do
-    if actions[name] then numbers[name] = number end
-  end
+  local _, actions, places = sk.serverdefs_expected(set)
+  serverdefs_takelisted(set, listed, actions, places)
   signals.saveconfig:emit()
   sk.serverdefs_keepsvof(set, true)
   svo.echof("Kept the game's defence numbers for %s mode.", defs.mode)
@@ -2370,21 +2723,27 @@ end
 function sk.serverdefs_keepsvof(set, quiet)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
   if not listed or not sk.customserverprios() then return end
-  local expected, actions = sk.serverdefs_expected()
+  local expected, actions, places = sk.serverdefs_expected(set)
   for name in pairs(listed) do
     local action = serverdefaction(name)
     if action and not expected[name] then serverdefs_takeoff(action) end
   end
-  for name, number in pairs(expected) do
-    if listed[name] ~= number then serverdefs_forget(actions[name]) end
+  -- any of a defence's places is svof's
+  for name in pairs(expected) do
+    if not (listed[name] and places[name][listed[name]]) then serverdefs_forget(actions[name]) end
   end
   sk.serverdefs_sendall()
   if not quiet then svo.echof("Sent Svof's defences for %s mode to the game.", defs.mode) end
 end
 
--- the defence action a word a player types names, by svof's name or the game's
+-- the defence action a word a player types names, by svof's name or the
+-- game's. svof's name comes first when the server can keep that defence up;
+-- else the game's name, which prefers the one it can: a Sentinel's or
+-- Druid's temperance is frost, not the morph
 local function serverdefword(word)
-  return (svo.dict[word] and serverdefbalances(word)[1] and word) or serverdefaction(word)
+  local own = svo.dict[word] and serverdefbalances(word)[1] and word
+  if own and serverdefdeffable(own) then return own end
+  return serverdefaction(word) or own
 end
 
 -- vset <defence> [defence] <number> server
@@ -2419,7 +2778,7 @@ end
 -- vp serverdefs: the defence numbers of the mode in use
 function sk.serverdefs_show()
   local custom = sk.customserverprios()
-  local expected, actions = sk.serverdefs_expected()
+  local expected, actions = sk.serverdefs_expected('normal')
   local levels = {}
   for name, number in pairs(expected) do
     levels[number] = levels[number] or {}
@@ -2484,8 +2843,9 @@ end, "send defup changes to the server while deffing up")
 --[[ svof's list commands with server as the last word ]]
 
 -- the player's edits sent from svof, for each curingset, until the game
--- confirms them: only a confirmed number goes into the table
-sk.serverprios_edits = {normal = {}, slowcuring = {}}
+-- confirms them: only a confirmed number goes into the table. Kept across a
+-- class change, as the pending sends are
+sk.serverprios_edits = sk.serverprios_edits or {normal = {}, slowcuring = {}}
 
 -- the number the game should have for an affliction action's plain entry in
 -- a curingset, for the ss aff column of vp. nil when svof has no number
@@ -2881,16 +3241,8 @@ function sk.serverprios_takeexport(loaded)
 
   -- what was sent stands for what the game has, so only what differs goes
   local toserver, toaction = sk.serverprionames()
-  for _, set in ipairs(serversets) do
-    local moved = serverprios_moved(set, toserver)
-    sk.serverprios_lastmoved[set] = moved
-    for _, from in ipairs({svo.serverprios[set], servermade(set)}) do
-      for entry in pairs(from) do
-        serverprios_sendentry(set, entry, serverprios_want(set, entry, toaction, moved))
-      end
-    end
-  end
-  for action in pairs(serverprios_overridden(toserver, toaction)) do sk.serverprios_refresh(action, toserver) end
+  for _, set in ipairs(serversets) do serverprios_sendset(set, toserver, toaction) end
+  serverprios_refreshoverridden(toserver, toaction)
   sk.serverdefs_sendall()
   return skipped
 end
@@ -3630,9 +3982,239 @@ signals["svo config changed"]:connect(sk.toggleinsomniaserver, "sk.toggleinsomni
 
 --
 
+-- lust and CURING REJECTION (Announce #5524). The game rejects every lust it
+-- sees except from names on its whitelist, which is svof's whitelist mode
+-- (vconfig autoreject white) with the lust list as the whitelist. It has no
+-- blacklist, so in blacklist mode svof keeps rejecting itself. The game keeps
+-- its switch across logins; whether its whitelist and assumed list survive one
+-- isn't known, so svof reads the whitelist once a login and sends only what
+-- differs from then on.
+
+-- on: the switch as svof last set it, nil until then. confirmed: the switch
+-- as the game's replies last said, nil until one does. awaiting_on: svof sent
+-- ON and its reply hasn't come yet. whitelist: the game's whitelist by
+-- lowercase name, nil until read. adds: names sent to it, in order, whose
+-- replies haven't come yet. refused: names the game didn't know this login
+sk.rejection = {adds = {}, refused = {}}
+
+-- what svof knows of the game's rejection, dropped when a login or the
+-- serverside switch may have changed it
+local function forget_game_state()
+  local state = sk.rejection
+  state.on, state.confirmed, state.awaiting_on = nil, nil, nil
+  state.whitelist, state.asked, state.adds, state.refused = nil, nil, {}, {}
+end
+
+-- svof's settings hand lust to the game's rejection
+local function wants_serverrejects()
+  return (conf.serverside and svo.serverignore.lovers and conf.autoreject == 'white'
+    and not svo.ignore.lovers) and true or false
+end
+
+-- and the game has said its rejection is on. Until it does, svof rejects
+-- itself: rejecting twice is harmless, rejecting nobody isn't
+function svo.serverrejects()
+  return (wants_serverrejects() and sk.rejection.confirmed) and true or false
+end
+
+-- takes the name a reply names off the adds still waiting for one, so a
+-- reply to the player's own add takes none of svof's
+local function add_answered(name)
+  local adds = sk.rejection.adds
+  for i, sent in ipairs(adds) do
+    if sent:lower() == name:lower() then table.remove(adds, i) return end
+  end
+end
+
+local function read_whitelist(names)
+  local state = sk.rejection
+  state.whitelist = {}
+  for name in names:gmatch("[%a']+") do
+    if name ~= "and" then state.whitelist[name:lower()] = name end
+  end
+  state.asked = nil
+  sk.syncrejection()
+end
+
+-- the replies to svof's own commands, heard while it listens for them. The
+-- switch's replies aren't here: they're always heard (below)
+local rejection_replies = {
+  {kind = 'begin', pattern = "You will not automatically reject the lust of: ", run = function()
+    local names = line:match("lust of: (.*)%.$")
+    if names then read_whitelist(names) return end
+    -- not the whole list: the game may have wrapped it. It stays unread, and
+    -- svof rejecting itself, rather than being taken for an empty one
+    sk.rejection.unreadable = true
+    svo.echof("Couldn't read your rejection whitelist from the game, so svof will keep rejecting lust itself.")
+  end},
+  {kind = 'exact', pattern = "You have no people that you will not automatically reject the lust of.", run = function()
+    read_whitelist("")
+  end},
+  {kind = 'substring', pattern = " to your rejection whitelist.", run = function()
+    local name = line:match("^You add (.+) to your rejection whitelist%.$")
+      or line:match("^You have already added (.+) to your rejection whitelist%.$")
+    if name then add_answered(name) end
+  end},
+  {kind = 'exact', pattern = "Add who to your rejection whitelist?", run = function()
+    -- it doesn't say who, so it's the oldest add still waiting, as the game
+    -- answers commands in the order they're sent
+    local state = sk.rejection
+    local name = table.remove(state.adds, 1)
+    if not name then return end
+    if state.whitelist then state.whitelist[name:lower()] = nil end
+    -- don't send it again until the next login
+    state.refused[name:lower()] = true
+    svo.echof("The game doesn't know %s, on your lust list, so it can't whitelist them against rejection.", name)
+  end},
+  {kind = 'substring', pattern = " from your rejection whitelist.", run = function() end},
+  {kind = 'substring', pattern = " is not currently on your rejection whitelist.", run = function() end},
+}
+
+local function rejection_listen()
+  local state = sk.rejection
+  if state.triggers then
+    killTimer(state.listentimer)
+  else
+    state.triggers = {}
+    local makers = {exact = tempExactMatchTrigger, begin = tempBeginOfLineTrigger, substring = tempTrigger}
+    for _, reply in ipairs(rejection_replies) do
+      state.triggers[#state.triggers+1] = makers[reply.kind](reply.pattern, function()
+        if conf.gagserverside then deleteLine() end
+        reply.run()
+      end)
+    end
+  end
+  -- the replies arrive within a few seconds; stop listening after that, so
+  -- the player's own CURING REJECTION commands later aren't caught
+  state.listentimer = tempTimer(10 + svo.getping(), function()
+    for _, id in ipairs(state.triggers) do killTrigger(id) end
+    if state.asked and not state.whitelist and not state.unreadable then
+      svo.echof("The game didn't answer CURING REJECTION WHITELIST SHOW, so svof will keep rejecting lust itself.")
+    end
+    state.triggers, state.listentimer, state.asked, state.unreadable = nil, nil, nil, nil
+    state.adds, state.awaiting_on = {}, nil
+  end)
+end
+
+local function rejection_send(what)
+  rejection_listen()
+  svo.sendcuring("rejection " .. what)
+end
+
+-- The switch's replies. An OFF is heard whoever sent the command: after a
+-- player's own CURING REJECTION OFF the game stops rejecting, so svof starts
+-- again, and doesn't send ON against them (within a login: at the next one,
+-- svof's settings send ON again). An ON hands lust over only as the
+-- answer to svof's own ON (awaiting_on): unlike a [Curing]: line it can be
+-- illusioned, and taking a false one would leave nobody rejecting. A
+-- player's own ON leaves svof rejecting too, which is harmless. They're
+-- gagged only while svof listens for the answers to its own commands.
+-- svo.sk outlives a class change, so the last load's go first
+local switch_replies = {
+  {"You will now automatically reject the lust of your enemies.", true},
+  {"You are already automatically rejecting the lust of your enemies.", true},
+  {"You will no longer automatically reject the lust of your enemies.", false},
+  {"You're already not rejecting the lust of your enemies.", false},
+}
+for _, id in ipairs(sk.rejection_switch_triggers or {}) do killTrigger(id) end
+sk.rejection_switch_triggers = {}
+for _, reply in ipairs(switch_replies) do
+  local on = reply[2]
+  sk.rejection_switch_triggers[#sk.rejection_switch_triggers+1] = tempExactMatchTrigger(reply[1], function()
+    local state = sk.rejection
+    if state.triggers and conf.gagserverside then deleteLine() end
+    if on then
+      if not state.awaiting_on then return end
+      state.awaiting_on, state.confirmed = nil, true
+      return
+    end
+    state.confirmed = false
+    if wants_serverrejects() then
+      svo.echof("The game's CURING REJECTION is off, so svof is rejecting lust itself now.")
+    end
+  end)
+end
+
+-- sends what it takes for the game's rejection to match svof's settings
+function sk.syncrejection()
+  if not conf.serverside then return end
+  local state = sk.rejection
+
+  if svo.logging_in then
+    if not state.retry then
+      state.retry = tempTimer(2, function() state.retry = nil sk.syncrejection() end)
+    end
+    return
+  end
+
+  if wants_serverrejects() then
+    if not state.whitelist then
+      if not state.asked then
+        state.asked = true
+        rejection_send("whitelist show")
+      end
+      return
+    end
+
+    -- the whitelist first, as the game asks, then the switch
+    local add, remove, wanted = {}, {}, {}
+    for name in pairs(me.lustlist) do
+      local lower = name:lower()
+      wanted[lower] = true
+      if not state.whitelist[lower] and not state.refused[lower] then add[#add+1] = name end
+    end
+    for lower, name in pairs(state.whitelist) do
+      if not wanted[lower] then remove[#remove+1] = name end
+    end
+    table.sort(add) table.sort(remove)
+    for _, name in ipairs(add) do
+      state.whitelist[name:lower()] = name
+      state.adds[#state.adds+1] = name
+      rejection_send("whitelist add " .. name)
+    end
+    for _, name in ipairs(remove) do
+      state.whitelist[name:lower()] = nil
+      rejection_send("whitelist remove " .. name)
+    end
+
+    if state.on ~= true then
+      state.on, state.awaiting_on = true, true
+      rejection_send("on")
+    end
+  elseif state.on ~= false then
+    state.on, state.awaiting_on = false, nil
+    rejection_send("off")
+  end
+end
+
+signals["svo config changed"]:connect(function(config)
+  if config == 'serverside' then
+    -- the game's switch may have changed while serverside was off, and it
+    -- would go on rejecting by a whitelist svof no longer keeps
+    forget_game_state()
+    if conf.serverside then
+      sk.syncrejection()
+    else
+      rejection_send("off")
+    end
+  elseif config == 'autoreject' or config == 'lustlist' then
+    sk.syncrejection()
+  end
+end, 'update serverside lust rejection')
+
+local function syncrejection_for(action)
+  if action == 'lovers' then sk.syncrejection() end
+end
+signals["svo serverignore changed"]:connect(syncrejection_for, 'update serverside lust rejection')
+signals["svo ignore changed"]:connect(syncrejection_for, 'update serverside lust rejection')
+
 
 function svo.setupserverside()
   if not conf.serverside then return end
+
+  -- a new login: read the game's whitelist again, and set its switch
+  forget_game_state()
+  tempTimer(3 + svo.getping(), sk.syncrejection)
 
   svo.sendc("curingset new normal")
   svo.sendc("curingset new slowcuring")
@@ -3676,7 +4258,7 @@ end
 sk.svof_handles_by_default = {
   impale        = true, -- serverside does not stack writhing atm
   daeggerimpale = true, -- writhed as impale is
-  lovers        = true, -- lust not handled by serverside
+  lovers        = true, -- lust: svof's until handed over in vshow server; serverside can reject only in whitelist mode (svo.serverrejects)
   selfishness   = true, -- doesn't take selfish off
 }
 

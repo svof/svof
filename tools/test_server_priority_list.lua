@@ -6,10 +6,12 @@ curingset switch lines, the line refusing a stack an affliction can't have,
 and the reset line, and keeps what they say in svo.sk.serverread. Nothing
 acts on it yet, and this test also checks that reading sends nothing.
 
-The two lists below are a player's captures from 2026-10-31, as the game
-printed them at a width of 80: a level's entries wrap onto lines with no
-number, and one wrapped line ends in a comma with no space after it. The
-second list has a stack entry, unweavingmind(2). The third list, the
+LIST_PLAIN is a player's capture from 2026-10-31, as the game printed it at
+a width of 80: a level's entries wrap onto lines with no number, and one
+wrapped line ends in a comma with no space after it. LIST_STACK is not a
+capture: it is LIST_PLAIN with the edits the game's list would show after
+CURING PRIORITY UNWEAVINGMIND2 6 and asthma 1, reconstructed here, and its
+stack entry is unweavingmind(2). The defaults list, the
 confirmations, the refused stack in a batch, the switch lines and the reset
 line are from a live run on 2026-11-09. That run also showed that a list's
 header names the curingset in use, that the slowcuring list's header has the
@@ -279,6 +281,32 @@ do
   unchanged("a list with no entries")
 end
 
+-- ===== a list that runs on, and a list that starts inside another =====
+
+for _, sees in ipairs({ false, true }) do
+  local tag = sees and " (reader run on the header)" or ""
+
+  -- one level line, then 150 lines that are all new wrapped entries: no
+  -- footer comes, and the list is dropped by its length alone
+  local g = new_game(sees)
+  g.line("Your affliction curing priorities for the priority set normal:")
+  g.line("1:  aeon")
+  for i = 1, 150 do g.line("x" .. i .. (i % 2 == 1 and "," or "")) end
+  eq(g.read.list, nil, "a list that runs past the longest is dropped before any footer" .. tag)
+  eq(#g.readers(), 0, "and its reader is gone" .. tag)
+  eq(g.read.sets.normal, nil, "and nothing is kept" .. tag)
+
+  -- a header while a list is open: the first list is dropped, the second kept
+  g = new_game(sees)
+  local stack = lines_of(LIST_STACK)
+  for i = 1, 6 do g.line(stack[i]) end
+  g.lines(LIST_PLAIN)
+  eq(g.count("normal"), 131, "a second list inside an open one is kept" .. tag)
+  eq((g.read.sets.normal or {}).asthma, 4, "with its own numbers" .. tag)
+  eq(#g.readers(), 0, "and no reader is left" .. tag)
+  eq(g.read.list, nil, "nor a list open" .. tag)
+end
+
 -- ===== the curingset, and a changed entry =====
 
 do
@@ -304,6 +332,27 @@ do
   eq(g.read.sets.normal.paralysis, 26, "a number the game doesn't have is not kept")
   g.line("You have set the 'not an entry' affliction to the 3 priority.")
   eq(g.count("normal"), 132, "nor is a name that isn't an entry")
+
+  -- a set whose name svof can't read: the one in use is no longer known
+  g.line(SWITCH_NORMAL)
+  g.line("You will now cure using the pvp_set set.")
+  eq(g.read.active, nil, "a switch to a set svof can't name leaves the set in use unknown")
+  g.line("You have set the 'asthma' affliction to the 2 priority.")
+  eq(g.read.sets.normal.asthma, 4, "and a change after it isn't filed into the set before")
+  g.line(SWITCH_NORMAL)
+  g.line("Your affliction curing priorities for the priority set pvp_set:")
+  eq(g.read.active, nil, "a header naming a set svof can't read does the same")
+  eq(#g.readers(), 0, "and starts no reader")
+  g.line(SWITCH_NORMAL)
+  -- and a defence list's header, inside an open defence list
+  g.line("Your defence priorities for curing set normal:")
+  g.read.defasked = "login"
+  g.line("Your defence priorities for curing set pvp_set:")
+  eq(g.read.active, nil, "a defence header naming a set svof can't read leaves the set in use unknown")
+  eq(g.read.deflist, nil, "and closes the open defence list")
+  eq(g.read.defreader, nil, "and its reader")
+  eq(g.read.defasked, nil, "and isn't waited on as the list svof asked for")
+  g.line(SWITCH_NORMAL)
 
   -- svof wraps a change to the set not in use in two switches
   g.line(SWITCH_SLOW)

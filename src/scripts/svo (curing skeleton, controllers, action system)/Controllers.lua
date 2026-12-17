@@ -988,11 +988,21 @@ function svo.printorder(balance, limited_around)
     svo.echof("Stuff at the top will be cured first, if it's possible to cure it.")
   end
 
-  local list = svo.prio.getsortedlist(balance)
-  local temp_affs, temp_defs = sk.splitdefs(balance, list)
   local raffs, rdefs = {}, {}
-  for index, aff in pairs(temp_affs) do raffs[aff] = index end
-  for index, def in pairs(temp_defs) do rdefs[def] = index end
+  if conf.serverside and table.contains(sk.syncbalances, balance) then
+    -- the sync's own numbers: an affliction on several balances shows the
+    -- one position it sends, not this balance's
+    local neworderbals = {}
+    for _, syncbalance in ipairs(sk.syncbalances) do
+      neworderbals[syncbalance] = svo.prio.getsortedlist(syncbalance)
+    end
+    local split = sk.splitserverprios(neworderbals)[balance]
+    raffs, rdefs = split.affs, split.defs
+  else
+    local temp_affs, temp_defs = sk.splitdefs(balance, svo.prio.getsortedlist(balance))
+    for index, aff in pairs(temp_affs) do raffs[aff] = index end
+    for index, def in pairs(temp_defs) do rdefs[def] = index end
+  end
 
   if limited_around then
     svo.echofn("(")
@@ -1249,17 +1259,24 @@ signals.gmcpcharvitals:connect(function()
   svo.newbals.equilibrium = gmcp.Char.Vitals.eq == '1' and true or false
 end, "new balance detection")
 
+-- the names the server's REJECTs named this paragraph, lowercase: the reply
+-- after one can be illusioned, so svo.valid.cured_lovers takes it for the
+-- server's only when it names the same person
+sk.curingrejects = {}
+
 -- feed the curing systems curing command through the system, so it can track actions
 -- don't raise a systadasendrequest because that would trigger command deny/override
 function svo.curingcommand(command)
   sk.sawcuringcommand = true
+  local rejecting = command:lower():match("^reject (%w+)")
+  if rejecting then sk.curingrejects[rejecting] = true end
   cnrl.processusercommand(command:lower(), true)
   -- the server sent it, and the game does not allow its [Curing]: lines to be
   -- illusioned, so a line saying it raised a defence counts even where GMCP
   -- is silent (svo.gmcp_refuted_defence)
   local adopted = sys.input_to_actions[command:lower():trim()]
   if adopted and actions[adopted.name] then actions[adopted.name].served = true end
-  svo.prompttrigger("clear curing command", function() sk.sawcuringcommand = false end)
+  svo.prompttrigger("clear curing command", function() sk.sawcuringcommand = false sk.curingrejects = {} end)
 
   if conf.gagservercuring then deleteLine() end
 end

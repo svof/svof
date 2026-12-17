@@ -29,7 +29,8 @@ behaviour meant to stay. All of these are in the 2018 module xmls:
       tools/test_lipread.lua)
   12  mindseye's oncompleted marks you deaf, and blind on keepup (and/or)
   13  svo.defs.curedblind and cureddeaf are called and never defined
-  14  the Spirit channel's handlers are called and never defined
+  14  the Spirit channel's handlers were called and never defined (gone with
+      the Spirit channel triggers)
   15  the relogin handler collects the defc table, not the names in it
   16  generated handlers survived a class change and went stale (fixed)
   17  a GMCP gain ran the raising action's oncompleted, written for a
@@ -745,14 +746,11 @@ do -- 12: mindseye's oncompleted, run by svof's own touch
   eq(w.svo.defc.deaf, nil, "touching mindseye does not make you deaf")
 end
 
-do -- 13 and 14: trigger handlers that were never defined, in any class
+do -- 13: trigger handlers that were never defined, in any class
   for _, class in ipairs(CLASSES) do
     local svo = worlds[class].svo
     for _, h in ipairs({ "curedblind", "cureddeaf" }) do
       eq(svo.defs[h], nil, "today (defect 13): " .. class .. ": svo.defs." .. h .. " is not defined")
-    end
-    for _, h in ipairs({ "got_spirit", "got_boundspirit", "got_fortifiedspirit" }) do
-      eq(svo.defs[h], nil, "today (defect 14): " .. class .. ": svo.defs." .. h .. " is not defined")
     end
   end
 end
@@ -4582,6 +4580,62 @@ do -- a Sylvan's three
   eq(svo.defc.simultaneity, true, "channels: all three are simultaneity")
   w.gmcp_vitals({ "Channels: W A " })
   eq(svo.defc.earth or svo.defc.simultaneity, false, "channels: earth lost, and simultaneity")
+end
+
+-- bind all and fortify all: up once every channel the class has is bound
+-- or fortified, whichever comes last, and not before. A Magi has four; a
+-- Sylvan has no fire.
+for _, case in ipairs({ { "Magi", { "air", "earth", "water", "fire" } }, { "Sylvan", { "air", "earth", "water" } } }) do
+  local class, channels = case[1], case[2]
+  for _, kind in ipairs({ { "bound", "bindall", 750 }, { "fortified", "fortifyall", 600 } }) do
+    local prefix, all, mana = kind[1], kind[2], kind[3]
+    for _, last in ipairs(channels) do
+      local w = world.new({ class = class })
+      local svo = w.svo
+      for _, c in ipairs(channels) do
+        if c ~= last then svo.defences.got(prefix .. c) end
+      end
+      svo.dict[prefix .. last].physical.oncompleted()
+      eq(svo.defc[all], true, class .. ": " .. prefix .. last .. " last grants " .. all)
+      for _, missing in ipairs(channels) do
+        if missing ~= last then
+          w = world.new({ class = class })
+          svo = w.svo
+          for _, c in ipairs(channels) do
+            if c ~= last and c ~= missing then svo.defences.got(prefix .. c) end
+          end
+          svo.dict[prefix .. last].physical.oncompleted()
+          eq(svo.defc[all], nil, class .. ": " .. prefix .. last .. " doesn't grant " .. all .. " without " .. prefix .. missing)
+        end
+      end
+    end
+
+    local w = world.new({ class = class })
+    local svo = w.svo
+    svo.conf.keepup, svo.defkeepup.basic[all] = true, true
+    svo.stats.currentmana = mana
+    for _, c in ipairs(channels) do svo.defences.got(c) end
+    eq(svo.dict[all].physical.isadvisable(), true, class .. ": " .. all .. " with every channel open and " .. mana .. " mana")
+    svo.stats.currentmana = mana - 1
+    eq(svo.dict[all].physical.isadvisable(), false, class .. ": " .. all .. " needs " .. mana .. " mana")
+    svo.stats.currentmana = mana
+    for _, c in ipairs(channels) do
+      svo.defences.lost(c)
+      eq(svo.dict[all].physical.isadvisable(), false, class .. ": " .. all .. " needs " .. c .. " open")
+      svo.defences.got(c)
+    end
+  end
+end
+
+do -- simultaneity waits for the last channel
+  local w = world.new({ class = "Magi" })
+  local svo = w.svo
+  for _, c in ipairs({ "air", "fire", "water" }) do
+    svo.defences.got(c)
+    eq(svo.defc.simultaneity, nil, "channels: " .. c .. " open with earth closed isn't simultaneity")
+  end
+  svo.defences.got("earth")
+  eq(svo.defc.simultaneity, true, "channels: earth last is simultaneity")
 end
 
 print(string.format("%d checks, %d failures", checks, #failures))

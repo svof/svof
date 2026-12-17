@@ -185,8 +185,11 @@ setmetatable(svo.affs, affmt)
 
 svo.affl = svo.affl or {}
 svo.serverignore = svo.serverignore or {}
--- the player's own serverside affliction priorities, for vconfig serverprios
--- custom: one table per curingset, keyed as the game's list names an entry
+-- the player's own serverside priorities, for vconfig serverprios custom:
+-- normal and slowcuring, one table per curingset keyed as the game's list
+-- names an entry, and made, the stack entries svof made in each; toggles, the
+-- swaps that are on; stackignore, the stacks ignored; and defences, the
+-- defence numbers of each defence mode
 svo.serverprios = svo.serverprios or {}
 svo.ignore = svo.ignore or {}
 svo.dict = svo.dict or {}
@@ -363,10 +366,15 @@ signals.saveconfig:connect(function()
 end, 'save my class')
 
 
+-- A Bard has Sagas or Woe, never both: Bards who live in Cyrene have Woe,
+-- every other Bard has Sagas (the repo owner, 2026-11-20). knownskills lists
+-- every class's skillsets (vcustomdef and group hiding read it for classes
+-- other than the player's), and an enemy Bard can have either, so it holds
+-- both; svo.refreshskills picks the player's own by conf.org
 svo.knownskills = {
   alchemist                = {'transmutation', 'physiology', 'alchemy'},
   apostate                 = {'evileye', 'necromancy', 'apostasy'},
-  bard                     = {'bladedance', 'composition', 'sagas'},
+  bard                     = {'bladedance', 'composition', 'sagas', 'woe'},
   blademaster              = {'twoarts', 'striking', 'shindo'},
   depthswalker             = {'shadowmancy','aeonics','terminus'},
   druid                    = {'groves', 'metamorphosis', 'reclamation'},
@@ -396,24 +404,43 @@ svo.knownskills = {
   ["water elemental lady"] = {'pervasion'},
 }
 
-me.skills = {}
-for _, skill in ipairs(svo.knownskills[me.class:lower()]) do
-  me.skills[skill] = true
-end
-
-
 -- optimised haveskillset, since it gets called often: compute a key-value table
 -- with all of the skills we have.
+me.skills = {}
 do
   local available_skills = {}
-  for _, skill in ipairs(svo.knownskills[svo.me.class:lower()]) do
-    available_skills[skill] = true
+
+  -- Works the skills out again. On the first load conf.org isn't read yet (the
+  -- config loader reads it later); a class-change reload already has it. So
+  -- this runs again on systemstart, and when vconfig org changes it - a Bard
+  -- changing city is one skillset for the other without a restart
+  function svo.refreshskills()
+    local org = conf.org and tostring(conf.org):lower()
+    local class = svo.me.class:lower()
+    for skill in pairs(me.skills) do me.skills[skill] = nil end
+    available_skills = {}
+    -- a Bard has Sagas or Woe, by city
+    local drop = class == 'bard' and (org == 'cyrene' and 'sagas' or 'woe')
+    for _, skill in ipairs(svo.knownskills[class]) do
+      if skill ~= drop then
+        me.skills[skill] = true
+        available_skills[skill] = true
+      end
+    end
   end
+  svo.refreshskills()
 
   function svo.haveskillset(skillset)
     return available_skills[skillset] and true or false
   end
 end
+
+-- Sagas and Woe both use the voice balance
+function svo.havevoicebalance()
+  return svo.haveskillset('sagas') or svo.haveskillset('woe')
+end
+
+signals.systemstart:connect(function() svo.refreshskills() end, 'refresh skills from conf.org')
 
 -- Class resources: Some classes have resources that it is good to keep track. Put them here!
 if svo.haveskillset('groves') then
@@ -672,6 +699,43 @@ signals.gmcpcharvitals:connect(function()
     end
   end
 end, 'update wrathbal balance')
+end
+
+-- A Bard's Char.Vitals charstats carry the voice balance, such as
+-- { "Bleed: 0", "Rage: 0", "Voice: Yes" }. "Voice: No" for voice down is
+-- assumed, not captured, so only exactly "Yes" and "No" count and any other
+-- value leaves the balance alone. That is the game's word on it, so it takes
+-- the balance down or brings it back; sk.voice_gmcp keeps what it last said,
+-- for lostbal_voice's fallback timer. GMCP stops in blackout, so the text
+-- triggers (svo missing voice, svo got voice) remain for that. Vitals come
+-- with nearly every prompt: nothing changes, and nothing is raised, when
+-- they agree with svof. Cyrene's Bards have Woe in place of Sagas, and it
+-- uses the same balance
+if svo.havevoicebalance() then
+signals.gmcpcharvitals:connect(function()
+  if not gmcp.Char.Vitals.charstats then return end
+  for _, val in ipairs(gmcp.Char.Vitals.charstats) do
+    local voice = val:match("^Voice: (%w+)$")
+    if voice then
+      if voice == "No" then
+        sk.voice_gmcp = false
+        svo.lostbal_voice()
+      elseif voice == "Yes" then
+        sk.voice_gmcp = true
+        -- what svo.dict.gotbalance.happened does for one balance, without
+        -- waiting for lifevision's prompt, and as the fallback timer does -
+        -- unless the text line is queued for it: Vitals comes before that
+        -- line's prompt, and the prompt prints the time only while voice is
+        -- still down
+        if svo.bals.voice == false
+          and not table.contains(svo.dict.gotbalance.happened.tempmap, 'voice') then
+          svo.gotbal_voice()
+        end
+      end
+      break
+    end
+  end
+end, 'update voice balance')
 end
 
 -- End of class resources
@@ -1482,6 +1546,7 @@ signals.curemethodchanged = signals.curemethodchanged or luanotify.signal.new()
 signals.limbhit = signals.limbhit or luanotify.signal.new()
 signals.loadconfig = signals.loadconfig or luanotify.signal.new()
 signals.orgchanged = signals.orgchanged or luanotify.signal.new()
+signals.orgchanged:connect(function() svo.refreshskills() end, 'refresh skills from conf.org')
 signals.sysdatasendrequest = signals.sysdatasendrequest or luanotify.signal.new()
 if svo.haveskillset('metamorphosis') then
 signals.morphskillchanged = signals.morphskillchanged or luanotify.signal.new()
@@ -1827,7 +1892,7 @@ else
 disableTrigger("Hydra balance")
 end
 
-if svo.haveskillset('sagas') then
+if svo.havevoicebalance() then
 enableTrigger("Voice balance")
 else
 disableTrigger("Voice balance")

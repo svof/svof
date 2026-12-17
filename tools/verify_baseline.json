@@ -19,7 +19,7 @@
     },
     {
       "id": "added|Script|svo (alias and defence functions)|Custom definitions/Custom afflictions",
-      "digest": "41b10197d64a33e6",
+      "digest": "f87d3cd35a2f80cb",
       "text": "Script   svo (alias and defence functions) Custom definitions/Custom afflictions [only in the package]"
     },
     {
@@ -51,6 +51,11 @@
       "id": "added|Script|svo (install me in module manager)|Load & init/svo.remove_legacy_modules",
       "digest": "1bcdfbd48037a700",
       "text": "Script   svo (install me in module manager) Load & init/svo.remove_legacy_modules [only in the package]"
+    },
+    {
+      "id": "added|Script|svo (namedb)|NameDB/ndb.support/ndb.apievents",
+      "digest": "c06f83a8c235b6cd",
+      "text": "Script   svo (namedb) NameDB/ndb.support/ndb.apievents [only in the package]"
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/Apostasy/Daegger withdrew",
@@ -488,6 +493,11 @@
       "text": "Trigger  svo (aliases, triggers) svo/Vodun & Puppetry/tonguetied gain [only in the package]"
     },
     {
+      "id": "added|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/Class",
+      "digest": "e16e00435daa5046",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Class [only in the package]"
+    },
+    {
       "id": "count|Alias|svo (aliases, triggers)|svo",
       "digest": "54fafd06c004bb94",
       "text": "Alias    svo (aliases, triggers) / 'svo': 121 items originally, 123 in merged"
@@ -503,9 +513,19 @@
       "text": "Script   svo (install me in module manager) / 'Load & init': 7 items originally, 5 in merged"
     },
     {
+      "id": "count|Script|svo (namedb)|NameDB",
+      "digest": "af7595b5b061760d",
+      "text": "Script   svo (namedb) / 'NameDB': 27 items originally, 28 in merged"
+    },
+    {
       "id": "count|Trigger|svo (aliases, triggers)|svo",
-      "digest": "f8eb5e60efc36acc",
-      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2529 in merged"
+      "digest": "522b2fb5771c5645",
+      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2525 in merged"
+    },
+    {
+      "id": "count|Trigger|svo (namedb)|Data Capture",
+      "digest": "403ecdcbc653d92d",
+      "text": "Trigger  svo (namedb) / 'Data Capture': 65 items originally, 66 in merged"
     },
     {
       "id": "gone|Script|svo (install me in module manager)|Check for system updates/svo_downloaded_file",
@@ -838,6 +858,21 @@
       "text": "Trigger  svo (aliases, triggers) svo/General defences/Harmonics defences/No harmonics [only in the originals]"
     },
     {
+      "id": "gone|Trigger|svo (aliases, triggers)|svo/General defences/Healing + Elementalism channels/Channels/Spirit",
+      "digest": "907915d0933c81dc",
+      "text": "Trigger  svo (aliases, triggers) svo/General defences/Healing + Elementalism channels/Channels/Spirit [only in the originals]"
+    },
+    {
+      "id": "gone|Trigger|svo (aliases, triggers)|svo/General defences/Healing + Elementalism channels/Channels/Spirit/Bound",
+      "digest": "e40eae3ff4600259",
+      "text": "Trigger  svo (aliases, triggers) svo/General defences/Healing + Elementalism channels/Channels/Spirit/Bound [only in the originals]"
+    },
+    {
+      "id": "gone|Trigger|svo (aliases, triggers)|svo/General defences/Healing + Elementalism channels/Channels/Spirit/Fortified",
+      "digest": "b6c3e0500f363f2b",
+      "text": "Trigger  svo (aliases, triggers) svo/General defences/Healing + Elementalism channels/Channels/Spirit/Fortified [only in the originals]"
+    },
+    {
       "id": "gone|Trigger|svo (aliases, triggers)|svo/General/Applied salve/svo cure scalded",
       "digest": "b618797a78de67fc",
       "text": "Trigger  svo (aliases, triggers) svo/General/Applied salve/svo cure scalded [only in the originals]"
@@ -881,6 +916,11 @@
       "id": "gone|Trigger|svo (aliases, triggers)|svo/General/Tree cures/svo cure voided tree",
       "digest": "bb7b42be8d5a0e02",
       "text": "Trigger  svo (aliases, triggers) svo/General/Tree cures/svo cure voided tree [only in the originals]"
+    },
+    {
+      "id": "gone|Trigger|svo (aliases, triggers)|svo/General/Voice balance/svo lost voice",
+      "digest": "a842c2f874d66fa2",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Voice balance/svo lost voice [only in the originals]"
     },
     {
       "id": "gone|Trigger|svo (aliases, triggers)|svo/General/svo cure concussion",
@@ -1083,6 +1123,16 @@
       "text": "Alias    svo (aliases, triggers) svo/Swap slow mode affliction priorities [script]"
     },
     {
+      "id": "item|Alias|svo (namedb)|NameDB/(ndb update all) Re-check every person in the database|script",
+      "digest": "88b3ab1356bbcd08",
+      "text": "Alias    svo (namedb) NameDB/(ndb update all) Re-check every person in the database [script]"
+    },
+    {
+      "id": "item|Alias|svo (namedb)|NameDB/(ndb update unranked) Re-check all unranked players|script",
+      "digest": "c6765fec9626ee84",
+      "text": "Alias    svo (namedb) NameDB/(ndb update unranked) Re-check all unranked players [script]"
+    },
+    {
       "id": "item|Alias|svo (namedb)|NameDB/Enemies lists|script",
       "digest": "47331a71696caa53",
       "text": "Alias    svo (namedb) NameDB/Enemies lists [script]"
@@ -1094,17 +1144,17 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "2ac336900ecb5d4d",
+      "digest": "b9c8e2a23c6d5f58",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Alias functions|script",
-      "digest": "b46af0ddaa336021",
+      "digest": "52f7339b29193c66",
       "text": "Script   svo (alias and defence functions) Alias functions [script]"
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Defences|script",
-      "digest": "232ad6fb860ee3d6",
+      "digest": "e7a3eae15a68ef6e",
       "text": "Script   svo (alias and defence functions) Defences [script]"
     },
     {
@@ -1124,22 +1174,22 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "cca27f6666c38153",
+      "digest": "a323c826b71184c0",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Curing skeleton|script",
-      "digest": "c7eb727421172a51",
+      "digest": "af87fc808ed0d6a0",
       "text": "Script   svo (curing skeleton, controllers, action system) Curing skeleton [script]"
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Custom prompt|script",
-      "digest": "9074358751e173dd",
+      "digest": "f5d0d85927390889",
       "text": "Script   svo (custom prompt, serverside) Custom prompt [script]"
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "1e5c9f77d558fd43",
+      "digest": "64d00ffed315609f",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1219,12 +1269,12 @@
     },
     {
       "id": "item|Script|svo (install me in module manager)|svo Class Management|script",
-      "digest": "0d9842a374be2744",
+      "digest": "511a79f1ec2234f5",
       "text": "Script   svo (install me in module manager) svo Class Management [script]"
     },
     {
       "id": "item|Script|svo (install me in module manager)|svo Utilities/Custom prompt tags/@affs|script",
-      "digest": "04fbe6977ab43590",
+      "digest": "86abbfb7e303b648",
       "text": "Script   svo (install me in module manager) svo Utilities/Custom prompt tags/@affs [script]"
     },
     {
@@ -1258,13 +1308,18 @@
       "text": "Script   svo (install me in module manager) svo Utilities/svo_onimportant_aff [script]"
     },
     {
+      "id": "item|Script|svo (install me in module manager)|svo Utilities|script",
+      "digest": "f7a99a0d96337026",
+      "text": "Script   svo (install me in module manager) svo Utilities [script]"
+    },
+    {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Config system|script",
       "digest": "856540d82659eebc",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Config system [script]"
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Install system|script",
-      "digest": "d4d91dfd64709029",
+      "digest": "e818cd0ea7099b0f",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Install system [script]"
     },
     {
@@ -1314,8 +1369,38 @@
     },
     {
       "id": "item|Script|svo (namedb)|NameDB/ndb main code|script",
-      "digest": "d5e14e7d7bd7e477",
+      "digest": "4034dda23f165b2b",
       "text": "Script   svo (namedb) NameDB/ndb main code [script]"
+    },
+    {
+      "id": "item|Script|svo (namedb)|NameDB/ndb.aliases|script",
+      "digest": "163a944587ac275b",
+      "text": "Script   svo (namedb) NameDB/ndb.aliases [script]"
+    },
+    {
+      "id": "item|Script|svo (namedb)|NameDB/ndb.highlighter/ndb.addhighlightname|events",
+      "digest": "f6d61a484a5aaac8",
+      "text": "Script   svo (namedb) NameDB/ndb.highlighter/ndb.addhighlightname [events]"
+    },
+    {
+      "id": "item|Script|svo (namedb)|NameDB/ndb.init|script",
+      "digest": "2c22e9f56ae588a5",
+      "text": "Script   svo (namedb) NameDB/ndb.init [script]"
+    },
+    {
+      "id": "item|Script|svo (namedb)|NameDB/ndb.support/ndb.configs|script",
+      "digest": "5afb26d3dc583481",
+      "text": "Script   svo (namedb) NameDB/ndb.support/ndb.configs [script]"
+    },
+    {
+      "id": "item|Script|svo (namedb)|NameDB/ndb.support/ndb.downloaded_file|events",
+      "digest": "7ef3abe0b719277c",
+      "text": "Script   svo (namedb) NameDB/ndb.support/ndb.downloaded_file [events]"
+    },
+    {
+      "id": "item|Script|svo (namedb)|NameDB/ndb.support/ndb.downloaded_file|script",
+      "digest": "68ea7b82d7d97c48",
+      "text": "Script   svo (namedb) NameDB/ndb.support/ndb.downloaded_file [script]"
     },
     {
       "id": "item|Script|svo (namedb)|NameDB|script",
@@ -1354,7 +1439,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Empty cure handling|script",
-      "digest": "6c2fc48385e366b5",
+      "digest": "8ed427fdeabfe852",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Empty cure handling [script]"
     },
     {
@@ -1369,7 +1454,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Setup|script",
-      "digest": "4d947c8231165e41",
+      "digest": "e59b23779775b254",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Setup [script]"
     },
     {
@@ -1384,12 +1469,12 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "10fc07646d1638d6",
+      "digest": "fed54fb89c12e6eb",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {
       "id": "item|Script|svo (trigger functions)|Simple aff trigger functions|script",
-      "digest": "c9fe660a1b9779cc",
+      "digest": "fc0f55fc7f153375",
       "text": "Script   svo (trigger functions) Simple aff trigger functions [script]"
     },
     {
@@ -3371,6 +3456,21 @@
       "id": "item|Trigger|svo (fishdist)|svo Fishing Distance by Trilliana/fish!|highlightFg",
       "digest": "456e385a95f1e9e4",
       "text": "Trigger  svo (fishdist) svo Fishing Distance by Trilliana/fish! [highlightFg]"
+    },
+    {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/City soldier|script",
+      "digest": "12d8740a0891fc5c",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/City soldier [script]"
+    },
+    {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors|script",
+      "digest": "87ad21f47fa9ed94",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors [script]"
+    },
+    {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Immortal|script",
+      "digest": "2a92e5d86890d53b",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Immortal [script]"
     },
     {
       "id": "item|Trigger|svo (namedb)|Data Capture/Lists/City-House-Order enemies|colorTriggerFgColor",

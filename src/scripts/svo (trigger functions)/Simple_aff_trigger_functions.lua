@@ -40,6 +40,9 @@ do
     checkimpatience = true, checkparalysis = true, checkslows       = true,
     checkstun       = true, checkwrithes   = true,
   }
+  -- Public because the cure-line maps in Main_trigger_functions read it too:
+  -- a probe's cure block is not a cure a herb or pipe line can claim.
+  svo.anti_illusion_probes = no_simple_handler
 
   -- Anything that needs more than these two lines is written out below and
   -- overwrites what this generates, so the loop has to stay above them.
@@ -128,6 +131,11 @@ svo.valid.simplelovers = function (name)
   svo.checkaction(svo.dict.lovers.aff, true)
   svo.dict.lovers.tempmap[#svo.dict.lovers.tempmap+1] = name -- hack to allow multiple names on ALLIES
   lifevision.add(actions.lovers_aff.p, nil)
+
+  -- serverside picks up a lust itself, but not in blackout (Announce #5524)
+  if svo.affs.blackout and svo.serverrejects() then
+    svo.sendcuring("rejection assume " .. name)
+  end
 end
 
 svo.valid.simpleunknowncrippledleg = function (number)

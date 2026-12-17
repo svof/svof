@@ -339,6 +339,14 @@ jobs:
       - name: test afflictions
         run: lua tools/test_afflictions.lua
 
+      # Gate 1.99999. What an empty eat of each herb rules out, which
+      # svo.dict_setup derives from the entries' eatcure: the same names as
+      # the table it replaced, in every class, a new entry joining its herb,
+      # and a player's own affliction ruled out once, through empty.defined.
+      # Runs the real loaders (tools/svof_world.lua).
+      - name: test herb cures
+        run: lua tools/test_herb_cures.lua
+
       # Gate 1.95. Focus wiring: an affliction's focus block, its name in
       # empty.focuscurables and in the focus_cured_ generator, and its line in
       # the Focus trigger chain, read from the real sources and checked
@@ -486,7 +494,8 @@ jobs:
         run: lua tools/test_counted_floor.lua
 
       # Gate 1.995. Every affliction svof can show on the prompt has a short
-      # tag in @affs, and every tag names an affliction, in every class.
+      # tag, its entry's prompttag, only afflictions have one, and @affs shows
+      # it, in every class.
       - name: test prompt tags
         run: lua tools/test_prompt_tags.lua
 
@@ -498,6 +507,57 @@ jobs:
       - name: test mucous
         run: lua tools/test_mucous.lua
 
+      # Gate 1.99994. NameDB's Achaea API lookups: the reply parser (gods and
+      # the Guides are immortal, a hidden city keeps the known one, xp_rank
+      # is never written because it marks who HONORS hasn't seen), the queue
+      # (four in flight, a name asked once a day), "Character not found"
+      # as an answer rather than an outage, the back-off that counts one
+      # outage once and stops after five (a blanket 403 included), a reply
+      # that isn't a character record as a failure, the hourly ceiling, the
+      # online poll, and HONORS kept to the people seen this session. Also
+      # the ndb update unranked alias, whois on an unknown name, vconfig
+      # ndbapi undoing a stop, login retrying dropped names, the Immortal
+      # trigger's guard, and ndb.init's pragma and column upgrades. Runs the
+      # API and event files whole, the honours functions extracted from
+      # ndb_main_code.lua, and the alias, aliases, configs, Immortal and init
+      # files, in a stub Mudlet.
+      - name: test namedb api lookups
+        run: lua tools/test_ndb_api.lua
+
+      # Gate 1.99993. NameDB's classes column: the SQLite triggers and backfill
+      # in ndb.classes_sql (ndb.init.lua), run in a real SQLite. Every class
+      # written to people.class, by any path, is added once to
+      # people.classes, lower-case and in the order seen; dragon is not. Also
+      # shows why ndb.init adds the classes column before the triggers.
+      - name: test namedb classes
+        run: python3 tools/test_ndb_classes.py
+
+      # Gate 1.99999. The serverside sync sends the game's lovers priority
+      # only the lover's curse's number in each curingset, never lust's,
+      # which the game cures with CURING REJECTION. Runs the real loaders
+      # (tools/svof_world.lua) and replays what svof sends.
+      - name: test lust serverside priority
+        run: lua tools/test_lust_serverprio.lua
+
+      # Gate 1.999991. Serverside's CURING REJECTION for lust: on only in
+      # whitelist mode with serverside handling lust, the game's whitelist
+      # kept equal to the lust list, svof rejecting itself in blacklist mode
+      # and until the game confirms its rejection is on (and again once the
+      # game says it's off, a player's own OFF included), a whitelist reply
+      # it can't read left unread, serverside's REJECT taking the lust off
+      # only for the name its [Curing]: line named, a lust seen in blackout
+      # passed on with ASSUME, and rejection off when serverside goes off.
+      # Runs the real loaders (tools/svof_world.lua) and feeds the game's
+      # replies.
+      - name: test lust rejection
+        run: lua tools/test_lust_rejection.lua
+
+      # Gate 1.999992. The herb and smoke cure-line maps are derived from the
+      # dictionary: every herb's and pipe's group is what it was plus the
+      # unweaving afflictions, every handler a trigger calls exists, and an
+      # unweavingbody ginseng in flight is claimed by haemophilia's cure line.
+      - name: test cure line maps
+        run: lua tools/test_cure_line_maps.lua
       # Gate 1.99997. Reading the game's own affliction priorities: CURING
       # PRIORITY LIST with its wrapped, empty and unwrapped levels and its
       # stack entries, the line confirming a changed entry, the curingset in
@@ -532,6 +592,25 @@ jobs:
       # follows them and warns, and sends one only for a vconfig change
       - name: test the game's curing settings in custom mode
         run: lua tools/test_server_settings.lua
+
+      # Gate 1.99992. The serverside sync sends each affliction one number
+      # per curingset, in every class: slickness, on herb and smoke, gets its
+      # herb position (serverpriobalance), once, and every affliction on more
+      # than one balance names its balance. Runs the real loaders
+      # (tools/svof_world.lua) and replays what svof sends through a model of
+      # the curingsets.
+      - name: test one serverside number per affliction
+        run: lua tools/test_serverprio_one_number.lua
+
+      # Gate 1.999999. tools/dict_behaviour.lua works out what every dictionary
+      # entry does by running it in every state that decides it, so a
+      # rewrite of an entry (basicaff, basicdef) can be compared with the
+      # revision before by tools/compare_dict_behaviour.py, which is run by
+      # hand on such a change. This tests the harness itself: rewrites that
+      # change nothing describe the same, and planted mistakes are caught in
+      # the states they change.
+      - name: test the dictionary behaviour harness
+        run: lua tools/test_dict_behaviour.lua
 
       - uses: actions/setup-java@v4
         with:
