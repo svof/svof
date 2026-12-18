@@ -22,6 +22,9 @@ of its source (svof_world's patch option), and checks both:
     it gives in each state, descriptions the same on a second run, and the
     same whichever order the entries are described in, for Infernal and
     for Alchemist
+  * a signal handler is named as it was connected: a second name for its
+    function changes nothing, one whose name can't be told isn't given
+    another's, and one never connected isn't recorded as blocked
   * what a call leaves behind: a flag in a plain table on svo
     (svo.ignore.extispicy), the fields of a new affl record (paradox's
     herb), the signal handlers it blocks (recklessness's onremoved), and
@@ -231,6 +234,21 @@ local function order_check(class)
     if b[k] ~= v then differ = differ + 1 first = first or k end
   end
   for k in pairs(b) do if a[k] == nil then differ = differ + 1 first = first or k end end
+  -- after every call there is, each handler still has the name it was
+  -- connected under in its own place, which is what names it in a result
+  fwd.reset()
+  local handlers, unnamed = 0, {}
+  for sig, s in fwd.w.env.pairs(fwd.svo.signals) do -- sees through the proxy
+    if type(s) == "table" and s.handlers then
+      if s.handlers.last ~= s.handler_names.last then unnamed[#unnamed + 1] = sig .. " (queues differ)" end
+      for pos in pairs(s.handlers.data) do
+        handlers = handlers + 1
+        if (s.handler_names.data[pos] or "") == "" then unnamed[#unnamed + 1] = sig .. " " .. pos end
+      end
+    end
+  end
+  check(class .. ": every signal handler has its name beside it after all of them ran",
+    handlers > 100 and #unnamed == 0, handlers .. " handlers; " .. table.concat(unnamed, ", "))
   check(class .. ": every entry is described the same in either order", differ == 0,
     differ .. " of " .. total .. ", such as " .. tostring(first))
   check(class .. ": the order check covered every entry", total > 2000, total)
@@ -472,6 +490,50 @@ do
     "        signals.before_prompt_processing:block(svo.valid.check_recklessness)\n", "" } }), "recklessness")
   check("no longer blocking check_recklessness changes recklessness's onremoved",
     by["recklessness.onremoved"] ~= nil, keys(by))
+end
+
+do
+  -- a handler is named as it was connected, not by what svof keeps the
+  -- function as, so a second name for the function changes nothing
+  local connected = "signals.before_prompt_processing:connect(valid.check_recklessness, 'check for recklessness')"
+  local function with_main(new)
+    return B.new({ class = CLASS, patch = function(name, src)
+      if name ~= "valid_main" then return src end
+      local a, b = src:find(connected, 1, true)
+      assert(a and not src:find(connected, b + 1, true), "check_recklessness is not connected once")
+      return src:sub(1, a - 1) .. new .. src:sub(b + 1)
+    end })
+  end
+  local by = differences(with_main("svo.aaa_alias = valid.check_recklessness\n" .. connected), "recklessness")
+  check("another name for a handler's function describes the same", next(by) == nil, keys(by))
+  local line = base.describe("recklessness")["recklessness.onremoved"] or ""
+  check("the handler is given by the name it was connected under",
+    line:find('block before_prompt_processing "check for recklessness"', 1, true), line)
+  -- two handlers with no name put the names out of step with the handlers,
+  -- and one after them must not be given another's
+  local off = with_main("signals.before_prompt_processing:connect(function() end)\n"
+    .. "signals.before_prompt_processing:connect(function() end)\n" .. connected)
+  line = off.describe("recklessness")["recklessness.onremoved"] or ""
+  check("a handler whose name can't be told is fn, not another's name",
+    line:find("block before_prompt_processing fn", 1, true), line)
+end
+
+do
+  -- install's handlers have names too, and one never connected to a signal
+  -- has nothing to block there
+  local function blocking(what)
+    return patched({ { "recklessness",
+      "        signals.before_prompt_processing:block(svo.valid.check_recklessness)\n",
+      "        signals.before_prompt_processing:block(svo.valid.check_recklessness)\n        " .. what .. "\n" } })
+  end
+  local line = blocking("signals.gmcpcharitemslist:block(svo.install.checkinvgmcp)")
+    .describe("recklessness")["recklessness.onremoved"] or ""
+  check("a handler kept in svo.install is given by name",
+    line:find('block gmcpcharitemslist "checkinvgmcp"', 1, true), line)
+  for _, f in ipairs({ "block", "unblock", "disconnect" }) do
+    local by = differences(blocking("signals.newroom:" .. f .. "(svo.valid.check_recklessness)"), "recklessness")
+    check(f .. " on a signal the handler isn't connected to describes the same", next(by) == nil, keys(by))
+  end
 end
 
 -- a mutated copy of the source, compared with this one by B.against: each
