@@ -188,8 +188,9 @@ svo.serverignore = svo.serverignore or {}
 -- the player's own serverside priorities, for vconfig serverprios custom:
 -- normal and slowcuring, one table per curingset keyed as the game's list
 -- names an entry, and made, the stack entries svof made in each; toggles, the
--- swaps that are on; stackignore, the stacks ignored; and defences, the
--- defence numbers of each defence mode
+-- swaps that are on; stackignore, the stacks ignored; defences, the defence
+-- numbers of each defence mode; and overrides, svof's own focus off under
+-- cadmus or clot off while corrupted that the game still has
 svo.serverprios = svo.serverprios or {}
 svo.ignore = svo.ignore or {}
 svo.dict = svo.dict or {}
