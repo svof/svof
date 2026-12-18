@@ -1006,18 +1006,28 @@ local serversetting_curemethods = {
 -- the game when the session ends before the affliction does, and a read at
 -- the next login would take it for the player's. svo.serverprios.overrides
 -- remembers each one svof sent, saved, until svof sends it back on or a read
--- shows it on. setting is 'focus' or 'clot', and own whether svof's off is
--- in the game now
+-- shows it on. Every send of focus or clot goes through here, the toggles'
+-- and serversettings_push's alike. setting is 'focus' or 'clot', and own
+-- whether svof's off is in the game now. Clot can flip at every prompt while
+-- health hovers around the corrupted floor, so a change is saved once, a few
+-- seconds after the first one, and not at each flip: it only has to outlive
+-- the session, and quitting saves everything anyway
 local function serveroverride(setting, own)
   local overrides = svo.serverprios.overrides or {}
   if (overrides[setting] or false) == own then return end
   overrides[setting] = own or nil
   svo.serverprios.overrides = next(overrides) and overrides or nil
-  svo.serverprios_save()
+  -- a save already waiting writes this change too. sk outlives a class
+  -- change, so the reloaded loader finds it
+  if sk.serveroverride_savetimer then return end
+  sk.serveroverride_savetimer = tempTimer(5, function()
+    sk.serveroverride_savetimer = nil
+    svo.serverprios_save()
+  end)
 end
 
 local function serveroverridden(setting)
-  return (svo.serverprios.overrides and svo.serverprios.overrides[setting]) and true or false
+  return (svo.serverprios.overrides or {})[setting] == true
 end
 
 -- sets svof's options to the game's settings in values, a table by the
@@ -3629,6 +3639,9 @@ function sk.serversettings_push()
     else
       option = conf[optionname]
     end
+    -- with vconfig moss off the game eats no moss, as the moss handlers below
+    -- send it
+    if optionname ~= 'healthaffsabove' and not conf.moss then option = 0 end
 
     svo.sendcuring(optionname.. " "..option)
   end
@@ -3639,16 +3652,27 @@ function sk.serversettings_push()
     svo.sendcuring("defences off")
   end
 
-  sk.togglefocusserver()
-  sk.toggleclotserver()
+  -- focus and clot are sent whatever svof last sent, so the game has svof's
+  -- now, and svof's own off is remembered or ended (serveroverride)
+  if sk.canfocus() and conf.focus then
+    svo.sendcuring("focus on")
+    sk.priochangecache.special.focustoggle = true
+    serveroverride('focus', false)
+  else
+    svo.sendcuring("focus off")
+    sk.priochangecache.special.focustoggle = false
+    serveroverride('focus', conf.focus and true or false)
+  end
   sk.toggleinsomniaserver()
   sk.sendfocuswith()
 
   if sk.canclot() and conf.clot then
     svo.sendcuring("clot on")
+    sk.clotting_on_serverside = true
     serveroverride('clot', false)
   else
     svo.sendcuring("clot off")
+    sk.clotting_on_serverside = false
     serveroverride('clot', conf.clot and true or false)
   end
   svo.sendcuring("clotat "..conf.bleedamount)
@@ -3763,9 +3787,9 @@ signals["svo config changed"]:connect(function(config)
 
 end, 'update serverside moss use amount')
 
-signals["svo config changed"]:connect(function(config)
-  if not (conf.serverside and config == 'clot') then return end
-
+-- sends clot on or off where svof wants it otherwise than it last sent: for
+-- vconfig clot, and sk.toggleclotserver at every prompt
+local function clotserver()
   if sk.canclot() and conf.clot and not sk.clotting_on_serverside then
     svo.sendcuring("clot on")
     sk.clotting_on_serverside = true
@@ -3773,8 +3797,15 @@ signals["svo config changed"]:connect(function(config)
   elseif not (sk.canclot() and conf.clot) and sk.clotting_on_serverside then
     svo.sendcuring("clot off")
     sk.clotting_on_serverside = false
+    -- while corrupted, with vconfig clot on, the off is svof's own
     serveroverride('clot', conf.clot and true or false)
   end
+end
+
+signals["svo config changed"]:connect(function(config)
+  if not (conf.serverside and config == 'clot') then return end
+
+  clotserver()
 end, 'update serverside clot')
 
 -- healhealth / siphealth
@@ -4007,16 +4038,7 @@ function sk.toggleclotserver()
   -- in custom mode, not before svof knows what the game has
   if sk.customserverprios() and not sk.serverread.status then return end
 
-  if sk.canclot() and conf.clot and not sk.clotting_on_serverside then
-    svo.sendcuring("clot on")
-    sk.clotting_on_serverside = true
-    serveroverride('clot', false)
-  elseif not (sk.canclot() and conf.clot) and sk.clotting_on_serverside then
-    svo.sendcuring("clot off")
-    sk.clotting_on_serverside = false
-    -- while corrupted, with vconfig clot on, the off is svof's own
-    serveroverride('clot', conf.clot and true or false)
-  end
+  clotserver()
 end
 -- use after prompt processing, not lost aff, so afflictions getting removed don't spam-toggle
 signals.svogotaff:connect(sk.toggleclotserver, "sk.toggleclotserver")

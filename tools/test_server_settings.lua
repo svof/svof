@@ -561,7 +561,8 @@ for _, case in ipairs({
   eq(g.sent(true), "curing " .. s .. " off", s .. ": svof turns it off for the affliction")
   g.reply(case.reply_off)
   check(s .. ": svof remembers the off is its own", (g.svo.serverprios.overrides or {})[s], g.svo.serverprios.overrides)
-  check(s .. ": and saves that", saved_serverprios(g) > saves)
+  g.w.advance(5)
+  check(s .. ": and saves that within a few seconds", saved_serverprios(g) > saves)
 
   -- the next login, with the affliction gone with the old session
   case.off(g)
@@ -593,6 +594,171 @@ for _, case in ipairs({
   g.lines(status_with({ [case.row] = "Yes" })); g.prompt()
   eq((g.svo.serverprios.overrides or {})[s], nil, s .. ": a read showing it on ends svof's own off")
   g.sent()
+end
+
+-- how often a command is in a list g.sent returned
+local function count_of(sent, command)
+  local n = 0
+  for c in (sent .. ", "):gmatch("(.-), ") do
+    if c == command then n = n + 1 end
+  end
+  return n
+end
+
+-- tn serverside on in auto mode, after cadmus is gone: its focus on ends
+-- svof's own off, so a later read showing focus off is the player's
+do
+  local g = new_game()
+  g.conf.focus, g.conf.focuswithcadmus = true, false
+  g.sk.togglefocusserver()
+  g.sent()
+  g.svo.affs.cadmus = { p = g.svo.dict.cadmus.aff }
+  g.sk.togglefocusserver()
+  eq(g.sent(true), "curing focus off", "auto mode: svof turns focus off under cadmus")
+  check("and remembers the off is its own", (g.svo.serverprios.overrides or {}).focus)
+
+  g.svo.affs.cadmus = nil
+  g.svo.tntf_set("serverside", false, false); g.changed("serverside")
+  g.svo.tntf_set("serverside", true, false); g.changed("serverside")
+  local sent = g.sent()
+  eq(count_of(sent, "curing focus on"), 1, "tn serverside on sends focus on once")
+  eq(count_of(sent, "curing focus off"), 0, "and no focus off")
+  eq((g.svo.serverprios.overrides or {}).focus, nil, "which ends svof's own off")
+  eq(g.sk.priochangecache.special.focustoggle, true, "and svof's record of the game has focus on")
+
+  -- the player turns focus off in game, and switches to custom
+  g.mode("custom")
+  g.sent(true)
+  g.lines(status_with({ ["Use focus"] = "No" }))
+  g.lines((FOCUS:gsub("enabled", "disabled"))); g.prompt()
+  eq(g.conf.focus, false, "a custom read showing focus off is the player's")
+  g.sk.togglefocusserver()
+  eq(g.sent(true), "", "and svof doesn't turn it back on")
+end
+
+-- tn serverside on under cadmus: the off is svof's own
+do
+  local g = new_game()
+  g.conf.focus, g.conf.focuswithcadmus = true, false
+  g.conf.serverside = false
+  g.sent()
+  g.svo.affs.cadmus = { p = g.svo.dict.cadmus.aff }
+  g.svo.tntf_set("serverside", true, false); g.changed("serverside")
+  local sent = g.sent()
+  eq(count_of(sent, "curing focus off"), 1, "tn serverside on under cadmus sends focus off once")
+  eq(count_of(sent, "curing focus on"), 0, "and no focus on")
+  check("and remembers the off is its own", (g.svo.serverprios.overrides or {}).focus)
+end
+
+-- the switch back to auto sends clot and focus once each
+do
+  local g = new_game()
+  g.conf.focus, g.conf.clot = true, true
+  g.mode("custom")
+  g.lines(STATUS); g.lines(FOCUS); g.prompt()
+  g.sent()
+  g.mode("auto")
+  local sent = g.sent()
+  eq(count_of(sent, "curing clot on"), 1, "the switch back to auto sends clot on once")
+  eq(count_of(sent, "curing focus on"), 1, "and focus on once")
+  g.sk.toggleclotserver()
+  g.sk.togglefocusserver()
+  eq(g.sent(), "", "after which svof's toggles have nothing to send")
+end
+
+-- tn serverside on after corruption, with svof's clot off the last it sent
+do
+  local g = new_game()
+  g.conf.clot = true
+  g.sk.toggleclotserver()
+  g.svo.affs.corrupted = { p = g.svo.dict.corrupted.aff }
+  g.svo.sys.corruptedhealthmin, g.svo.stats.currenthealth = 500, 100
+  g.sk.toggleclotserver()
+  eq(g.sent(true), "curing clot on, curing clot off", "auto mode: svof turns clot off while corrupted")
+
+  g.svo.tntf_set("serverside", false, false); g.changed("serverside")
+  g.svo.affs.corrupted = nil
+  g.svo.tntf_set("serverside", true, false); g.changed("serverside")
+  local sent = g.sent()
+  eq(count_of(sent, "curing clot on"), 1, "tn serverside on sends clot on once")
+  eq((g.svo.serverprios.overrides or {}).clot, nil, "which ends svof's own off")
+  g.sk.toggleclotserver()
+  eq(g.sent(), "", "after which the clot toggle has nothing to send")
+end
+
+-- clot flipping at every prompt while health hovers around the corrupted
+-- floor saves svof's own off once, not at each flip
+do
+  local g = new_game()
+  g.conf.clot = true
+  g.sk.toggleclotserver()
+  g.sent()
+  g.svo.affs.corrupted = { p = g.svo.dict.corrupted.aff }
+  g.svo.sys.corruptedhealthmin = 500
+  local saved
+  local save = g.svo.serverprios_save
+  g.svo.serverprios_save = function()
+    saved = (g.svo.serverprios.overrides or {}).clot
+    save()
+  end
+
+  local before = saved_serverprios(g)
+  for i = 1, 9 do
+    g.svo.stats.currenthealth = (i % 2 == 1) and 400 or 600
+    g.sk.toggleclotserver()
+  end
+  eq(count_of(g.sent(true), "curing clot off"), 5, "clot flips at each prompt")
+  eq(saved_serverprios(g) - before, 0, "with nothing saved at once")
+  g.w.advance(5)
+  eq(saved_serverprios(g) - before, 1, "and one save a few seconds later")
+  eq(saved, true, "which has svof's own off, the state after the last flip")
+
+  g.svo.stats.currenthealth = 600
+  g.sk.toggleclotserver()
+  g.w.advance(5)
+  eq(saved_serverprios(g) - before, 2, "a later change saves again")
+  eq(saved, nil, "with the off ended")
+  g.svo.serverprios_save = save
+end
+
+-- back to auto with vconfig moss off: the game eats no moss
+do
+  local g = new_game()
+  g.conf.moss, g.conf.mosshealth, g.conf.mossmana = false, 60, 50
+  g.sent()
+  g.mode("custom")
+  g.sent(true)
+  g.lines(status_with({ ["Eat moss below health"] = "0%", ["Eat moss below mana"] = "0%" }))
+  g.lines(FOCUS); g.prompt()
+  g.sent()
+  g.mode("auto")
+  local sent = g.sent()
+  eq(count_of(sent, "curing mosshealth 0"), 1, "back to auto with moss off sends mosshealth 0")
+  eq(count_of(sent, "curing mossmana 0"), 1, "and mossmana 0")
+
+  g.conf.moss = true
+  g.mode("custom")
+  g.lines(STATUS); g.lines(FOCUS); g.prompt()
+  g.conf.mosshealth, g.conf.mossmana = 60, 50
+  g.sent()
+  g.mode("auto")
+  sent = g.sent()
+  eq(count_of(sent, "curing mosshealth 60"), 1, "with moss on it sends vconfig's mosshealth")
+  eq(count_of(sent, "curing mossmana 50"), 1, "and mossmana")
+end
+
+-- vconfig clot sends its command in custom mode before the status is known,
+-- while the toggle at each prompt waits for it
+do
+  local g = new_game("custom")
+  g.conf.clot = false
+  g.sent()
+  g.sk.clotting_on_serverside = false
+  g.conf.clot = true
+  g.sk.toggleclotserver()
+  eq(g.sent(true), "", "the clot toggle waits for the status in custom mode")
+  g.changed('clot')
+  eq(g.sent(true), "curing clot on", "and vconfig clot doesn't")
 end
 
 -- ===== the status never arriving =====

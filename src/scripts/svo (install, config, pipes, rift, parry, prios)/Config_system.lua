@@ -2094,11 +2094,12 @@ tntf_tbl = {
       svo.echof("Serverside curing enabled (augmented with Svof's).")
       svo.setupserverside()
       -- with vconfig serverprios custom the game's settings are the
-      -- player's: svof reads them and warns about what they leave undone
+      -- player's: svof reads them and warns about what they leave undone.
+      -- Focus goes in sk.serversettings_push, run by the svo config changed
+      -- event that follows, which minds svof's own focus off under cadmus
       local custom = svo.sk.customserverprios()
       if not custom then
         svo.sendcuring("defences on")
-        svo.sendcuring("focus " .. (conf.focus and 'on' or 'off'))
       end
       svo.sendc("config advancedcuring on")
       -- the switches the switch back to auto sends too
