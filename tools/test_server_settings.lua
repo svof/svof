@@ -18,7 +18,10 @@ This covers:
 - the values svof put there itself being left alone
 - the three exceptions and the settings svof relies on: warned about, once
 - vconfig keepup sending nothing in custom mode
-- the switch back to auto sending svof's settings
+- the switch back to auto sending svof's settings, and what tn serverside on
+  sends: the game's switches, curing on unless paused, Health/Mana Priority
+- svof's own focus off under cadmus or clot off while corrupted, still in the
+  game at the next login, not taken as the player's
 - auto mode following nothing
 
 The reply lines are the game's, captured 2026-11-15. Every pattern of the
@@ -62,6 +65,13 @@ local function status_with(changes)
     assert(n == 1, "no row " .. label)
   end
   return text
+end
+
+-- which of health and mana svof's sip order puts first, as the game's CURING
+-- PRIORITY names it
+local function svof_healthmana(g)
+  local health, mana = g.svo.prio.getnumber('healhealth', 'sip'), g.svo.prio.getnumber('healmana', 'sip')
+  return health > mana and "health" or "mana"
 end
 
 local FOCUS = [[
@@ -478,6 +488,111 @@ do
     "curing mosshealth ", "curing focus withoutguilt", "curing transmutation off", "curing fallback on" }) do
     check("the switch back to auto sends " .. command, sent:find(command, 1, true) ~= nil, sent)
   end
+  -- and what vconfig serverside on sends in auto mode: the game's switches
+  -- the player turned off in custom mode go back on, and Health/Mana
+  -- Priority goes by svof's sip order
+  local commands = {}
+  for command in (sent .. ", "):gmatch("(.-), ") do commands[command] = true end
+  for _, command in ipairs({ "curing afflictions on", "curing sipping on", "curing batch on", "curing reporting on",
+    "curing on", "curing priority " .. svof_healthmana(g) }) do
+    check("the switch back to auto sends " .. command, commands[command], sent)
+  end
+end
+
+-- back to auto while svof is paused: the game's curing stays off
+do
+  local g = new_game()
+  g.svo.serverignore.healhealth, g.svo.serverignore.healmana = true, true
+  g.mode("custom")
+  g.lines(status_with({ ["Enabled"] = "No", ["Sipping"] = "No", ["Batch actions"] = "No" }))
+  g.lines(FOCUS); g.prompt()
+  g.conf.paused = true
+  -- what custom mode last read is svof's order already
+  g.sk.priochangecache.special.healthormana = svof_healthmana(g)
+  g.sent()
+  g.mode("auto")
+  local sent = g.sent()
+  local commands = {}
+  for command in (sent .. ", "):gmatch("(.-), ") do commands[command] = true end
+  check("back to auto while paused doesn't send curing on", not commands["curing on"], sent)
+  for _, command in ipairs({ "curing afflictions on", "curing sipping on", "curing batch on", "curing reporting on",
+    "curing priority " .. svof_healthmana(g) }) do
+    check("back to auto while paused still sends " .. command, commands[command], sent)
+  end
+end
+
+-- ===== svof's own focus off or clot off, still in the game at the next login =====
+
+-- the session ends before cadmus or corruption does, so the game still has
+-- svof's off at the next login, when the affliction is gone with the old
+-- session. That off is svof's, not the player's setting
+local function saved_serverprios(g)
+  local n = 0
+  for _, write in ipairs(g.w.writes) do
+    if write:find("svo/config/serverprios", 1, true) then n = n + 1 end
+  end
+  return n
+end
+
+for _, case in ipairs({
+  { setting = 'focus', option = 'focus', row = "Use focus",
+    on = function(g) g.svo.affs.cadmus = { p = g.svo.dict.cadmus.aff } end,
+    off = function(g) g.svo.affs.cadmus = nil end,
+    toggle = function(g) g.sk.togglefocusserver() end,
+    reply_off = "Automatic usage of focusing disabled.", reply_on = "Automatic usage of focusing activated." },
+  { setting = 'clot', option = 'clot', row = "Use clot",
+    on = function(g)
+      g.svo.affs.corrupted = { p = g.svo.dict.corrupted.aff }
+      g.svo.sys.corruptedhealthmin, g.svo.stats.currenthealth = 500, 100
+    end,
+    off = function(g) g.svo.affs.corrupted = nil end,
+    toggle = function(g) g.sk.toggleclotserver() end,
+    reply_off = "You will no longer attempt to clot your wounds.", reply_on = "You will now attempt to clot your wounds." },
+}) do
+  local s = case.setting
+  local g = new_game("custom")
+  g.conf.focus, g.conf.clot, g.conf.focuswithcadmus = true, true, false
+  g.lines(STATUS); g.lines(FOCUS); g.prompt()
+  g.sent()
+
+  case.on(g)
+  local saves = saved_serverprios(g)
+  case.toggle(g)
+  eq(g.sent(true), "curing " .. s .. " off", s .. ": svof turns it off for the affliction")
+  g.reply(case.reply_off)
+  check(s .. ": svof remembers the off is its own", (g.svo.serverprios.overrides or {})[s], g.svo.serverprios.overrides)
+  check(s .. ": and saves that", saved_serverprios(g) > saves)
+
+  -- the next login, with the affliction gone with the old session
+  case.off(g)
+  g.sk.serverprios_login()
+  g.sent(true)
+  g.lines(status_with({ [case.row] = "No" }))
+  -- CURING FOCUS says it too, for focus
+  g.lines(s == 'focus' and (FOCUS:gsub("enabled", "disabled")) or FOCUS)
+  g.prompt()
+  eq(g.conf[case.option], true, s .. ": a login read showing svof's own off isn't taken as the player's")
+  case.toggle(g)
+  local sent = g.sent(true)
+  check(s .. ": and svof turns it back on", sent:find("curing " .. s .. " on", 1, true) ~= nil, sent)
+  eq((g.svo.serverprios.overrides or {})[s], nil, s .. ": which ends svof's own off")
+
+  -- the player turning it off in game is theirs again
+  g.reply(case.reply_on)
+  g.reply(case.reply_off)
+  eq(g.conf[case.option], false, s .. ": the player's own off in game is followed again")
+
+  -- a read showing it on ends svof's own off too
+  g.conf[case.option] = true
+  g.reply(case.reply_on)
+  case.on(g)
+  case.toggle(g)
+  g.sent(true)
+  g.reply(case.reply_off)
+  case.off(g)
+  g.lines(status_with({ [case.row] = "Yes" })); g.prompt()
+  eq((g.svo.serverprios.overrides or {})[s], nil, s .. ": a read showing it on ends svof's own off")
+  g.sent()
 end
 
 -- ===== the status never arriving =====

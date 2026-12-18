@@ -76,6 +76,12 @@ function sk.resyncserversideprios()
   -- the new class's dictionary can differ in what svof cures itself
   sk.serverprios_send()
   -- health and mana order, which the diff doesn't cover
+  sk.serverspecials_send()
+end
+
+-- runs every onprioswitch in the dictionary: the special things the diff
+-- doesn't cover, such as the health and mana order
+function sk.serverspecials_send()
   for _, actiont in pairs(svo.dict) do
     for _, balancet in pairs(actiont) do
       if type(balancet) == 'table' and balancet.onprioswitch then
@@ -802,11 +808,12 @@ function sk.serverstatus_line(text, isprompt)
   if not status then sk.serverstatus_stop() return end
   if isprompt then sk.serverstatus_cut(status) return end
 
+  -- the reader can be handed the header that started it, which the trigger
+  -- has hidden already
+  if not status.open and text == "Curing Status:" then return end
   -- a status svof asked for isn't shown
   if status.asked then deleteLine() end
   if text == "" then return end
-  -- the reader can be handed the header that started it
-  if not status.open and text == "Curing Status:" then return end
 
   status.lines = status.lines + 1
   if status.lines > serverstatus_longest then sk.serverstatus_cut(status) return end
@@ -916,9 +923,11 @@ local function serversetting_of(text)
   if text == "You will prioritise focus over herbs." then return 'focusoverherbs', true, true end
 end
 
-local serversetting_switches = {reporting = 'reporting', sipping = 'sipping', afflictions = 'afflictions',
-  defences = 'defences', fallback = 'fallback', clot = 'clot', useclot = 'clot', insomnia = 'insomnia',
-  batch = 'batch', tree = 'tree'}
+-- the on and off switches, by the word and the status's name, which are the
+-- same. CURING USECLOT is CURING CLOT too
+local serversetting_switches = {reporting = true, sipping = true, afflictions = true, defences = true,
+  fallback = true, clot = true, insomnia = true, batch = true, tree = true}
+local serversetting_switchalias = {useclot = 'clot'}
 local serversetting_amounts = {siphealth = 'siphealth', sipmana = 'sipmana', mosshealth = 'mosshealth',
   mossmana = 'mossmana', clotat = 'clotat', clotto = 'clotto', healthaffsabove = 'healthaffsabove',
   manathreshold = 'manathreshold', clothealth = 'clothealth'}
@@ -955,9 +964,10 @@ local function serversetting_ofcommand(command)
     if aff then return 'focuswith'..aff, true end
     return
   end
-  if serversetting_switches[word] then
+  local switchname = serversetting_switchalias[word] or word
+  if serversetting_switches[switchname] then
     if switch == nil then return end
-    return serversetting_switches[word], switch
+    return switchname, switch
   end
   if serversetting_amounts[word] then return serversetting_amounts[word], tonumber(arg) end
 end
@@ -992,23 +1002,43 @@ local serversetting_curemethods = {
   Concoctions = {[true] = 'preferconc', [false] = 'conconly'},
 }
 
+-- svof's own focus off under cadmus, or clot off while corrupted, stays in
+-- the game when the session ends before the affliction does, and a read at
+-- the next login would take it for the player's. svo.serverprios.overrides
+-- remembers each one svof sent, saved, until svof sends it back on or a read
+-- shows it on. setting is 'focus' or 'clot', and own whether svof's off is
+-- in the game now
+local function serveroverride(setting, own)
+  local overrides = svo.serverprios.overrides or {}
+  if (overrides[setting] or false) == own then return end
+  overrides[setting] = own or nil
+  svo.serverprios.overrides = next(overrides) and overrides or nil
+  svo.serverprios_save()
+end
+
+local function serveroverridden(setting)
+  return (svo.serverprios.overrides and svo.serverprios.overrides[setting]) and true or false
+end
+
 -- sets svof's options to the game's settings in values, a table by the
 -- status's names, and svof's record of what the game has. Returns what
 -- changed, as text. A value svof itself put there for the moment is left
 -- alone: 0 for sipping it does itself, moss at 0 with vconfig moss off, focus
--- off under cadmus and clot off while corrupted
+-- off under cadmus and clot off while corrupted, this session or an earlier
+-- one
 function sk.serversettings_follow(values)
   local read = sk.serverread
   local status = read.status or {}
   sk.priochangecache.special = sk.priochangecache.special or {}
   local cache = sk.priochangecache.special
-  local changes = {}
+  -- what changed as text, and the options that changed
+  local changes, changed = {}, {}
 
   local function take(option, value)
     if value == nil or conf[option] == value then return end
     changes[#changes+1] = ("%s %s (was %s)"):format(option, serversetting_shown(value), serversetting_shown(conf[option]))
     conf[option] = value
-    changes[option] = true
+    changed[option] = true
   end
 
   for _, sip in ipairs({{'siphealth', 'healhealth'}, {'sipmana', 'healmana'}}) do
@@ -1026,12 +1056,18 @@ function sk.serversettings_follow(values)
 
   if type(values.focus) == 'boolean' then
     cache.focustoggle = values.focus
-    if not (values.focus == false and conf.focus and not sk.canfocus()) then take('focus', values.focus) end
+    if values.focus then serveroverride('focus', false) end
+    if not (values.focus == false and conf.focus and (serveroverridden('focus') or not sk.canfocus())) then
+      take('focus', values.focus)
+    end
   end
 
   if type(values.clot) == 'boolean' then
     sk.clotting_on_serverside = values.clot
-    if not (values.clot == false and conf.clot and not sk.canclot()) then take('clot', values.clot) end
+    if values.clot then serveroverride('clot', false) end
+    if not (values.clot == false and conf.clot and (serveroverridden('clot') or not sk.canclot())) then
+      take('clot', values.clot)
+    end
   end
 
   if type(values.insomnia) == 'boolean' then
@@ -1060,9 +1096,9 @@ function sk.serversettings_follow(values)
   end
 
   if changes[1] then
-    if changes.siphealth or changes.mosshealth then signals.changed_maxhealth:emit() end
-    if changes.sipmana or changes.manause then signals.changed_maxmana:emit() end
-    if changes.curemethod then signals.curemethodchanged:emit() end
+    if changed.siphealth or changed.mosshealth then signals.changed_maxhealth:emit() end
+    if changed.sipmana or changed.manause then signals.changed_maxmana:emit() end
+    if changed.curemethod then signals.curemethodchanged:emit() end
     signals.saveconfig:emit()
   end
   return changes
@@ -1120,9 +1156,7 @@ end
 
 local function serversettings_said(changes)
   if not changes[1] then return end
-  local list = {}
-  for i, change in ipairs(changes) do list[i] = change end
-  svo.echof("Svof's settings now follow the game's: %s.", svo.concatand(list))
+  svo.echof("Svof's settings now follow the game's: %s.", svo.concatand(changes))
 end
 
 function sk.serverstatus_warn()
@@ -3486,9 +3520,14 @@ function sk.serverpriosmode()
   sk.priochangetimer = true
   sk.updateserversideprios()
 
-  -- and the game's settings are svof's vconfig again
+  -- and the game's settings are svof's vconfig again, with the switches and
+  -- Health/Mana Priority tn serverside on sends: the player may have changed
+  -- any of them in custom mode
   sk.serverread.settingswarned = nil
   sk.serversettings_push()
+  sk.serversettings_switchon()
+  sk.priochangecache.special.healthormana = nil
+  sk.serverspecials_send()
 
   svo.echof("Svof works out your serverside priorities from its own lists again, and sends the game its own settings.")
   if stackignores[1] then
@@ -3568,6 +3607,17 @@ signals.sync:connect(function ()
   end
 end, 'update curingset on aeon/retardation')
 
+-- the game's switches svof needs on in auto mode, which it has no option for:
+-- tn serverside on sends them, and so does the switch back to auto. Curing
+-- itself goes on only while svof isn't paused
+function sk.serversettings_switchon()
+  svo.sendcuring("afflictions on")
+  svo.sendcuring("sipping on")
+  svo.sendcuring("batch on")
+  svo.sendcuring("reporting on")
+  if not conf.paused then svo.sendcuring('on') end
+end
+
 -- sends the game every curing setting svof has an option for: what vconfig
 -- serverside on does in auto mode, and the switch back to auto
 function sk.serversettings_push()
@@ -3594,13 +3644,19 @@ function sk.serversettings_push()
   sk.toggleinsomniaserver()
   sk.sendfocuswith()
 
-  if sk.canclot() and conf.clot then svo.sendcuring("clot on") else svo.sendcuring("clot off") end
+  if sk.canclot() and conf.clot then
+    svo.sendcuring("clot on")
+    serveroverride('clot', false)
+  else
+    svo.sendcuring("clot off")
+    serveroverride('clot', conf.clot and true or false)
+  end
   svo.sendcuring("clotat "..conf.bleedamount)
 
   if not svo.serverignore.healhealth then
     svo.sendcuring("siphealth 0")
     sk.priochangecache.special.healhealth = 0
-  elseif svo.serverignore.healhealth then
+  else
     svo.sendcuring("siphealth "..conf.siphealth)
     sk.priochangecache.special.healhealth = conf.siphealth
   end
@@ -3608,23 +3664,23 @@ function sk.serversettings_push()
   if not svo.serverignore.healmana then
     svo.sendcuring("sipmana 0")
     sk.priochangecache.special.healmana = 0
-  elseif svo.serverignore.healmana then
+  else
     svo.sendcuring("sipmana "..conf.sipmana)
     sk.priochangecache.special.healmana = conf.sipmana
   end
 
   if conf.curemethod == 'transonly' then
     svo.sendcuring("transmutation on")
-     svo.sendcuring("fallback off")
+    svo.sendcuring("fallback off")
   elseif conf.curemethod == 'conconly' then
     svo.sendcuring("transmutation off")
-     svo.sendcuring("fallback off")
+    svo.sendcuring("fallback off")
   elseif conf.curemethod == 'prefertrans' then
     svo.sendcuring("transmutation on")
     svo.sendcuring("fallback on")
   elseif conf.curemethod == 'preferconc' then
-     svo.sendcuring("transmutation off")
-     svo.sendcuring("fallback on")
+    svo.sendcuring("transmutation off")
+    svo.sendcuring("fallback on")
   end
 
   svo.sendcuring("manathreshold "..conf.manause)
@@ -3654,13 +3710,7 @@ signals["svo config changed"]:connect(function(config)
     sk.priochangetimer = true
     sk.updateserversideprios()
     -- sync all special things like health
-    for _, actiont in pairs(svo.dict) do
-      for _, balancet in pairs(actiont) do
-        if type(balancet) == 'table' and balancet.onprioswitch then
-          balancet.onprioswitch()
-        end
-      end
-    end
+    sk.serverspecials_send()
 
     -- in custom mode the settings are the player's: read them, send none
     if sk.customserverprios() then
@@ -3719,9 +3769,11 @@ signals["svo config changed"]:connect(function(config)
   if sk.canclot() and conf.clot and not sk.clotting_on_serverside then
     svo.sendcuring("clot on")
     sk.clotting_on_serverside = true
+    serveroverride('clot', false)
   elseif not (sk.canclot() and conf.clot) and sk.clotting_on_serverside then
     svo.sendcuring("clot off")
     sk.clotting_on_serverside = false
+    serveroverride('clot', conf.clot and true or false)
   end
 end, 'update serverside clot')
 
@@ -3929,9 +3981,12 @@ function sk.togglefocusserver()
   if sk.canfocus() and conf.focus and not sk.priochangecache.special.focustoggle then
     svo.sendcuring("focus on")
     sk.priochangecache.special.focustoggle = true
+    serveroverride('focus', false)
   elseif (not conf.focus or (conf.focus and not sk.canfocus())) and sk.priochangecache.special.focustoggle then
     svo.sendcuring("focus off")
     sk.priochangecache.special.focustoggle = false
+    -- under cadmus, with vconfig focus on, the off is svof's own
+    serveroverride('focus', conf.focus and true or false)
   end
 end
 signals.svogotaff:connect(sk.togglefocusserver, "sk.togglefocusserver")
@@ -3955,9 +4010,12 @@ function sk.toggleclotserver()
   if sk.canclot() and conf.clot and not sk.clotting_on_serverside then
     svo.sendcuring("clot on")
     sk.clotting_on_serverside = true
+    serveroverride('clot', false)
   elseif not (sk.canclot() and conf.clot) and sk.clotting_on_serverside then
     svo.sendcuring("clot off")
     sk.clotting_on_serverside = false
+    -- while corrupted, with vconfig clot on, the off is svof's own
+    serveroverride('clot', conf.clot and true or false)
   end
 end
 -- use after prompt processing, not lost aff, so afflictions getting removed don't spam-toggle

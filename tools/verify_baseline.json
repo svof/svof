@@ -1189,7 +1189,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "64d00ffed315609f",
+      "digest": "6c3244a98ffdadd1",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1314,7 +1314,7 @@
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Config system|script",
-      "digest": "856540d82659eebc",
+      "digest": "1ce6e66cb7a94a12",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Config system [script]"
     },
     {

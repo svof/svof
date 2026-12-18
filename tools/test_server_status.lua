@@ -191,6 +191,24 @@ for _, sees in ipairs({ false, true }) do
   eq(g.read.status.siphealth, 75, "with its numbers" .. tag)
 end
 
+-- ===== a status svof asked for =====
+
+-- svof hides a status it asked for: the trigger deletes the header line, and
+-- a reader handed that same line mustn't delete it again
+for _, sees in ipairs({ false, true }) do
+  local tag = sees and " (reader run on the header)" or ""
+  local g = new_game(sees)
+  g.read.statusasked = true
+  local deleted = 0
+  g.w.env.deleteLine = function() deleted = deleted + 1 end
+  local lines = lines_of(STATUS)
+  g.line(lines[1])
+  eq(deleted, 1, "the header of an asked status is deleted once" .. tag)
+  for i = 2, #lines do g.line(lines[i]) end
+  eq(deleted, #lines, "and every line of it once" .. tag)
+  eq(count(g.read.status), 26, "and the status is read" .. tag)
+end
+
 -- ===== a row the game adds later =====
 
 do
