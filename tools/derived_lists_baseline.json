@@ -2,11 +2,6 @@
   "note": "Differences between what svo.dict can derive and the literals holding the same information, that are deliberate. check_derived_lists.py --baseline fails on anything not listed here, and on any of these whose nature has changed. Regenerate only when you meant to change one, in the same commit that causes it.",
   "accepted": [
     {
-      "id": "focus|block_only|fear",
-      "digest": "8a9d3fae6c853402",
-      "text": "focus: fear has a focus block and is not in focuscurables (disabled)"
-    },
-    {
       "id": "smokes|valerian|only_dictionary|checkasthma",
       "digest": "3c9b290489822371",
       "text": "smokes: the dictionary says valerian cures checkasthma, empty.smoke_valerian does not clear it"

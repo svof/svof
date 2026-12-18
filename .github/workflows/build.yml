@@ -347,6 +347,13 @@ jobs:
       - name: test herb cures
         run: lua tools/test_herb_cures.lua
 
+      # Gate 1.9999911. What a random cure and a focus can cure, off the
+      # entries (treecures, and a focus block that isn't disabled): the lists
+      # and handlers they replaced, in every class, and a player's own
+      # affliction joining and leaving. Runs the real loaders.
+      - name: test random cures
+        run: lua tools/test_random_cures.lua
+
       # Gate 1.95. Focus wiring: an affliction's focus block, its name in
       # empty.focuscurables and in the focus_cured_ generator, and its line in
       # the Focus trigger chain, read from the real sources and checked

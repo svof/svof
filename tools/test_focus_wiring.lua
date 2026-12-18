@@ -2,18 +2,19 @@
 Static test of svof's focus wiring against the game's own list of what Focus
 Mind cures.
 
-A focus cure is wired in four places that nothing derives from one another:
+A focus cure is wired in four places:
 
   * a focus block on the affliction's dictionary entry, which decides when to
     focus for it
   * empty.focuscurables in Empty_cure_handling.lua, which a focus that cured
-    nothing rules out
+    nothing rules out. svo.dict_setup fills it from the focus blocks
   * the generator in Main_trigger_functions.lua, which defines
-    svo.valid.focus_cured_<name> for each name on its list
+    svo.valid.focus_cured_<name> for each entry with a focus block
   * the Focus trigger chain in General/triggers.json, whose lines after
     "You focus your mind intently..." call those functions
 
-This reads all four from the real sources and checks they agree, and that the
+This reads the blocks and the triggers from the sources and the other two from
+the real loaders (tools/svof_world.lua), and checks they agree, and that the
 dictionary's focus blocks are the game's Focus Mind afflictions.
 
 GAME_FOCUS is AFFLICTION SHOW's "Cure(s)" field, every affliction that lists
@@ -26,8 +27,6 @@ Exits 0 and prints "ALL PASS" on success, exits 1 and prints failures.
 ]]
 
 local DICT = "src/scripts/svo (actions dictionary)/Dictionary_of_actions_(affs-defs-misc).lua"
-local EMPTY = "src/scripts/svo (setup, misc, empty, funnies, dor)/Empty_cure_handling.lua"
-local MAIN = "src/scripts/svo (trigger functions)/Main_trigger_functions.lua"
 local CHAIN = "src/triggers/svo (aliases, triggers)/svo/General/triggers.json"
 
 local GAME_FOCUS = {
@@ -43,12 +42,6 @@ local function read_file(path)
   local data = f:read("*a")
   f:close()
   return (data:gsub("\r\n", "\n"))
-end
-
-local function names(list)
-  local set = {}
-  for name in list:gmatch("'([%w_]+)'") do set[name] = true end
-  return set
 end
 
 local function sorted(set)
@@ -82,13 +75,13 @@ for line in (read_file(DICT) .. "\n"):gmatch("([^\n]*)\n") do
   if line:find("^      focus = {") then blocks[entry] = true end
 end
 
-local focuscurables = read_file(EMPTY):match("empty%.focuscurables = (%b{})")
-if not focuscurables then error("empty.focuscurables not found in " .. EMPTY) end
-focuscurables = names(focuscurables)
-
-local generator = read_file(MAIN):match("%-%- focus\ndo\n  local afflist = (%b{})")
-if not generator then error("the focus_cured_ generator not found in " .. MAIN) end
-generator = names(generator)
+local svo = dofile("tools/svof_world.lua").new().svo
+local focuscurables, generator = {}, {}
+for _, name in ipairs(svo.empty.focuscurables) do focuscurables[name] = true end
+for key in pairs(svo.valid) do
+  local name = type(key) == "string" and key:match("^focus_cured_([%w_]+)$")
+  if name then generator[name] = true end
+end
 
 -- the Focus chain's children, from its first line to svo focus2, its last
 local triggers = read_file(CHAIN)

@@ -208,6 +208,8 @@ function afflictions.register(name, spec)
   -- the empty handlers rule it out through empty.defined, below, so
   -- dict_setup leaves it out of empty.herb_affs
   entry.playerdefined = true
+  -- and dict_setup puts it in empty.treecurables by this, as it does svof's own
+  if not spec.norandomcure then entry.treecures = true end
   local cures = svo.affcures(spec.cures)
   if type(spec.cures) == 'table' then cures = spec.cures end
 
@@ -288,8 +290,6 @@ function afflictions.register(name, spec)
   end
   local expired = timed and string.format("svo.valid.%s_woreoff()", name) or (#lines(spec.expire) > 0 and ends())
   afflictions.handlers_of[name] = handlers
-
-  if not spec.norandomcure then empty.treecurables[#empty.treecurables + 1] = name end
 
   cured_code[#cured_code + 1] = string.format("if svo.generics_enabled then svo.valid.generic(%q) end", name)
   if not spec.norandomcure then

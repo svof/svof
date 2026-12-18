@@ -2854,9 +2854,17 @@ for salve, regeneration in pairs({
 end
 
 
--- focus
+-- focus: one for every entry with a focus block. unknownmental stands for
+-- any mental affliction and has no cure line of its own. fear's block is
+-- disabled, but its line is still watched for
 do
-  local afflist = {'claustrophobia', 'masochism', 'dizziness', 'confusion', 'stupidity', 'loneliness', 'agoraphobia', 'recklessness', 'epilepsy', 'pacifism', 'anorexia', 'shyness', 'vertigo', 'fear', 'dementia', 'paranoia', 'hallucinations', 'peace', 'inlove', 'stuttering'}
+  local afflist = {}
+  for name, entry in pairs(svo.dict) do
+    if type(entry) == 'table' and type(entry.focus) == 'table' and name ~= 'unknownmental' then
+      afflist[#afflist+1] = name
+    end
+  end
+  table.sort(afflist)
   local other_focus_affs = {}
 
   for _, aff in pairs(afflist) do

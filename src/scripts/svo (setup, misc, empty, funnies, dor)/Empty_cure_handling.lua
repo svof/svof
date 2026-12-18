@@ -94,9 +94,9 @@ empty.deteriorateaffs = {'stupidity', 'confusion', 'hallucinations', 'depression
 -- expose publicly
 svo.deteriorateaffs = empty.deteriorateaffs
 
-empty.focuscurables = {'claustrophobia', 'masochism', 'dizziness', 'confusion', 'stupidity',
-'loneliness', 'agoraphobia', 'recklessness', 'epilepsy', 'pacifism', 'anorexia', 'shyness', 'vertigo', 'unknownmental',
-'paranoia', 'hallucinations', 'dementia', 'peace', 'inlove', 'stuttering'}
+-- what a focus can cure. svo.dict_setup fills it from the entries with a
+-- focus block
+empty.focuscurables = {}
 
 -- expose publicly
 svo.focuscurables = empty.focuscurables
@@ -146,19 +146,10 @@ end
 -- phlogistication and unweavingspirit are No and added, phlogistication
 -- though it is timed. paralysis, the three fractures, torntendons and
 -- tension, once doubted here, are No and stay.
-empty.treecurables = {'ablaze', 'addiction', 'aeon', 'agoraphobia', 'anorexia', 'asthma', 'blackout', 'claustrophobia',
-'clumsiness', 'confusion', 'crippledleftarm', 'crippledleftleg', 'crippledrightarm', 'crippledrightleg', 'darkshade',
-'deadening', 'dementia', 'disloyalty', 'dizziness', 'epilepsy', 'fear', 'generosity',
-'haemophilia', 'hallucinations', 'healthleech',  'hellsight', 'hypersomnia', 'hypochondria', 'illness', 'impatience',
-'inlove', 'itching', 'justice', 'lethargy', 'loneliness', 'masochism', 'pacifism', 'paralysis', 'paranoia',
-'peace', 'recklessness', 'relapsing', 'selarnia', 'sensitivity', 'shyness', 'slickness', 'stupidity', 'stuttering',
-'unknownany', 'unknowncrippledarm', 'unknowncrippledleg', 'unknownmental', 'vertigo', 'voyria', 'weakness',
-'shivering', 'frozen', 'skullfractures', 'crackedribs', 'wristfractures', 'torntendons', 'depression', 'parasite',
-'retribution', 'shadowmadness', 'timeloop', 'guilt', 'spiritburn', 'tenderskin', 'crushedthroat',
-'earworm', 'fulminated',
-'flushings', 'mycalium', 'pyramides', 'rebbies', 'sandfever',
-'slashedthroat', 'tension',
-'indifference', 'manaleech', 'phlogistication', 'unweavingspirit'}
+--
+-- svo.dict_setup fills this from the entries marked treecures = true, so the
+-- mark on the entry is where a name is added or taken out
+empty.treecurables = {}
 -- What a tree can't cure while an affliction is held. Each name must be in
 -- treecurables: svo.gettreeableaffs removes it by its index there.
 -- Whispering madness blocks nothing: its ability file says only that focus

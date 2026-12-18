@@ -86,7 +86,7 @@ local blocks = {
   actionclear = extract(ACTIONS, "svo.actionclear = function(act)", "actions_performed[act.action_name] = nil", true),
   doingaction = extract(ACTIONS, "svo.doingaction = function (which)", "-- doingaction was previously private", false),
   codepaste = extract(DICT, "codepaste.nonstdcure = function()", "if svo.haveskillset('metamorphosis') then", false),
-  treeable = extract(EMPTY, "empty.treecurables = {", "empty.tree = function ()", false),
+  treeable = extract(EMPTY, "empty.treecurables = {}", "empty.tree = function ()", false),
   touchtree = "return {\n        "
     .. extract(DICT, "isadvisable = function()\n          if not next(affs) or not bals.tree",
       "oncompleted = function (aff)\n          -- small heuristic", false)
@@ -199,6 +199,10 @@ local function load_into(env, code, name)
   return runerr
 end
 
+-- what dict_setup fills empty.treecurables with
+local TREECURABLES = dofile("tools/svof_world.lua").new().svo.treecurables
+if #TREECURABLES < 60 then error("read only " .. #TREECURABLES .. " names in empty.treecurables") end
+
 -- svof's own table extension, used by gettreeableaffs
 local svotable = setmetatable({
   index_of = function(t, value)
@@ -255,6 +259,8 @@ local function new_svof(opts)
   load_into(env, blocks.doingaction, "doingaction")
   load_into(env, blocks.codepaste, "codepaste")
   load_into(env, blocks.treeable .. "\nsvo.treecurables = empty.treecurables", "treeable")
+  -- svo.dict_setup fills it, from the dictionary
+  for i, name in ipairs(TREECURABLES) do svo.treecurables[i] = name end
   load_into(env, blocks.strats, "strats")
   load_into(env, blocks.shrug_strats, "shrugging strats")
   load_into(env, blocks.dragon_strats, "dragonheal strats")

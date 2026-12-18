@@ -667,6 +667,7 @@ if not next(svo.dict) then
     },
     skullfractures = {
       prompttag = "sf",
+      treecures = true,
       count = 0,
       sip = {
         isadvisable = function()
@@ -725,6 +726,7 @@ if not next(svo.dict) then
     },
     crackedribs = {
       prompttag = "cr",
+      treecures = true,
       count = 0,
       sip = {
         isadvisable = function()
@@ -783,6 +785,7 @@ if not next(svo.dict) then
     },
     wristfractures = {
       prompttag = "wf",
+      treecures = true,
       count = 0,
       sip = {
         isadvisable = function()
@@ -841,6 +844,7 @@ if not next(svo.dict) then
     },
     torntendons = {
       prompttag = "tt",
+      treecures = true,
       count = 0,
       sip = {
         isadvisable = function()
@@ -1320,6 +1324,7 @@ if not next(svo.dict) then
     },
     pacifism = {
       prompttag = "pac",
+      treecures = true,
       gamename = 'pacified',
       herb = {
         isadvisable = function()
@@ -1370,6 +1375,7 @@ if not next(svo.dict) then
     },
     peace = {
       prompttag = "pea",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.peace and
@@ -1420,6 +1426,7 @@ if not next(svo.dict) then
     },
     inlove = {
       prompttag = "love",
+      treecures = true,
       gamename = 'lovers',
       herb = {
         isadvisable = function()
@@ -1497,6 +1504,7 @@ if not next(svo.dict) then
     },
     dizziness = {
       prompttag = "diz",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.dizziness and
@@ -1547,6 +1555,7 @@ if not next(svo.dict) then
     },
     shyness = {
       prompttag = "shy",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.shyness and
@@ -1597,6 +1606,7 @@ if not next(svo.dict) then
     },
     epilepsy = {
       prompttag = "epi",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.epilepsy and
@@ -1647,6 +1657,7 @@ if not next(svo.dict) then
     },
     impatience = {
       prompttag = "impat",
+      treecures = true,
       herb = {
         isadvisable = function()
           -- curing impatience before hypochondria will make it get re-applied
@@ -1679,6 +1690,7 @@ if not next(svo.dict) then
     },
     stupidity = {
       prompttag = "st",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.stupidity and
@@ -1731,6 +1743,7 @@ if not next(svo.dict) then
     },
     crushedthroat = {
       prompttag = "cru",
+      treecures = true,
       salve = {
         isadvisable = function()
           return affs.crushedthroat or false
@@ -1771,6 +1784,7 @@ if not next(svo.dict) then
     },
     guilt = {
       prompttag = "gui",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.guilt and
@@ -1803,6 +1817,7 @@ if not next(svo.dict) then
     },
     tenderskin = {
       prompttag = "tendr",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.tenderskin and
@@ -1835,6 +1850,7 @@ if not next(svo.dict) then
     },
     spiritburn = {
       prompttag = "sptb",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.spiritburn and
@@ -1867,6 +1883,7 @@ if not next(svo.dict) then
     },
     masochism = {
       prompttag = "maso",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.masochism and
@@ -1917,6 +1934,7 @@ if not next(svo.dict) then
     },
     recklessness = {
       prompttag = "reck",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.recklessness and
@@ -1989,6 +2007,7 @@ if not next(svo.dict) then
     },
     justice = {
       prompttag = "just",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.justice and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
@@ -2074,6 +2093,7 @@ if not next(svo.dict) then
     },
     generosity = {
       prompttag = "gen",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.generosity and
@@ -2101,6 +2121,7 @@ if not next(svo.dict) then
     },
     weakness = {
       prompttag = "wea",
+      treecures = true,
       gamename = 'weariness',
       herb = {
         isadvisable = function()
@@ -2132,6 +2153,7 @@ if not next(svo.dict) then
     },
     vertigo = {
       prompttag = "vert",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.vertigo and
@@ -2182,6 +2204,7 @@ if not next(svo.dict) then
     },
     loneliness = {
       prompttag = "lon",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.loneliness and not svo.doingaction('loneliness')) or false
@@ -2230,6 +2253,7 @@ if not next(svo.dict) then
     },
     dementia = {
       prompttag = "dem",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.dementia and not svo.doingaction('dementia')) or false
@@ -2275,6 +2299,7 @@ if not next(svo.dict) then
     },
     paranoia = {
       prompttag = "prn",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.paranoia and not svo.doingaction('paranoia')) or false
@@ -2320,6 +2345,7 @@ if not next(svo.dict) then
     },
     hypersomnia = {
       prompttag = "hypers",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.hypersomnia) or false
@@ -2346,6 +2372,7 @@ if not next(svo.dict) then
     },
     hallucinations = {
       prompttag = "hall",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.hallucinations and not svo.doingaction('hallucinations')) or false
@@ -2391,6 +2418,7 @@ if not next(svo.dict) then
     },
     confusion = {
       prompttag = "con",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.confusion and
@@ -2442,6 +2470,7 @@ if not next(svo.dict) then
     },
     agoraphobia = {
       prompttag = "agor",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.agoraphobia and
@@ -2490,6 +2519,7 @@ if not next(svo.dict) then
     },
     claustrophobia = {
       prompttag = "clau",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.claustrophobia and
@@ -2540,6 +2570,7 @@ if not next(svo.dict) then
     },
     paralysis = {
       prompttag = "par",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.paralysis) or false
@@ -2569,6 +2600,7 @@ if not next(svo.dict) then
     },
     asthma = {
       prompttag = "ast",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.asthma) or false
@@ -2602,6 +2634,7 @@ if not next(svo.dict) then
     },
     clumsiness = {
       prompttag = "cl",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.clumsiness) or false
@@ -2628,6 +2661,7 @@ if not next(svo.dict) then
     },
     sensitivity = {
       prompttag = "sen",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.sensitivity) or false
@@ -2668,6 +2702,7 @@ if not next(svo.dict) then
     },
     healthleech = {
       prompttag = "hthl",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.healthleech) or false
@@ -2694,6 +2729,7 @@ if not next(svo.dict) then
     },
     relapsing = {
       prompttag = "scy",
+      treecures = true,
       -- if it's an aff that can be checked, remove it's action and add an appropriate checkaff. Then if the checkaff succeeds, add the relapsing too.
       saw_with_checkable = false,
       gamename = 'scytherus',
@@ -2814,6 +2850,7 @@ if not next(svo.dict) then
     },
     darkshade = {
       prompttag = "dark",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.darkshade) or false
@@ -2846,6 +2883,7 @@ if not next(svo.dict) then
     },
     lethargy = {
       prompttag = "let",
+      treecures = true,
       herb = {
         isadvisable = function()
           -- curing lethargy before hypochondria or torntendons will make it get re-applied
@@ -2873,6 +2911,7 @@ if not next(svo.dict) then
     },
     illness = {
       prompttag = "ill",
+      treecures = true,
       gamename = 'nausea',
       herb = {
         isadvisable = function()
@@ -2903,6 +2942,7 @@ if not next(svo.dict) then
     },
     addiction = {
       prompttag = "add",
+      treecures = true,
       herb = {
         isadvisable = function()
           -- curing addiction before hypochondria or skullfractures will make it get re-applied
@@ -2933,6 +2973,7 @@ if not next(svo.dict) then
     },
     haemophilia = {
       prompttag = "haem",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.haemophilia) or false
@@ -2959,6 +3000,7 @@ if not next(svo.dict) then
     },
     hypochondria = {
       prompttag = "hypoch",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.hypochondria) or false
@@ -2989,6 +3031,7 @@ if not next(svo.dict) then
   -- smoke cures
     aeon = {
       prompttag = "ae",
+      treecures = true,
       smoke = {
         isadvisable = function()
           return (affs.aeon and codepaste.smoke_elm_pipe()) or false
@@ -3034,6 +3077,7 @@ if not next(svo.dict) then
     },
     hellsight = {
       prompttag = "hell",
+      treecures = true,
       smoke = {
         isadvisable = function()
           return (affs.hellsight and not affs.inquisition and codepaste.smoke_valerian_pipe()) or false
@@ -3072,6 +3116,7 @@ if not next(svo.dict) then
     },
     deadening = {
       prompttag = "dea",
+      treecures = true,
       smoke = {
         isadvisable = function()
           return (affs.deadening and codepaste.smoke_elm_pipe()) or false
@@ -3140,6 +3185,7 @@ if not next(svo.dict) then
     },
     tension = {
       prompttag = "ten",
+      treecures = true,
       smoke = {
         isadvisable = function()
           return (affs.tension and codepaste.smoke_elm_pipe()) or false
@@ -3174,6 +3220,7 @@ if not next(svo.dict) then
     -- valerian cures
     slickness = {
       prompttag = "sli",
+      treecures = true,
       -- svof cures slickness on herb or smoke, whichever balance is free,
       -- each at its own place in that balance's list. Serverside keeps one
       -- priority per affliction and picks bloodroot or valerian itself, so
@@ -3228,6 +3275,7 @@ if not next(svo.dict) then
     },
     disloyalty = {
       prompttag = "disl",
+      treecures = true,
       smoke = {
         isadvisable = function()
           return (affs.disloyalty and codepaste.smoke_valerian_pipe()) or false
@@ -3261,6 +3309,7 @@ if not next(svo.dict) then
     },
     manaleech = {
       prompttag = "manal",
+      treecures = true,
       smoke = {
         isadvisable = function()
           return (affs.manaleech and codepaste.smoke_valerian_pipe()) or false
@@ -3753,6 +3802,7 @@ if not next(svo.dict) then
     },
     crippledrightleg = {
       prompttag = "rl1",
+      treecures = true,
       gamename = 'brokenrightleg',
       salve = {
         isadvisable = function()
@@ -3958,6 +4008,7 @@ if not next(svo.dict) then
     },
     crippledleftleg = {
       prompttag = "ll1",
+      treecures = true,
       gamename = 'brokenleftleg',
       salve = {
         isadvisable = function()
@@ -4215,6 +4266,7 @@ if not next(svo.dict) then
     },
     crippledleftarm = {
       prompttag = "la1",
+      treecures = true,
       gamename = 'brokenleftarm',
       salve = {
         isadvisable = function()
@@ -4412,6 +4464,7 @@ if not next(svo.dict) then
     },
     crippledrightarm = {
       prompttag = "ra1",
+      treecures = true,
       gamename = 'brokenrightarm',
       salve = {
         isadvisable = function()
@@ -4519,6 +4572,7 @@ if not next(svo.dict) then
     },
     slashedthroat = {
       prompttag = "lac1",
+      treecures = true,
       salve = {
         isadvisable = function()
           return (affs.slashedthroat) or false
@@ -4859,6 +4913,7 @@ if not next(svo.dict) then
   -- salve cures
     anorexia = {
       prompttag = "ano",
+      treecures = true,
       salve = {
         isadvisable = function()
           return (affs.anorexia and not svo.doingaction'anorexia') or false
@@ -4922,6 +4977,7 @@ if not next(svo.dict) then
     -- Burning, as one counted affliction: see codepaste.add_burn
     ablaze = {
       prompttag = "abl",
+      treecures = true,
       gamename = 'burning',
       count = 0,
       onservereignore = function()
@@ -5018,6 +5074,7 @@ if not next(svo.dict) then
     },
     selarnia = {
       prompttag = "sel",
+      treecures = true,
       salve = {
         isadvisable = function()
           return (affs.selarnia) or false
@@ -5055,6 +5112,7 @@ if not next(svo.dict) then
     },
     itching = {
       prompttag = "itch",
+      treecures = true,
       salve = {
         isadvisable = function()
           return (affs.itching) or false
@@ -5091,6 +5149,7 @@ if not next(svo.dict) then
     },
     stuttering = {
       prompttag = "stut",
+      treecures = true,
       salve = {
         isadvisable = function()
           return (affs.stuttering and not affs.tonguetied and not svo.doingaction('stuttering')) or false
@@ -5454,6 +5513,7 @@ if not next(svo.dict) then
   
     shivering = {
       prompttag = "shiv",
+      treecures = true,
       salve = {
         isadvisable = function()
           return (affs.shivering and not affs.frozen and not affs.hypothermia) or false
@@ -5494,6 +5554,7 @@ if not next(svo.dict) then
     },
     frozen = {
       prompttag = "frz",
+      treecures = true,
       salve = {
         isadvisable = function()
           return (affs.frozen and not affs.hypothermia) or false
@@ -5537,6 +5598,7 @@ if not next(svo.dict) then
   -- purgatives
     voyria = {
       prompttag = "voy",
+      treecures = true,
       purgative = {
         isadvisable = function()
           return not affs.latency and ((affs.voyria) or false)
@@ -5654,6 +5716,7 @@ if not next(svo.dict) then
     },
     fear = {
       prompttag = "fear",
+      treecures = true,
       misc = {
         isadvisable = function()
           return (affs.fear and not affs.horror and not svo.doingaction('fear')) or false
@@ -5665,6 +5728,9 @@ if not next(svo.dict) then
         onstart = function() send('compose', conf.commandecho) end
       },
       focus = {
+        -- the game cures fear with compose, so svof never focuses for it, and
+        -- dict_setup leaves it out of empty.focuscurables
+        disabled = true,
         isadvisable = function()
           return false
           --[[return (affs.fear and
@@ -6505,6 +6571,7 @@ if not next(svo.dict) then
     },
     blackout = {
       prompttag = "",
+      treecures = true,
       waitingfor = {
         customwait = 60,
   
@@ -6589,6 +6656,7 @@ if not next(svo.dict) then
     },
     unknownany = {
       prompttag = "?",
+      treecures = true,
       count = 0,
       reckhp = false, reckmana = false,
       waitingfor = {
@@ -6665,6 +6733,7 @@ if not next(svo.dict) then
     },
     unknownmental = {
       prompttag = "?",
+      treecures = true,
       count = 0,
       reckhp = false, reckmana = false,
       focus = {
@@ -6807,6 +6876,7 @@ if not next(svo.dict) then
     },
     unknowncrippledarm = {
       prompttag = "uwna",
+      treecures = true,
       count = 0,
       salve = {
         uncurable = true,
@@ -6861,6 +6931,7 @@ if not next(svo.dict) then
     },
     unknowncrippledleg = {
       prompttag = "uwnl",
+      treecures = true,
       count = 0,
       salve = {
         uncurable = true,
@@ -8309,6 +8380,7 @@ if not next(svo.dict) then
     },
     phlogistication = {
       prompttag = "phlog",
+      treecures = true,
       waitingfor = {
         customwait = 999, -- time increases
   
@@ -8842,6 +8914,7 @@ if not next(svo.dict) then
     },
     depression = {
       prompttag = "dep",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.depression or false
@@ -8868,6 +8941,7 @@ if not next(svo.dict) then
     },
     parasite = {
       prompttag = "prs",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.parasite or false
@@ -8894,6 +8968,7 @@ if not next(svo.dict) then
     },
     retribution = {
       prompttag = "reb",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.retribution or false
@@ -8920,6 +8995,7 @@ if not next(svo.dict) then
     },
     shadowmadness = {
       prompttag = "sham",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.shadowmadness or false
@@ -8946,6 +9022,7 @@ if not next(svo.dict) then
     },
     timeloop = {
       prompttag = "tlp",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.timeloop or false
@@ -9256,6 +9333,7 @@ if not next(svo.dict) then
     },
     unweavingspirit = {
       prompttag = "uwS",
+      treecures = true,
       count = 0,
       name = 'unweavingspirit',
       gamename = 'unweavingspirit',
@@ -9369,6 +9447,7 @@ if not next(svo.dict) then
     
     mycalium = {
       prompttag = "myc",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.mycalium or false
@@ -9396,6 +9475,7 @@ if not next(svo.dict) then
     
     flushings = {
       prompttag = "flsh",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.flushings or false
@@ -9423,6 +9503,7 @@ if not next(svo.dict) then
   
     rebbies = {
       prompttag = "rebb",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.rebbies or false
@@ -9450,6 +9531,7 @@ if not next(svo.dict) then
     
     sandfever = {
       prompttag = "sndf",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.sandfever or false
@@ -9477,6 +9559,7 @@ if not next(svo.dict) then
     
     pyramides = {
       prompttag = "pyr",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.pyramides or false
@@ -9566,6 +9649,7 @@ if not next(svo.dict) then
   
     indifference = {
       prompttag = "indif",
+      treecures = true,
       herb = {
         isadvisable = function()
           return affs.indifference or false
@@ -9650,6 +9734,7 @@ if not next(svo.dict) then
     },
     earworm = {
       prompttag = "ear",
+      treecures = true,
       smoke = {
         isadvisable = function()
           return (affs.earworm and codepaste.smoke_elm_pipe()) or false
@@ -9687,6 +9772,7 @@ if not next(svo.dict) then
     -- conf.focuswithfulminated decides whether to risk, in svo.check_focus.
     fulminated = {
       prompttag = "ful",
+      treecures = true,
       herb = {
         isadvisable = function()
           return (affs.fulminated and
@@ -15982,6 +16068,22 @@ function svo.dict_setup()
     end
   end
   for _, list in pairs(empty.herb_affs) do table.sort(list) end
+
+  -- what a random cure (tree, shrugging, panacea, dragonheal) and a focus can
+  -- cure, off the entries too: treecures on the entry, and a focus block that
+  -- isn't disabled. Emptied in place, since svo.treecurables and
+  -- svo.focuscurables are these same tables
+  local tree, focus = empty.treecurables, empty.focuscurables
+  for i = #tree, 1, -1 do tree[i] = nil end
+  for i = #focus, 1, -1 do focus[i] = nil end
+  for action, entry in pairs(svo.dict) do
+    if type(entry) == 'table' then
+      if entry.treecures == true then tree[#tree+1] = action end
+      if type(entry.focus) == 'table' and not entry.focus.disabled then focus[#focus+1] = action end
+    end
+  end
+  table.sort(tree)
+  table.sort(focus)
 
   -- we don't want stuff in svo.dict.lovers.map!
   svo.dict.lovers.map = {}
