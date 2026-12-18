@@ -400,9 +400,9 @@ def compare(data):
     file's own docstring says to do - wrote that difference in and turned the
     gate green with seven herb comparisons gone. collect()'s floors already
     refused; these do the same now."""
-    # whole (the full body of each entry) is read for the treecures marks and the entry floor in
-    # collect() and nothing here needs it any more - the comparison that did
-    # went with afflist.
+    # whole (the full body of each entry) is read for the treecures marks and
+    # the entry floor in collect() and nothing here needs it any more - the
+    # comparison that did went with afflist.
     bals, _, literals, EMPTY, TRIG = data
     diffs, out, broken = [], [], []
 
@@ -464,7 +464,7 @@ def compare(data):
     if len(focus_blocks) < FOCUS_BLOCK_FLOOR:
         broken.append("read only %d focus blocks, expected at least %d"
                       % (len(focus_blocks), FOCUS_BLOCK_FLOOR))
-    off = set()
+    off = []
     for n in sorted(focus_blocks):
         # Comments out first: fear's real condition sits commented out beneath
         # a bare `return false`, so raw text reads a disabled block as live.
@@ -473,7 +473,7 @@ def compare(data):
         never = bool(m and m.group(1).split() == ["return", "false"])
         marked = bool(re.search(r"^ +disabled = true,", cond, re.M))
         if marked:
-            off.add(n)
+            off.append(n)
         if never != marked:
             broken.append("%s's focus block %s" % (n, (
                 "can never run and isn't marked disabled = true, so "
@@ -483,7 +483,7 @@ def compare(data):
     out.append("")
     out.append("  empty.focuscurables is derived by dict_setup: %d focus blocks, "
                "%d disabled (%s)"
-               % (len(focus_blocks), len(off), ", ".join(sorted(off))))
+               % (len(focus_blocks), len(off), ", ".join(off)))
 
     # a name written into either list by hand would be emptied away
     for listname in ("treecurables", "focuscurables"):

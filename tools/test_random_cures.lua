@@ -49,7 +49,7 @@ local HANDLERS = FOCUS:gsub("unknownmental ", ""):gsub("epilepsy ", "epilepsy fe
 
 local function joined(t) return table.concat(t, " ") end
 
-local function has(t, name)
+local function count(t, name)
   local n = 0
   for _, v in ipairs(t) do if v == name then n = n + 1 end end
   return n
@@ -89,10 +89,10 @@ do -- afflictions a player defines
   eq(svo.afflictions.register("itchy", spec), true, "one a random cure takes registers")
   eq(svo.afflictions.register("stuck", { cures = "Eat Kelp / Eat Aurum", gain = { "You feel stuck." }, norandomcure = true }),
     true, "and one none takes")
-  eq(has(svo.treecurables, "itchy"), 1, "the first is on the tree list")
-  eq(has(svo.treecurables, "stuck"), 0, "the second isn't")
+  eq(count(svo.treecurables, "itchy"), 1, "the first is on the tree list")
+  eq(count(svo.treecurables, "stuck"), 0, "the second isn't")
   svo.dict_setup()
-  eq(has(svo.treecurables, "itchy"), 1, "and it stays when dict_setup runs again")
+  eq(count(svo.treecurables, "itchy"), 1, "and it stays when dict_setup runs again")
   svo.afflictions.unregister("itchy")
   svo.afflictions.unregister("stuck")
   eq(joined(svo.treecurables), TREE, "and it leaves when it's taken out")
