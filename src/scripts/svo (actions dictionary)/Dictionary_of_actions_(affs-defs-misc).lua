@@ -543,6 +543,8 @@ if not next(svo.dict) then
   svo.dict = {
     -- (string) what serverside calls this by - names can be different as they were revealed years after Svof was made
     gamename = nil,
+    -- (string or false) what GMCP calls an affliction, when that's neither its gamename nor svof's name; false when GMCP never reports it
+    gmcp = nil,
     onservereignore = nil, -- (function) a function which'll return true if this needs to be ignored serverside
     healhealth = {
       description = "heals health with health or moss/potash",
@@ -3670,6 +3672,7 @@ if not next(svo.dict) then
     },
     parestolegs = {
       prompttag = "paresL",
+      gmcp = false,
       salve = {
         uncurable = true,
   
@@ -4065,6 +4068,7 @@ if not next(svo.dict) then
     },
     parestoarms = {
       prompttag = "paresA",
+      gmcp = false,
       salve = {
         uncurable = true,
   
@@ -5407,6 +5411,7 @@ if not next(svo.dict) then
     },
     blindaff = {
       prompttag = "blind",
+      gmcp = false,
       gamename = 'blind',
       onservereignore = function()
         return (svo.defdefup[svo.defs.mode].blind or svo.defkeepup[svo.defs.mode].blind)
@@ -5469,6 +5474,7 @@ if not next(svo.dict) then
     },
     deafaff = {
       prompttag = "deaf",
+      gmcp = false,
       gamename = 'deaf',
       onservereignore = function()
         return (svo.defdefup[svo.defs.mode].deaf or svo.defkeepup[svo.defs.mode].deaf)
@@ -5647,6 +5653,7 @@ if not next(svo.dict) then
     lovers = {
       noserverprio = true,
       prompttag = "lust",
+      gmcp = false,
       map = {},
       tempmap = {},
       physical = {
@@ -5771,6 +5778,7 @@ if not next(svo.dict) then
     },
     sleep = {
       prompttag = "asl",
+      gmcp = 'sleeping',
       misc = {
         isadvisable = function()
           return (affs.sleep and
@@ -5830,6 +5838,7 @@ if not next(svo.dict) then
     },
     bleeding = {
       prompttag = "bld",
+      gmcp = false,
       count = 0,
       -- affs.bleeding.spammingbleed is used to throttle bleed spamming so it doesn't get out of control
       misc = {
@@ -6662,6 +6671,7 @@ if not next(svo.dict) then
     },
     unknownany = {
       prompttag = "?",
+      gmcp = false,
       treecures = true,
       count = 0,
       reckhp = false, reckmana = false,
@@ -6739,6 +6749,7 @@ if not next(svo.dict) then
     },
     unknownmental = {
       prompttag = "?",
+      gmcp = false,
       treecures = true,
       count = 0,
       reckhp = false, reckmana = false,
@@ -6823,6 +6834,7 @@ if not next(svo.dict) then
     },
     unknowncrippledlimb = {
       prompttag = "uwcrip",
+      gmcp = false,
       count = 0,
       salve = {
         uncurable = true,
@@ -6882,6 +6894,7 @@ if not next(svo.dict) then
     },
     unknowncrippledarm = {
       prompttag = "uwna",
+      gmcp = false,
       treecures = true,
       count = 0,
       salve = {
@@ -6937,6 +6950,7 @@ if not next(svo.dict) then
     },
     unknowncrippledleg = {
       prompttag = "uwnl",
+      gmcp = false,
       treecures = true,
       count = 0,
       salve = {
@@ -6992,6 +7006,7 @@ if not next(svo.dict) then
     },
     unknowncure = {
       prompttag = "uc",
+      gmcp = false,
       count = 0,
       waitingfor = {
         customwait = 999,
@@ -7161,6 +7176,7 @@ if not next(svo.dict) then
     },
     hoisted = {
       prompttag = "hoist",
+      gmcp = false,
       misc = {
         dontbatch = true,
         uncurable = true,
@@ -7367,6 +7383,7 @@ if not next(svo.dict) then
   
     -- anti-illusion checks, grouped by symptom similarity
     checkslows = {
+      gmcp = false,
       misc = {
         uncurable = true,
   
@@ -7445,6 +7462,7 @@ if not next(svo.dict) then
     },
   
     checkanorexia = {
+      gmcp = false,
       misc = {
         uncurable = true,
   
@@ -7483,6 +7501,7 @@ if not next(svo.dict) then
     },
   
     checkparalysis = {
+      gmcp = false,
       description = "anti-illusion check for paralysis",
       misc = {
         uncurable = true,
@@ -7536,6 +7555,7 @@ if not next(svo.dict) then
     },
   
     checkimpatience = {
+      gmcp = false,
       misc = {
         uncurable = true,
   
@@ -7592,6 +7612,7 @@ if not next(svo.dict) then
     },
   
     checkasthma = {
+      gmcp = false,
       misc = {
         uncurable = true,
   
@@ -7687,6 +7708,7 @@ if not next(svo.dict) then
     },
   
     checkhypersomnia = {
+      gmcp = false,
       description = "anti-illusion check for hypersomnia",
       misc = {
         uncurable = true,
@@ -7726,6 +7748,7 @@ if not next(svo.dict) then
     },
   
     checkstun = {
+      gmcp = false,
       templifevision = false, -- stores the lifevision actions that will be wiped until confirmed
       tempactions = false, -- stores the actions queue items that will be wiped until confirmed
       time = 0,
@@ -7795,6 +7818,7 @@ if not next(svo.dict) then
     },
   
     checkwrithes = {
+      gmcp = false,
       misc = {
         uncurable = true,
   
@@ -7913,6 +7937,7 @@ if not next(svo.dict) then
     -- uncurable
     stun = {
       prompttag = "stun",
+      gmcp = false,
       waitingfor = {
         customwait = 1,
   
@@ -7996,6 +8021,7 @@ if not next(svo.dict) then
     },
     swellskin = { -- eating any herb cures it
       prompttag = "swsk",
+      gmcp = 'homunculusmercury',
       waitingfor = {
         customwait = 999,
   
@@ -8331,6 +8357,7 @@ if not next(svo.dict) then
     },
     lullaby = {
       prompttag = "lull",
+      gmcp = false,
       waitingfor = {
         customwait = 45, -- takes 45s
   
@@ -8360,6 +8387,7 @@ if not next(svo.dict) then
     },
     corrupted = {
       prompttag = "corr",
+      gmcp = 'corruption',
       waitingfor = {
         customwait = 999, -- time increases
   
@@ -8386,6 +8414,7 @@ if not next(svo.dict) then
     },
     phlogistication = {
       prompttag = "phlog",
+      gmcp = 'phlogisticated',
       treecures = true,
       waitingfor = {
         customwait = 999, -- time increases
@@ -8416,6 +8445,7 @@ if not next(svo.dict) then
     },
     vitrification = {
       prompttag = "vitri",
+      gmcp = 'vitrified',
       waitingfor = {
         customwait = 999,
   
@@ -8446,6 +8476,7 @@ if not next(svo.dict) then
   
     icing = {
       prompttag = "ice",
+      gmcp = 'icefisted',
       waitingfor = {
         customwait = 15, -- AFFLICTION SHOW's default time
   
@@ -8592,6 +8623,7 @@ if not next(svo.dict) then
     },
     voided = {
       prompttag = "void",
+      gmcp = 'voidfisted',
       waitingfor = {
         customwait = 20, -- lasts 20s tops, 15s in some stances. out-times multiple pommelstrikes
   
@@ -8669,6 +8701,7 @@ if not next(svo.dict) then
     },
     galed = {
       prompttag = "gale",
+      gmcp = 'airfisted',
       waitingfor = {
         customwait = 15, -- AFFLICTION SHOW's default time
   
@@ -8698,6 +8731,7 @@ if not next(svo.dict) then
     },
     rixil = {
       prompttag = "rix",
+      gmcp = 'weakenedmind',
       -- will double the cooldown period of the next focus ability.
       waitingfor = {
         customwait = 999,
@@ -8731,6 +8765,7 @@ if not next(svo.dict) then
     },
     hecate = {
       prompttag = "hec",
+      gmcp = 'hecatecurse',
       waitingfor = {
         customwait = 22, -- seems to last at least 18s per log
   
@@ -8766,6 +8801,7 @@ if not next(svo.dict) then
     },
     palpatar = {
       prompttag = "palp",
+      gmcp = 'palpatarfeed',
       waitingfor = {
         customwait = 999,
   
@@ -8799,6 +8835,7 @@ if not next(svo.dict) then
     -- extends tree balance by 10s now
     ninkharsag = {
       prompttag = "nkh",
+      gmcp = 'slimeobscure',
       waitingfor = {
         customwait = 60, -- it lasts a minute
   
@@ -8846,6 +8883,7 @@ if not next(svo.dict) then
     },
     cadmus = {
       prompttag = "cad",
+      gmcp = 'cadmuscurse',
       -- focusing will give one of: lethargy, clumsiness, haemophilia, healthleech, sensitivity, darkshade
       waitingfor = {
         customwait = 999,
@@ -8880,6 +8918,7 @@ if not next(svo.dict) then
     },
     stain = {
       prompttag = "sta",
+      gmcp = 'demonstain',
       waitingfor = {
         customwait = 60*2+20, -- lasts 2min, but varies, so let's go with 140s
   
@@ -9152,6 +9191,7 @@ if not next(svo.dict) then
     },
     paradox = {
       prompttag = "para",
+      gmcp = false,
       count = 0,
       blocked_herb = "",
       boosted = {
@@ -9400,6 +9440,7 @@ if not next(svo.dict) then
     },
     retardation = {
       prompttag = "ret",
+      gmcp = false,
       waitingfor = {
         isadvisable = function()
           return false
@@ -9623,6 +9664,7 @@ if not next(svo.dict) then
   
     latency = {
       prompttag = "laten",
+      gmcp = false,
       waitingfor = {
         customwait = 13,
   
@@ -10342,6 +10384,7 @@ if not next(svo.dict) then
       },
     },
     insomnia = {
+      gmcp = false,
       herb = {
         def = true,
   
@@ -11141,184 +11184,32 @@ if not next(svo.dict) then
         oncompleted = function() defences.lost('shield') end
       }
     },
+    -- the game's name for each affliction -> svof's. Every entry with an aff
+    -- block puts itself here once the dictionary is built; these are only the
+    -- GMCP names svof leaves out on purpose. insomnia is read from the
+    -- defence feed
     sstosvoa = {
-      addiction = 'addiction',
-      aeon = 'aeon',
-      agoraphobia = 'agoraphobia',
-      airfisted = 'galed',
-      amnesia = 'amnesia',
-      anorexia = 'anorexia',
-      asthma = 'asthma',
-      blackout = 'blackout',
       blindness = false,
-      blistered = 'blistered',
-      bound = 'bound',
-      brokenleftarm = 'crippledleftarm',
-      brokenleftleg = 'crippledleftleg',
-      brokenrightarm = 'crippledrightarm',
-      brokenrightleg = 'crippledrightleg',
       bruisedribs = false,
-      burning = 'ablaze',
-      cadmuscurse = 'cadmus',
-      calcifiedskull = 'calcifiedskull',
-      calcifiedtorso = 'calcifiedtorso',
-      claustrophobia = 'claustrophobia',
-      clumsiness = 'clumsiness',
-      concussion = 'concussion',
-      condemned = 'condemned',
       conflagration = false,
-      confusion = 'confusion',
-      constricted = 'constricted',
-      corruption = 'corrupted',
-      crackedribs = 'crackedribs',
-      crescendo = 'crescendo',
-      crushedthroat = 'crushedthroat',
-      daeggerimpale = 'daeggerimpale',
-      damagedhead = 'damagedhead',
-      damagedleftarm = 'mangledleftarm',
-      damagedleftleg = 'mangledleftleg',
-      damagedrightarm = 'mangledrightarm',
-      damagedrightleg = 'mangledrightleg',
-      darkshade = 'darkshade',
       dazed = false,
       dazzled = false,
-      deadening = 'deadening',
       deafness = false,
-      deepsleep = 'deepsleep',
-      degenerate = 'degenerate',
-      dehydrated = 'dehydrated',
-      dementia = 'dementia',
-      demonstain = 'stain',
-      depression = 'depression',
-      deteriorate = 'deteriorate',
-      disloyalty = 'disloyalty',
-      disrupted = 'disrupt',
-      dissonance = 'dissonance',
-      dizziness = 'dizziness',
-      earworm = 'earworm',
       enlightenment = false,
-      enmesh = 'enmesh',
-      ensorcelled = 'ensorcelled',
-      entangled = 'roped',
       entropy = false,
-      epilepsy = 'epilepsy',
-      fear = 'fear',
-      flamefisted = 'flamefisted',
-      flushings = 'flushings',
-      frozen = 'frozen',
-      fulminated = 'fulminated',
-      generosity = 'generosity',
-      guilt = 'guilt',
-      haemophilia = 'haemophilia',
-      hallucinations = 'hallucinations',
-      hamstrung = 'hamstring',
-      hatred = 'hatred',
-      healthleech = 'healthleech',
-      heartseed = 'heartseed',
-      hecatecurse = 'hecate',
-      hellsight = 'hellsight',
       hindered = false,
-      homunculusmercury = 'swellskin',
-      horror = 'horror',
-      hypersomnia = 'hypersomnia',
-      hypochondria = 'hypochondria',
-      hypothermia = 'hypothermia',
-      icefisted = 'icing',
-      impaled = 'impale',
-      impatience = 'impatience',
-      indifference = 'indifference',
-      inquisition = 'inquisition',
       insomnia = false,
       internalbleeding = false,
       isolation = false,
-      itching = 'itching',
-      justice = 'justice',
       kaisurge = false,
-      laceratedthroat = 'laceratedthroat',
       lapsingconsciousness = false,
-      latched = 'latched',
-      lethargy = 'lethargy',
-      loneliness = 'loneliness',
-      lovers = 'inlove',
-      manaleech = 'manaleech',
-      mangledhead = 'mangledhead',
-      mangledleftarm = 'mutilatedleftarm',
-      mangledleftleg = 'mutilatedleftleg',
-      mangledrightarm = 'mutilatedrightarm',
-      mangledrightleg = 'mutilatedrightleg',
-      masochism = 'masochism',
-      mildtrauma = 'mildtrauma',
       mindclamp = false,
-      mindravaged = 'mindravaged',
-      mycalium = 'mycalium',
-      nausea = 'illness',
-      numbedleftarm = 'numbedleftarm',
-      numbedrightarm = 'numbedrightarm',
-      pacified = 'pacifism',
-      palpatarfeed = 'palpatar',
-      paralysis = 'paralysis',
-      paranoia = 'paranoia',
-      parasite = 'parasite',
-      peace = 'peace',
       penitence = false,
       petrified = false,
-      phlogisticated = 'phlogistication',
-      pinshot = 'pinshot',
-      prone = 'prone',
-      pressure = 'pressure',
-      pyramides = 'pyramides',
-      pyre = 'pyre',
-      rebbies = 'rebbies',
-      recklessness = 'recklessness',
-      retribution = 'retribution',
-      revealed = 'revealed',
-      sandfever = 'sandfever',
-      scalded = 'scalded',
       scrambledbrains = false,
-      scytherus = 'relapsing',
-      selarnia = 'selarnia',
-      sensitivity = 'sensitivity',
-      serioustrauma = 'serioustrauma',
-      shadowmadness = 'shadowmadness',
-      shivering = 'shivering',
-      shyness = 'shyness',
       silver = false,
-      skullfractures = 'skullfractures',
-      slashedthroat = 'slashedthroat',
-      sleeping = 'sleep',
-      slickness = 'slickness',
-      slimeobscure = 'ninkharsag',
-      snared = 'snared',
-      spiritburn = 'spiritburn',
-      stupidity = 'stupidity',
-      stuttering = 'stuttering',
-      temperedcholeric = 'cholerichumour',
-      temperedmelancholic = 'melancholichumour',
-      temperedphlegmatic = 'phlegmatichumour',
-      temperedsanguine = 'sanguinehumour',
-      tenderskin = 'tenderskin',
-      timeflux = 'timeflux',
-      timeloop = 'timeloop',
-      tension = 'tension',
-      tonguetied = 'tonguetied',
-      torntendons = 'torntendons',
-      transfixation = 'transfixed',
       trueblind = false,
-      unconsciousness = 'unconsciousness',
-      unweavingbody = 'unweavingbody',
-      unweavingmind = 'unweavingmind',
-      unweavingspirit = 'unweavingspirit',
-      vertigo = 'vertigo',
-      vinewreathed = 'vinewreathed',
       vitiated = false,
-      vitrified = 'vitrification',
-      voidfisted = 'voided',
-      voyria = 'voyria',
-      weakenedmind = 'rixil',
-      weariness = 'weakness',
-      webbed = 'webbed',
-      whisperingmadness = 'madness',
-      wristfractures = 'wristfractures'
     },
     sstosvod = {
       acrobatics = 'acrobatics',
@@ -14857,6 +14748,7 @@ if not next(svo.dict) then
   if svo.haveskillset('metamorphosis') then
     svo.dict.cantmorph = {
       prompttag = "nomorph",
+      gmcp = false,
       waitingfor = {
         customwait = 30,
   
@@ -15314,6 +15206,17 @@ if not next(svo.dict) then
     }
   
   end --end of defs
+
+  -- GMCP knows an affliction by gmcp, else by the gamename serverside takes,
+  -- else by svof's own name, and never reports one marked gmcp = false. Here,
+  -- as the dictionary is built, so one kept from before a reinstall, with a
+  -- player's own afflictions in it, isn't mapped again, and last, so a class's
+  -- own afflictions are mapped too
+  for name, entry in pairs(svo.dict) do
+    if type(entry) == 'table' and type(entry.aff) == 'table' and entry.gmcp ~= false then
+      svo.dict.sstosvoa[entry.gmcp or entry.gamename or name] = name
+    end
+  end
 end
 -- shortcut function to help create a dict action for a defence
 -- 'which' is the Svof defence name, use the same name in the 'Defences' script

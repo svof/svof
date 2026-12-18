@@ -51,8 +51,8 @@ local function entry(name)
   return dict:sub(s, e)
 end
 
-local sstosvoa = dict:match("\n    sstosvoa = {\n(.-)\n    },") or ""
-local function mapped(gmcp) return sstosvoa:match("\n      " .. gmcp .. " = ([^\n]-),\n") end
+local sstosvoa = dofile("tools/svof_world.lua").new().svo.dict.sstosvoa
+local function mapped(gmcp) return sstosvoa[gmcp] end
 
 -- enmesh
 local enmesh = entry("enmesh") or ""
@@ -60,8 +60,8 @@ check("enmesh has an entry", enmesh ~= "", true)
 check("enmesh waits the game's default time", enmesh:match("customwait = (%d+)"), "6")
 check("enmesh's wait running out ends it", enmesh:find("ontimeout = function()\n          svo.rmaff('enmesh')", 1, true) ~= nil, true)
 check("enmesh is not writhed", enmesh:find("writhe", 1, true), nil)
-check("GMCP's enmesh is svof's", mapped("enmesh"), "'enmesh'")
-check("GMCP's entangled is still roped", mapped("entangled"), "'roped'")
+check("GMCP's enmesh is svof's", mapped("enmesh"), "enmesh")
+check("GMCP's entangled is still roped", mapped("entangled"), "roped")
 
 local main = read_file(MAIN)
 local hit = main:match("\nfunction svo%.valid%.enmesh_hit%(%)\n(.-)\nend\n") or ""
@@ -95,7 +95,7 @@ for _, t in ipairs({
 end
 
 -- homunculusmercury
-check("GMCP's homunculusmercury is svof's swellskin", mapped("homunculusmercury"), "'swellskin'")
+check("GMCP's homunculusmercury is svof's swellskin", mapped("homunculusmercury"), "swellskin")
 check("svof has a swellskin entry", entry("swellskin") ~= nil, true)
 
 -- constricted, snared and vinewreathed: time-cured, with the default times,
@@ -111,7 +111,7 @@ for _, t in ipairs({
   check(name .. " waits the game's default time", body:match("customwait = (%d+)"), tostring(t[2]))
   check(name .. "'s wait running out ends it", body:find("ontimeout = function()\n          svo.rmaff('" .. name .. "')", 1, true) ~= nil, true)
   check(name .. " is not writhed", body:find("writhe", 1, true), nil)
-  check("GMCP's " .. name .. " is svof's", mapped(name), "'" .. name .. "'")
+  check("GMCP's " .. name .. " is svof's", mapped(name), name)
   check("svo.valid." .. name .. "_woreoff is generated", afflist:find("'" .. name .. "'", 1, true) ~= nil, true)
   for _, tr in ipairs({
     { "svo " .. name .. " woreoff", t[3], "svo.valid." .. name .. "_woreoff()" },
@@ -153,8 +153,8 @@ end
 -- so svof mustn't try to wake you, which sleep's misc action does
 local deepsleep = entry("deepsleep") or ""
 check("deepsleep has an entry", deepsleep ~= "", true)
-check("GMCP's deepsleep is svof's deepsleep", mapped("deepsleep"), "'deepsleep'")
-check("GMCP's sleeping is still sleep", mapped("sleeping"), "'sleep'")
+check("GMCP's deepsleep is svof's deepsleep", mapped("deepsleep"), "deepsleep")
+check("GMCP's sleeping is still sleep", mapped("sleeping"), "sleep")
 check("deepsleep has no action to wake", deepsleep:find("misc = {", 1, true), nil)
 check("nor a wait to time out", deepsleep:find("waitingfor", 1, true), nil)
 check("nor sends anything", deepsleep:find("send(", 1, true), nil)

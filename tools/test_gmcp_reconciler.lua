@@ -112,8 +112,6 @@ local RELAPSE_START_ANCHOR = "function svo.valid.proper_relapsing()"
 local RELAPSE_END_ANCHOR = "function svo.valid.relapsing_camus()"
 local VENOMS_START_ANCHOR = "local relapsed_venom = {"
 local VENOMS_END_ANCHOR = "\n-- Whether a relapse"
-local SSTOSVOA_START_ANCHOR = "    sstosvoa = {"
-local SSTOSVOA_END_ANCHOR = "    sstosvod = {"
 
 local function read_file(path)
   local f, err = io.open(path, "r")
@@ -461,11 +459,8 @@ print("extracted " .. #refusal_blocks .. " refusal trigger handlers and "
 local relapse_block = extract_between(read_file(TRIGGERS_SRC), TRIGGERS_SRC,
   RELAPSE_START_ANCHOR, RELAPSE_END_ANCHOR, false)
 local venoms_block = extract_between(source, SRC, VENOMS_START_ANCHOR, VENOMS_END_ANCHOR, false)
-local sstosvoa_block = extract_between(read_file(DICT_SRC), DICT_SRC,
-  SSTOSVOA_START_ANCHOR, SSTOSVOA_END_ANCHOR, false)
-print("extracted " .. #relapse_block .. " bytes of svo.valid.proper_relapsing, "
-  .. #venoms_block .. " of the relapsed venom table and "
-  .. #sstosvoa_block .. " of the dictionary's sstosvoa")
+print("extracted " .. #relapse_block .. " bytes of svo.valid.proper_relapsing and "
+  .. #venoms_block .. " of the relapsed venom table")
 
 -- Minimal stand-in for the Penlight OrderedMap that svo.lifevision.l is:
 -- iter() in insertion order, and a claim readable by its key.
@@ -2267,9 +2262,8 @@ end
 do
   local env, h, calls, svo = new_environment()
   load_block(venoms_block .. "\nsvo.relapsed_venom_under_test = relapsed_venom", env)
-  load_block("svo.sstosvoa_under_test = {\n" .. sstosvoa_block .. "}", env)
   local named = {}
-  for _, svoname in pairs(svo.sstosvoa_under_test.sstosvoa) do
+  for _, svoname in pairs(dofile("tools/svof_world.lua").new().svo.dict.sstosvoa) do
     if type(svoname) == 'string' then named[svoname] = true end
   end
   local count = 0
