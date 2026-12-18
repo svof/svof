@@ -344,6 +344,17 @@ def dict_cure_names(balance, cure_fields):
     return names, unreadable
 
 
+def dict_focus_names(src):
+    """The names the focus loop in Main_trigger_functions.lua generates for:
+    every entry with a focus block, but the one the loop leaves out by name,
+    which is read from its condition. Empty, and so below the floor, if that
+    condition changes shape."""
+    m = re.search(r"type\(entry\.focus\) == 'table' and name ~= '(\w+)' then", src)
+    if not m:
+        return set()
+    return {n for n, b in dict_balances().items() if "focus" in b} - {m.group(1)}
+
+
 # The loop header that feeds a generator from the dictionary.
 CURE_GROUPS_LOOP = re.compile(
     r"^for\s[^\n]*\bpairs\(\s*cure_groups\(\s*'(\w+)'\s*,\s*\{([^}]*)\}\s*\)\s*\)",
@@ -397,6 +408,9 @@ def collect_definitions():
                 unreadable += ["the %r family: the cure field is not a literal "
                                "table whose first item this can read - %s"
                                % (m.group(1), b) for b in bad]
+                continue
+            if m.group(1) == "focus_cured_":
+                prefixed[m.group(1)] |= dict_focus_names(src)
                 continue
             prefixed[m.group(1)] |= loop_names(src, m.start())
         for m in re.finditer(r"valid\[\s*(\w+)\s*\.\.\s*'(\w+)'\s*\]\s*=", src):
