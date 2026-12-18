@@ -86,7 +86,7 @@ NO_PRIORITY = {"aff", "gone", "waitingfor", "boosted", "weakened"}
 FIELDS = {
     "gamename":           "what serverside calls this",
     "gmcp":               "what GMCP calls an affliction, when that isn't its gamename or "
-                          "svof's name; false when GMCP never reports it",
+                          "svof's name; false when svof takes none from GMCP",
     "serverpriobalance":  "the balance whose place serverside gets, for an affliction on several",
     "prompttag":          "its tag in the @affs prompt tag",
     "treecures":          "a random cure can cure it: AFFLICTION SHOW's NoRandomCure is No",

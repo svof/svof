@@ -355,9 +355,9 @@ jobs:
         run: lua tools/test_random_cures.lua
 
       # Gate 1.9999912. What GMCP calls each affliction, off the entries
-      # (gmcp, gamename or svof's name): the names that differ, the
-      # afflictions GMCP doesn't report and the names svof leaves out, in
-      # every class. Runs the real loaders.
+      # (gmcp, gamename or svof's name): every name, the afflictions svof
+      # takes none for and the names it leaves out, in every class. Runs the
+      # real loaders.
       - name: test GMCP affliction names
         run: lua tools/test_gmcp_names.lua
 

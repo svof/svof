@@ -106,8 +106,7 @@ local SIMPLE_START_ANCHOR = "  local no_simple_handler = {"
 local SIMPLE_END_ANCHOR = "svo.valid.simplehoisted = function(name)"
 
 -- A toxic relapse: the real svo.valid.proper_relapsing, which marks the
--- paragraph, the table of what a relapse can bring back, and the
--- dictionary's sstosvoa that table has to agree with.
+-- paragraph, and the table of what a relapse can bring back.
 local RELAPSE_START_ANCHOR = "function svo.valid.proper_relapsing()"
 local RELAPSE_END_ANCHOR = "function svo.valid.relapsing_camus()"
 local VENOMS_START_ANCHOR = "local relapsed_venom = {"

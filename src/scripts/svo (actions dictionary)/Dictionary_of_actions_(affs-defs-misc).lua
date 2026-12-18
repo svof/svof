@@ -12,6 +12,11 @@
 
 -- To add an affliction:
 -- * add it in 'Dictionary of actions (affs-defs-misc)' in the dict table, with the appropriate functions and curing logic
+-- * say on the entry what GMCP calls it, unless that's svof's name for it:
+--     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
+--     gmcp = false        when svof takes it from something other than GMCP's
+--                         afflictions. Without this, svof refuses it as one GMCP
+--                         doesn't report
 -- * add the triggers for it (triggers section of the code editor). Each one names
 --   the affliction itself, so none of these needs a list edited anywhere:
 --     gaining it          svo.valid.simple<name>()      generated from the entry above
@@ -543,7 +548,7 @@ if not next(svo.dict) then
   svo.dict = {
     -- (string) what serverside calls this by - names can be different as they were revealed years after Svof was made
     gamename = nil,
-    -- (string or false) what GMCP calls an affliction, when that's neither its gamename nor svof's name; false when GMCP never reports it
+    -- (string or false) what GMCP calls an affliction, when that's neither its gamename nor svof's name; false when svof takes none from GMCP: it never reports it, or svof reads it from the defence feed
     gmcp = nil,
     onservereignore = nil, -- (function) a function which'll return true if this needs to be ignored serverside
     healhealth = {
@@ -11186,8 +11191,8 @@ if not next(svo.dict) then
     },
     -- the game's name for each affliction -> svof's. Every entry with an aff
     -- block puts itself here once the dictionary is built; these are only the
-    -- GMCP names svof leaves out on purpose. insomnia is read from the
-    -- defence feed
+    -- GMCP names svof leaves out on purpose. blindness, deafness and
+    -- insomnia are read from the defence feed
     sstosvoa = {
       blindness = false,
       bruisedribs = false,
@@ -15208,12 +15213,12 @@ if not next(svo.dict) then
   end --end of defs
 
   -- GMCP knows an affliction by gmcp, else by the gamename serverside takes,
-  -- else by svof's own name, and never reports one marked gmcp = false. Here,
+  -- else by svof's own name; svof takes none marked gmcp = false from it. Here,
   -- as the dictionary is built, so one kept from before a reinstall, with a
   -- player's own afflictions in it, isn't mapped again, and last, so a class's
   -- own afflictions are mapped too
   for name, entry in pairs(svo.dict) do
-    if type(entry) == 'table' and type(entry.aff) == 'table' and entry.gmcp ~= false then
+    if entry.aff and entry.gmcp ~= false then
       svo.dict.sstosvoa[entry.gmcp or entry.gamename or name] = name
     end
   end
