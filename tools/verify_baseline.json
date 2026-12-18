@@ -294,13 +294,18 @@
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority lines",
-      "digest": "17ebe9dd92c207ed",
+      "digest": "2b2d21116380443b",
       "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority lines [only in the package]"
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing priority spam limit",
       "digest": "0d35019022fec114",
       "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing priority spam limit [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Curing setting lines",
+      "digest": "c97df7b102ef2a8f",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Server-side commands/Curing setting lines [only in the package]"
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Server-side commands/Server pipe fill",
@@ -514,8 +519,8 @@
     },
     {
       "id": "count|Trigger|svo (aliases, triggers)|svo",
-      "digest": "faa768e6ce6f5a7d",
-      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2524 in merged"
+      "digest": "522b2fb5771c5645",
+      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2525 in merged"
     },
     {
       "id": "count|Trigger|svo (namedb)|Data Capture",
@@ -1139,7 +1144,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "40cc25f68c39780f",
+      "digest": "b9c8e2a23c6d5f58",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1174,7 +1179,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Curing skeleton|script",
-      "digest": "8447a744ec942d48",
+      "digest": "af87fc808ed0d6a0",
       "text": "Script   svo (curing skeleton, controllers, action system) Curing skeleton [script]"
     },
     {
@@ -1184,7 +1189,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "18f4b9aaa110b2f2",
+      "digest": "771e9b93d0304891",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1309,7 +1314,7 @@
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Config system|script",
-      "digest": "16351a4e69d0bb1d",
+      "digest": "a549e0ac25421944",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Config system [script]"
     },
     {
@@ -1449,7 +1454,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Setup|script",
-      "digest": "e59b23779775b254",
+      "digest": "4c1dc3f9d1e1081f",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Setup [script]"
     },
     {
