@@ -510,9 +510,11 @@ do
   check("the handler is given by the name it was connected under",
     line:find('block before_prompt_processing "check for recklessness"', 1, true), line)
   -- two handlers with no name put the names out of step with the handlers,
-  -- and one after them must not be given another's
+  -- and one after them must not be given another's: here 'one after' is
+  -- where check_recklessness's name would be
   local off = with_main("signals.before_prompt_processing:connect(function() end)\n"
-    .. "signals.before_prompt_processing:connect(function() end)\n" .. connected)
+    .. "signals.before_prompt_processing:connect(function() end)\n" .. connected
+    .. "\nsignals.before_prompt_processing:connect(function() end, 'one after')")
   line = off.describe("recklessness")["recklessness.onremoved"] or ""
   check("a handler whose name can't be told is fn, not another's name",
     line:find("block before_prompt_processing fn", 1, true), line)
@@ -522,9 +524,8 @@ do
   -- install's handlers have names too, and one never connected to a signal
   -- has nothing to block there
   local function blocking(what)
-    return patched({ { "recklessness",
-      "        signals.before_prompt_processing:block(svo.valid.check_recklessness)\n",
-      "        signals.before_prompt_processing:block(svo.valid.check_recklessness)\n        " .. what .. "\n" } })
+    local blocks = "        signals.before_prompt_processing:block(svo.valid.check_recklessness)\n"
+    return patched({ { "recklessness", blocks, blocks .. "        " .. what .. "\n" } })
   end
   local line = blocking("signals.gmcpcharitemslist:block(svo.install.checkinvgmcp)")
     .describe("recklessness")["recklessness.onremoved"] or ""
