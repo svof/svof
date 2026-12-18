@@ -12,7 +12,8 @@ empty.treecurables.
 
 The four handler families are derived now and no longer among them - what is
 left is *Empty cure handling*, which records what a cure that cured nothing
-rules out, and which cannot be derived from anything else. The two cure-line
+rules out. Its tree, focus and herb lists are filled from the entries by
+dict_setup, and its other handlers are still written by hand. The two cure-line
 maps in *Main trigger functions* are derived from the entries too, so nothing
 is compared there; this confirms the derivation is still in place and that
 neither map has become a literal again.
@@ -272,19 +273,6 @@ def quoted(text):
     return [m.group(2) for m in re.finditer(r"(['\"])(\w+)\1", text)]
 
 
-def names_in(src, pattern):
-    """Names inside the table the pattern opens.
-
-    Brace-walks from the match. A greedy regex here runs past the closing brace
-    and absorbs whatever table comes next, which is how an earlier pass over
-    this same source over-counted.
-    """
-    m = re.search(pattern, src)
-    if not m:
-        return []
-    return quoted(brace_body(src, src.index("{", m.start())))
-
-
 TRIGGERS = os.path.join(REPO, "src", "triggers")
 
 
@@ -322,7 +310,6 @@ def tree_trigger_names():
 FLOORS = {
     "treecurables": 60,
     "tree triggers": 60,
-    "focuscurables": 12,
 }
 FOCUS_BLOCK_FLOOR = 12
 HERB_MAP_FLOOR = 6
@@ -352,8 +339,10 @@ def collect():
     # is generated from the dictionary now, one handler per entry with an `aff`
     # block, so there is nothing left for a derived list to disagree with.
     literals = {
-        "treecurables": names_in(EMPTY, r"empty\.treecurables = \{"),
-        "focuscurables": names_in(EMPTY, r"empty\.focuscurables = \{"),
+        # the entries marked treecures = true, which dict_setup fills
+        # empty.treecurables from
+        "treecurables": [n for n, b in whole.items() if re.search(
+            r"^ {6}treecures = true,", strip_comments(b), re.M)],
         # Not a literal any more. The tree-cure handlers were inverted into
         # svo.valid.tree_cured(what), so "svof recognises tree curing this" is
         # written in the triggers now - which is where the game's wording lives
@@ -411,9 +400,9 @@ def compare(data):
     file's own docstring says to do - wrote that difference in and turned the
     gate green with seven herb comparisons gone. collect()'s floors already
     refused; these do the same now."""
-    # whole (the full body of each entry) is read for the entry floor in
-    # collect() and nothing here needs it any more - the comparison that did
-    # went with afflist.
+    # whole (the full body of each entry) is read for the treecures marks and
+    # the entry floor in collect() and nothing here needs it any more - the
+    # comparison that did went with afflist.
     bals, _, literals, EMPTY, TRIG = data
     diffs, out, broken = [], [], []
 
@@ -443,8 +432,9 @@ def compare(data):
 
     # --- two places that hold the same fact about tree, and disagree ---------
     # "tree can cure this" is written twice: in the triggers, which carry the
-    # game's wording for each cure, and in empty.treecurables, which is what
-    # gets cleared when a tree touch cures nothing. The second cannot be
+    # game's wording for each cure, and on the entries as treecures = true,
+    # which dict_setup fills empty.treecurables from and which is what gets
+    # cleared when a tree touch cures nothing. The second cannot be
     # derived from the first - a tree that cured nothing tells you about
     # afflictions you did NOT have - so both are real, and their disagreement
     # is a list of open questions rather than a bug to fix mechanically.
@@ -465,35 +455,47 @@ def compare(data):
         diff("tree|only_treecurables|%s" % n,
              "tree: %s is in treecurables and has no tree-cure trigger" % n)
 
-    # --- focus IS derivable from shape today ---------------------------------
+    # --- focus is derived from the blocks -------------------------------------
+    # dict_setup fills empty.focuscurables with every entry whose focus block
+    # isn't marked disabled, so there is no list to compare. What can drift is
+    # the mark: a block that can never run must carry it, or an empty focus
+    # rules out something a focus doesn't cure, and one that can run must not
     focus_blocks = {n for n, b in bals.items() if "focus" in b}
-    fc = set(literals["focuscurables"])
-    out.append("")
-    out.append("  %-13s vs %-33s %3d blocks,   %3d in the list"
-               % ("aff_focus", "focuscurables", len(focus_blocks), len(fc)))
     if len(focus_blocks) < FOCUS_BLOCK_FLOOR:
         broken.append("read only %d focus blocks, expected at least %d"
                       % (len(focus_blocks), FOCUS_BLOCK_FLOOR))
-
-    for n in sorted(focus_blocks - fc):
+    off = []
+    for n in sorted(focus_blocks):
         # Comments out first: fear's real condition sits commented out beneath
         # a bare `return false`, so raw text reads a disabled block as live.
         cond = strip_comments(bals[n]["focus"])
         m = re.search(r"isadvisable = function\(\)(.*?)\bend\b", cond, re.S)
-        disabled = bool(m and m.group(1).split() == ["return", "false"])
-        why = ("condition disabled, correct to exclude" if disabled
-               else "condition is LIVE, missing from the list")
-        out.append("                   only a block: %-12s %s" % (n, why))
-        # The digest carries live-or-disabled, so a block flipping state fails
-        # the gate rather than passing on a name that has not changed.
-        diff("focus|block_only|%s" % n,
-             "focus: %s has a focus block and is not in focuscurables (%s)"
-             % (n, "disabled" if disabled else "LIVE"),
-             "disabled" if disabled else "live")
-    for n in sorted(fc - focus_blocks):
-        out.append("                   only in list: %s" % n)
-        diff("focus|list_only|%s" % n,
-             "focus: %s is in focuscurables and has no focus block" % n)
+        never = bool(m and m.group(1).split() == ["return", "false"])
+        marked = bool(re.search(r"^ +disabled = true,", cond, re.M))
+        if marked:
+            off.append(n)
+        if never != marked:
+            broken.append("%s's focus block %s" % (n, (
+                "can never run and isn't marked disabled = true, so "
+                "empty.focuscurables would list it" if never else
+                "is marked disabled and its isadvisable isn't a bare "
+                "return false")))
+    out.append("")
+    out.append("  empty.focuscurables is derived by dict_setup: %d focus blocks, "
+               "%d disabled (%s)"
+               % (len(focus_blocks), len(off), ", ".join(off)))
+
+    # a name written into either list by hand would be emptied away
+    for listname in ("treecurables", "focuscurables"):
+        m = re.search(r"empty\.%s = \{([^}]*)\}" % listname, EMPTY)
+        if not m:
+            broken.append("empty.%s = {} is gone from Empty_cure_handling.lua"
+                          % listname)
+        elif m.group(1).strip():
+            broken.append(
+                "empty.%s lists names by hand. dict_setup empties it and fills "
+                "it from the entries, so put the fact on the entry instead"
+                % listname)
 
     # --- cures_by_item IS derivable from shape today -------------------------
     # A block marked `def = true` puts a defence up rather than curing an

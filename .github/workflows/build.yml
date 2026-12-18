@@ -347,10 +347,17 @@ jobs:
       - name: test herb cures
         run: lua tools/test_herb_cures.lua
 
+      # Gate 1.9999911. What a random cure and a focus can cure, off the
+      # entries (treecures, and a focus block that isn't disabled): the lists
+      # and handlers they replaced, in every class, and a player's own
+      # affliction joining and leaving. Runs the real loaders.
+      - name: test random cures
+        run: lua tools/test_random_cures.lua
+
       # Gate 1.95. Focus wiring: an affliction's focus block, its name in
       # empty.focuscurables and in the focus_cured_ generator, and its line in
-      # the Focus trigger chain, read from the real sources and checked
-      # against each other and against the game's Focus Mind list.
+      # the Focus trigger chain, read from the sources and the real loaders
+      # and checked against each other and the game's Focus Mind list.
       - name: test focus wiring
         run: lua tools/test_focus_wiring.lua
 
@@ -579,6 +586,19 @@ jobs:
       # (tools/svof_world.lua) on the captured lists.
       - name: test custom server priorities
         run: lua tools/test_server_priority_custom.lua
+
+      # CURING STATUS, as a player pasted it: every row is read into svof's
+      # own name for the setting, a row svof has no name for is kept as
+      # printed, and a status that is cut short or interrupted changes
+      # nothing. Reading sends nothing. Runs the real loaders
+      # (tools/svof_world.lua).
+      - name: test reading the game's curing status
+        run: lua tools/test_server_status.lua
+
+      # custom mode leaves the game's curing settings to the player: svof
+      # follows them and warns, and sends one only for a vconfig change
+      - name: test the game's curing settings in custom mode
+        run: lua tools/test_server_settings.lua
 
       # Gate 1.99992. The serverside sync sends each affliction one number
       # per curingset, in every class: slickness, on herb and smoke, gets its
