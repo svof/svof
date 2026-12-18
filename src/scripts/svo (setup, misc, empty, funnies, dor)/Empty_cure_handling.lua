@@ -95,7 +95,7 @@ empty.deteriorateaffs = {'stupidity', 'confusion', 'hallucinations', 'depression
 svo.deteriorateaffs = empty.deteriorateaffs
 
 -- what a focus can cure. svo.dict_setup fills it from the entries with a
--- focus block
+-- focus block that isn't marked disabled
 empty.focuscurables = {}
 
 -- expose publicly

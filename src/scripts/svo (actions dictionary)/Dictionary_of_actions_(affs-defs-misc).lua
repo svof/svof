@@ -20,7 +20,13 @@
 --                         svo.valid.generic('<name>')
 --     touching a tree cures it
 --                         svo.valid.tree_cured('<name>')
--- * add it in 'Empty cure handling' - what a cure that cured nothing rules out
+-- * say on the entry what a cure that cured nothing rules out:
+--     a tree or another random cure
+--                         treecures = true, when AFFLICTION SHOW's NoRandomCure is No
+--     a focus             its focus block, unless that's marked disabled = true
+--     a herb              its herb block's eatcure
+--   only the other cures (ginger, pear, smokes, salves, elixirs and writhing) have
+--   their lists in 'Empty cure handling'
 -- * add losing/curing it in 'Main trigger functions' and the appropriate triggers
 -- * if gaining it needs more than "record the affliction", write that handler in
 --   'Simple aff trigger functions' BELOW the generated loop, which overwrites it

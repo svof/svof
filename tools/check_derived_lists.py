@@ -12,7 +12,8 @@ empty.treecurables.
 
 The four handler families are derived now and no longer among them - what is
 left is *Empty cure handling*, which records what a cure that cured nothing
-rules out, and which cannot be derived from anything else. The two cure-line
+rules out. Its tree, focus and herb lists are filled from the entries by
+dict_setup, and its other handlers are still written by hand. The two cure-line
 maps in *Main trigger functions* are derived from the entries too, so nothing
 is compared there; this confirms the derivation is still in place and that
 neither map has become a literal again.
@@ -341,7 +342,7 @@ def collect():
         # the entries marked treecures = true, which dict_setup fills
         # empty.treecurables from
         "treecurables": [n for n, b in whole.items() if re.search(
-            r"^ +treecures = true,", strip_comments(b), re.M)],
+            r"^ {6}treecures = true,", strip_comments(b), re.M)],
         # Not a literal any more. The tree-cure handlers were inverted into
         # svo.valid.tree_cured(what), so "svof recognises tree curing this" is
         # written in the triggers now - which is where the game's wording lives
@@ -399,7 +400,7 @@ def compare(data):
     file's own docstring says to do - wrote that difference in and turned the
     gate green with seven herb comparisons gone. collect()'s floors already
     refused; these do the same now."""
-    # whole (the full body of each entry) is read for the entry floor in
+    # whole (the full body of each entry) is read for the treecures marks and the entry floor in
     # collect() and nothing here needs it any more - the comparison that did
     # went with afflist.
     bals, _, literals, EMPTY, TRIG = data

@@ -1,5 +1,5 @@
 --[[
-Static test of svof's focus wiring against the game's own list of what Focus
+Test of svof's focus wiring against the game's own list of what Focus
 Mind cures.
 
 A focus cure is wired in four places:
