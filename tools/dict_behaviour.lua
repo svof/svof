@@ -593,14 +593,16 @@ function B.new(opts)
     if type(f) == "function" then svo.codepaste[k] = guarded(f, in_helper) end
   end
 
-  -- a function by the name svof keeps it under, such as
-  -- svo.valid.check_recklessness, filled in below once everything is
-  -- wrapped; else the name it is connected with, else "fn"
-  local fname_of = {}
-  local function fname(f, name)
-    if fname_of[f] then return fname_of[f] end
-    if name ~= nil then return ser(name) end
-    return "fn"
+  -- A handler by the name it was connected under, such as "check for
+  -- recklessness", which stays the same whatever else svof keeps the
+  -- function as; else "fn". The names are a queue beside the handlers', in
+  -- the same places as long as both have had as many added: two handlers
+  -- connected with no name add only one, and no place on that signal can
+  -- be trusted after that.
+  local function handler_name(sig, f)
+    local names, pos = sig.handler_names, sig.handlers:position(f)
+    local name = pos and names.last == sig.handlers.last and names.data[pos]
+    return name and name ~= "" and ser(name) or "fn"
   end
 
   -- the signals, as svof's machinery: what their handlers read stays as it
@@ -628,20 +630,23 @@ function B.new(opts)
     end
     -- the signals whose handlers a call blocked, unblocked, connected or
     -- disconnected, to put back; the call itself, as part of its result,
-    -- with the handler by its name in svo; and a handler it connected, to
-    -- run after it while it is still connected
+    -- with the handler by name, unless the handler isn't connected, when
+    -- blocking, unblocking or disconnecting it does nothing; and a handler
+    -- it connected, to run after it while it is still connected
     for _, f in ipairs({ "block", "unblock", "connect", "disconnect" }) do
       local orig = Signal[f]
       Signal[f] = function(self, ...)
         if tracing then
           signals_touched[self] = true
           local handler, name = ...
-          if held_depth == 0 then
-            record(f .. " " .. tostring(signal_name[self] or "?") .. " " .. fname(handler, name))
+          local what
+          if f == "connect" then what = name and ser(name) or "fn"
+          elseif self.handlers:contains(handler) then what = handler_name(self, handler)
           end
+          local label = what and f .. " " .. tostring(signal_name[self] or "?") .. " " .. what
+          if label and held_depth == 0 then record(label) end
           if f == "connect" and type(handler) == "function" then
-            leave_behind(3, "connect " .. tostring(signal_name[self] or "?") .. " " .. ser(name), handler,
-              { signal = self })
+            leave_behind(3, label, handler, { signal = self })
           end
         end
         return orig(self, ...)
@@ -666,18 +671,6 @@ function B.new(opts)
           record(path .. "(" .. table.concat(a, ",") .. ")")
         end
         return held(...)
-      end
-    end
-  end
-
-  -- the names for fname, from the tables svof keeps its functions in; of
-  -- two names for one function, the first here
-  for _, t in ipairs({ { svo, "svo" }, { svo.valid, "svo.valid" }, { svo.cnrl, "svo.cnrl" }, { svo.sk, "svo.sk" },
-    { svo.codepaste, "svo.codepaste" }, { svo.sps, "svo.sps" }, { svo.defs, "svo.defs" } }) do
-    if type(t[1]) == "table" then
-      for _, k in ipairs(sorted_keys(t[1])) do
-        local f = rawget(t[1], k)
-        if type(f) == "function" and not fname_of[f] then fname_of[f] = t[2] .. "." .. tostring(k) end
       end
     end
   end
@@ -835,13 +828,14 @@ function B.new(opts)
     for _, info in ipairs(watched) do keep_under(info, 2, seen) end
     keep_under(sinfo, 3, seen)
   end
-  -- every signal's blocked handlers, always, and the local state of their
-  -- handlers, such as Setup's haddragonform, which an upvalue holds
+  -- every signal's handlers, their names and which are blocked, always, and
+  -- the local state of the handlers, such as Setup's haddragonform, which
+  -- an upvalue holds
   local signal_kept = {}
   local upvalues = {}
   for sig in G_pairs(signal_name) do
     local kept_sig = {}
-    for _, q in ipairs({ "handlers_block", "handlers" }) do
+    for _, q in ipairs({ "handlers_block", "handlers", "handler_names" }) do
       local t = rawget(sig, q)
       if type(t) == "table" then
         local copy = {}
