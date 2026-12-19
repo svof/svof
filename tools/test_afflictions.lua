@@ -152,7 +152,7 @@ do -- herb: kelp, like clumsiness
   eq(type(e.herb.noeffect), "function", "and a noeffect")
   advisable_alike(w, "herb", "testkelp", "clumsiness")
   eq(sends(w, e.herb), sends(w, own), "sends what clumsiness's sends")
-  -- both get these from herb_aff_defaults, so say what they are too
+  -- both get these from aff_defaults, so say what they are too
   eq(e.herb.isadvisable(), false, "not advisable without it")
   svo.addaffdict(e)
   eq(not not e.herb.isadvisable(), true, "advisable with it")
