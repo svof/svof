@@ -551,7 +551,7 @@ end
 -- take herb balance itself.
 -- A focus works the same way, and needs only focus = {}. One of these is cured
 -- one way at a time, and losing it takes off an unknown mental affliction that
--- it may have been
+-- it may have been. A focus block marked disabled = true is never focused for
 local function aff_defaults(name, entry)
   local function default(block, field, value)
     entry[block] = entry[block] or {}
@@ -563,6 +563,7 @@ local function aff_defaults(name, entry)
       return (affs[name] and not svo.doingaction(name)) or false
     end
     if entry.herb then default('herb', 'isadvisable', advisable) end
+    if entry.focus.disabled then default('focus', 'isadvisable', function() return false end) end
     default('focus', 'isadvisable', advisable)
     default('focus', 'oncompleted', function()
       svo.rmaff(name)
@@ -4757,11 +4758,6 @@ if not next(svo.dict) then
         -- the game cures fear with compose, so svof never focuses for it, and
         -- dict_setup leaves it out of empty.focuscurables
         disabled = true,
-        isadvisable = function()
-          return false
-          --[[return (affs.fear and
-            not svo.doingaction('fear')) or false]]
-        end,
       },
     },
     sleep = {

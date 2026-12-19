@@ -50,9 +50,9 @@ Three things this had to get right, each of which had already caught somebody:
   This reads the live definition and says so. bloodroot was redefined that way
   until its three names went into the loop entry.
 
-  `fear`'s real focus condition is commented out beneath a bare `return false`,
-  so matching raw text reads a deliberately disabled block as live. Comments go
-  before any condition is read.
+  A condition can be commented out beneath a bare `return false`, as `fear`'s
+  focus condition was, so matching raw text reads a deliberately disabled block
+  as live. Comments go before any condition is read.
 
 Two guards of its own. Every literal has a floor, because a reformat that breaks
 one of these patterns makes it read zero names, and zero names compared against
@@ -459,22 +459,24 @@ def compare(data):
     # dict_setup fills empty.focuscurables with every entry whose focus block
     # isn't marked disabled, so there is no list to compare. What can drift is
     # the mark: a block that can never run must carry it, or an empty focus
-    # rules out something a focus doesn't cure, and one that can run must not
+    # rules out something a focus doesn't cure, and one that can run must not.
+    # aff_defaults gives a block with no isadvisable one that can run, or one
+    # that can't when it's marked
     focus_blocks = {n for n, b in bals.items() if "focus" in b}
     if len(focus_blocks) < FOCUS_BLOCK_FLOOR:
         broken.append("read only %d focus blocks, expected at least %d"
                       % (len(focus_blocks), FOCUS_BLOCK_FLOOR))
     off = []
     for n in sorted(focus_blocks):
-        # Comments out first: fear's real condition sits commented out beneath
-        # a bare `return false`, so raw text reads a disabled block as live.
+        # Comments out first: one can hold a condition that's switched off,
+        # and fear's says what the mark is for.
         cond = strip_comments(bals[n]["focus"])
         m = re.search(r"isadvisable = function\(\)(.*?)\bend\b", cond, re.S)
         never = bool(m and m.group(1).split() == ["return", "false"])
-        marked = bool(re.search(r"^ +disabled = true,", cond, re.M))
+        marked = bool(re.search(r"\bdisabled\s*=\s*true\b", cond))
         if marked:
             off.append(n)
-        if never != marked:
+        if never != marked and (never or "isadvisable" in cond):
             broken.append("%s's focus block %s" % (n, (
                 "can never run and isn't marked disabled = true, so "
                 "empty.focuscurables would list it" if never else

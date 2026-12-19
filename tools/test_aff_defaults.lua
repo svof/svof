@@ -3,10 +3,11 @@ Test of what svof fills in for an affliction that a herb or a focus cures.
 
 Such an entry needs only herb = { eatcure = {<herb>, <mineral>} }, focus = {}
 or both: the dictionary's aff_defaults gives it the rest, and leaves alone
-anything the entry does its own way. This plants bare entries in the dictionary's source,
-and checks what each default does, that an entry's own fields are kept, and, in
-every class, that each such affliction is complete and that a herb-cured one
-names the mineral that goes with its herb.
+anything the entry does its own way. This plants bare entries in the
+dictionary's source, and checks what each default does, that an entry's own
+fields are kept, and, in every class, that each such affliction is complete and
+that a herb-cured one names the mineral that goes with its herb. It also checks
+the seven that leave part of a focus's default out on purpose.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -41,6 +42,8 @@ local PLANTED = [[
     },
     testfocus = { herb = { eatcure = {'lobelia', 'argentum'} }, focus = {} },
     testonlyfocus = { focus = {} },
+    testdisabled = { focus = { disabled = true } },
+    testotherfocus = { focus = {} },
     testownfocus = {
       focus = {
         isadvisable = function() return 'own advisable' end,
@@ -148,12 +151,23 @@ do -- and for one a focus cures
       eq(act.isadvisable(), false, name .. ": no second cure by " .. balance .. " while a focus is on its way")
     end
     svo.killaction(entry.focus)
+    if entry.herb then
+      svo.doaction(entry.herb)
+      for balance, act in pairs(cures) do
+        eq(act.isadvisable(), false, name .. ": no second cure by " .. balance .. " while its herb is being eaten")
+      end
+      svo.killaction(entry.herb)
+      svo.doaction(svo.dict.testotherfocus.focus)
+      eq(entry.herb.isadvisable(), true, name .. ": its herb can go while a focus for something else does")
+      svo.killaction(svo.dict.testotherfocus.focus)
+    end
     eq(entry.focus.action, "focus", name .. ": and focus is the command it's known by")
 
     lost, removed = {}, 0
     entry.focus.oncompleted()
     eq(svo.affs[name], nil, name .. ": the focus removes it")
     eq(table.concat(lost, " "), name, name .. ": and takes focus balance, saying what it cured")
+    eq(removed, 0, name .. ": and takes off no unknown mental")
 
     entry.aff.oncompleted()
     lost, removed = {}, 0
@@ -163,10 +177,35 @@ do -- and for one a focus cures
     eq(#lost, 0, name .. ": and no balance")
 
     entry.aff.oncompleted()
+    svo.dict.testotherfocus.aff.oncompleted()
     lost = {}
     entry.focus.empty()
     eq(table.concat(lost, " "), "unnamed", name .. ": focusing for nothing takes focus balance once")
     eq(svo.affs[name], nil, name .. ": and rules it out")
+    eq(svo.affs.testotherfocus, nil, name .. ": and whatever else a focus cures")
+  end
+
+  svo.dict.testdisabled.aff.oncompleted()
+  eq(svo.dict.testdisabled.focus.isadvisable(), false, "a focus marked disabled is never worth it")
+  eq(svo.dict.fear.focus.disabled, true, "fear's focus is marked disabled")
+  svo.addaffdict(svo.dict.fear)
+  eq(svo.dict.fear.focus.isadvisable(), false, "so svof never focuses for fear")
+
+  -- these leave part of the default out, so shortening them further would
+  -- change what they do: losing one of the first four doesn't take off an
+  -- unknown mental, and the last three don't say what the focus cured, which
+  -- whispering madness makes svof wait longer for
+  for _, name in ipairs({ "dementia", "paranoia", "hallucinations", "agoraphobia" }) do
+    svo.addaffdict(svo.dict[name])
+    removed = 0
+    svo.dict[name].gone.oncompleted()
+    eq(removed, 0, name .. ": losing it takes off no unknown mental")
+  end
+  for _, name in ipairs({ "peace", "inlove", "stuttering" }) do
+    svo.addaffdict(svo.dict[name])
+    lost = {}
+    svo.dict[name].focus.oncompleted()
+    eq(table.concat(lost, " "), "unnamed", name .. ": a focus for it doesn't say what it cured")
   end
 
   local own = svo.dict.testownfocus
