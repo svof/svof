@@ -12,6 +12,8 @@ This covers:
 - the switch to custom asking for the status and CURING FOCUS and sending no
   setting, and svof's options following what comes back
 - svof's toggles sending nothing before the status is known
+- a status that never arrived being asked for again when a toggle wants it, at
+  most once a minute, and what waited being sent once it arrives
 - a setting changed in game, by its reply line
 - a setting changed through vconfig: one command, whose reply isn't taken as
   the player's edit, and a reply that never comes stops waiting
@@ -772,6 +774,147 @@ do
   g.sk.toggleclotserver()
   g.sk.toggleinsomniaserver()
   eq(g.sent(), "", "and its toggles go on waiting")
+end
+
+-- ===== asking again for a status that never arrived =====
+
+local WARNING = "The game didn't show its curing status"
+
+-- one svof whose first read was never answered, a minute ago
+local function unread_game()
+  local g = new_game("custom")
+  g.sent()
+  g.settle()
+  g.w.advance(30)
+  return g
+end
+local function give_cadmus(g)
+  g.conf.focus, g.conf.focuswithcadmus = true, false
+  g.svo.affs.cadmus = { p = g.svo.dict.cadmus.aff }
+end
+local function give_corruption(g)
+  g.conf.clot = true
+  g.svo.affs.corrupted = { p = g.svo.dict.corrupted.aff }
+  -- the floor is worked out from maxhealth again when the status is taken
+  g.svo.stats.maxhealth, g.svo.sys.corruptedhealthmin, g.svo.stats.currenthealth = 5000, 3000, 100
+end
+local function prompt_toggles(g)
+  g.svo.signals.after_prompt_processing:emit()
+end
+
+for _, case in ipairs({
+  { name = "cadmus", give = give_cadmus, send = "curing focus off", setting = 'focus' },
+  { name = "corruption", give = give_corruption, send = "curing clot off", setting = 'clot' },
+}) do
+  local n = case.name
+  local g = unread_game()
+  prompt_toggles(g)
+  eq(g.sent(true), "", n .. ": nothing is asked while no toggle wants the status")
+  case.give(g)
+  prompt_toggles(g)
+  eq(g.sent(true), "curing status", n .. ": the status is asked for again")
+  eq(g.read.status, nil, n .. ": and nothing else is sent before it arrives")
+  prompt_toggles(g)
+  eq(g.sent(true), "", n .. ": not while that read is in flight")
+  g.w.advance(59)
+  prompt_toggles(g)
+  eq(g.sent(true), "", n .. ": nor again within the minute")
+  g.w.advance(1)
+  prompt_toggles(g)
+  eq(g.sent(true), "curing status", n .. ": and again after it")
+  eq(g.echoed(WARNING), 1, n .. ": with the warning printed once in all")
+
+  g.lines(STATUS); g.prompt(); prompt_toggles(g)
+  eq(g.sent(true), case.send, n .. ": the toggle held back is sent once the status arrives")
+  check(n .. ": and remembered as svof's own", (g.svo.serverprios.overrides or {})[case.setting])
+
+  -- the affliction gone before the status arrives
+  g = unread_game()
+  case.give(g)
+  prompt_toggles(g)
+  g.sent(true)
+  g.svo.affs.cadmus, g.svo.affs.corrupted = nil, nil
+  g.lines(STATUS); g.prompt(); prompt_toggles(g)
+  eq(g.sent(), "", n .. ": nothing is sent for an affliction gone by then")
+
+  -- the excluded cases
+  for what, exclude in pairs({
+    ["svof is paused"] = function(x) x.conf.paused = true end,
+    ["serverside is off"] = function(x) x.conf.serverside = false end,
+    ["the mode is auto"] = function(x) x.conf.serverprios = 'auto'; x.sk.priochangecache.special = {} end,
+    ["svof is logging in"] = function(x) x.svo.logging_in = true end,
+    ["the player's status is being read"] = function(x) x.line("Curing Status:") end,
+  }) do
+    g = unread_game()
+    case.give(g)
+    exclude(g)
+    g.sk.togglefocusserver()
+    g.sk.toggleclotserver()
+    check(n .. ": no status is asked for when " .. what, not g.sent(true):find("curing status", 1, true))
+  end
+
+  -- a login and a switch to custom start the minute afresh
+  for what, restart in pairs({
+    ["a new login"] = function(x) x.sk.serverprios_login() end,
+    ["a switch to custom"] = function(x) x.mode("custom") end,
+  }) do
+    g = unread_game()
+    case.give(g)
+    prompt_toggles(g)
+    g.w.advance(50)
+    restart(g)
+    g.sent(true)
+    g.echoes_seen()
+    g.w.advance(59)
+    eq(g.echoed(WARNING), 1, n .. ": " .. what .. " warns again when its read fails")
+    prompt_toggles(g)
+    check(n .. ": no ask within a minute of " .. what .. "'s", not g.sent(true):find("curing status", 1, true))
+    g.w.advance(1)
+    prompt_toggles(g)
+    eq(g.sent(true), "curing status", n .. ": one a minute after " .. what .. "'s")
+  end
+end
+
+-- svof's own off from an earlier session is a toggle waiting too
+do
+  local g = unread_game()
+  g.conf.focus = true
+  g.svo.serverprios.overrides = { focus = true }
+  prompt_toggles(g)
+  eq(g.sent(true), "curing status", "an off of svof's own to end asks for the status")
+  g.lines(status_with({ ["Use focus"] = "No" })); g.prompt(); prompt_toggles(g)
+  eq(g.sent(), "curing focus on", "and ends it once the status arrives")
+end
+
+-- vconfig focus and insomnia changes that waited for the status
+for _, case in ipairs({
+  { option = 'focus', row = "Use focus", reply = "Automatic usage of focusing activated." },
+  { option = 'insomnia', row = "Use insomnia", reply = "You will now use the insomnia ability." },
+}) do
+  local o = case.option
+  local g = unread_game()
+  g.conf[o] = false
+  g.changed(o)
+  eq(g.sent(true), "curing status", o .. ": a vconfig change with no status asks for it")
+  g.lines(status_with({ [case.row] = "Yes" })); g.prompt(); prompt_toggles(g)
+  eq(g.conf[o], false, o .. ": the player's change isn't overwritten by the read")
+  eq(g.sent(), "curing " .. o .. " off", o .. ": and goes to the game")
+
+  -- changed within the minute: asked for at a later prompt
+  g = new_game("custom")
+  g.sent()
+  g.conf[o] = false
+  g.changed(o)
+  eq(g.sent(true), "", o .. ": a change within the minute waits")
+  g.w.advance(30)
+  prompt_toggles(g)
+  eq(g.sent(true), "curing status", o .. ": and is asked for at a prompt after it")
+
+  -- the player's later change in game wins
+  g.reply(case.reply)
+  g.lines(status_with({ [case.row] = "Yes" })); g.prompt(); prompt_toggles(g)
+  eq(g.conf[o], true, o .. ": a later change in game is followed")
+  eq(g.sent(), "", o .. ": and nothing is sent")
 end
 
 -- ===== a status cut short =====

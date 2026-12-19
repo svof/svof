@@ -605,6 +605,8 @@ end
 --   maxstacks  the game's affliction name -> the most stacks it said it has
 --   list       the list being read, and reader, the trigger reading it
 sk.serverread = sk.serverread or {sets = {}, maxstacks = {}}
+-- vconfig focus and insomnia changes that wait for a status (sk.serverstatus_want)
+sk.serverread.held = sk.serverread.held or {}
 
 -- the game can have more curingsets, such as DEFAULT: their lists are read,
 -- but nothing in them is the player's numbers for svof's
@@ -785,7 +787,8 @@ end
 
 -- a status that stopped before its closing line changes no setting. One svof
 -- asked for is asked for once more, and when that is cut short too, or the
--- player typed it themselves and nothing was asked, nothing more is sent
+-- player typed it themselves and nothing was asked, nothing more is sent here:
+-- a toggle that needs the status asks later (sk.serverstatus_want)
 function sk.serverstatus_cut(status)
   sk.serverstatus_stop()
   if not status.asked then return end
@@ -1045,7 +1048,9 @@ function sk.serversettings_follow(values)
   local changes, changed = {}, {}
 
   local function take(option, value)
-    if value == nil or conf[option] == value then return end
+    -- the player's vconfig change that waited for this read goes to the game,
+    -- and isn't overwritten by it
+    if value == nil or conf[option] == value or read.held[option] then return end
     changes[#changes+1] = ("%s %s (was %s)"):format(option, serversetting_shown(value), serversetting_shown(conf[option]))
     conf[option] = value
     changed[option] = true
@@ -1169,7 +1174,11 @@ local function serversettings_said(changes)
   svo.echof("Svof's settings now follow the game's: %s.", svo.concatand(changes))
 end
 
+-- once, until a status is read or svof starts asking afresh
 function sk.serverstatus_warn()
+  local read = sk.serverread
+  if read.statuswarned then return end
+  read.statuswarned = true
   svo.echof("The game didn't show its curing status, so Svof doesn't have your settings there. "
     .."CURING STATUS shows it to Svof again.")
 end
@@ -1178,6 +1187,7 @@ end
 function sk.serverstatus_arm()
   local read = sk.serverread
   if read.statustimer then killTimer(read.statustimer) end
+  read.statusaskedat = getEpoch()
   read.statustimer = tempTimer(15, function()
     read.statustimer = nil
     read.focusasked = nil
@@ -1194,18 +1204,40 @@ function sk.serversettings_ask()
   local read = sk.serverread
   read.status, read.statusother = nil, nil
   read.statusasked, read.focusasked = true, true
-  read.statusretried = nil
+  read.statusretried, read.statuswarned = nil, nil
+  read.held = {}
 
   sk.serverstatus_arm()
 
   sendAll("curing status", "curing focus", false)
 end
 
+-- for a toggle that has something to send and no status to go by: asks for the
+-- status again, at most once a minute. An old status isn't used instead, as
+-- the player may have changed the settings since
+function sk.serverstatus_want()
+  local read = sk.serverread
+  if svo.logging_in or conf.paused or read.statustimer or read.statusreading then return end
+  if read.statusaskedat and getEpoch() - read.statusaskedat < 60 then return end
+
+  read.statusasked = true
+  read.statusretried = nil
+  sk.serverstatus_arm()
+  sendAll("curing status", false)
+end
+
 -- a whole status was read
 function sk.serversettings_taken()
   if not sk.customserverprios() then return end
-  serversettings_said(sk.serversettings_follow(sk.serverread.status))
+  local read = sk.serverread
+  read.statuswarned = nil
+  serversettings_said(sk.serversettings_follow(read.status))
+  read.held = {}
   sk.serversettings_warn()
+  -- what waited for the status goes now, if it still applies. Focus and clot
+  -- go at the status's prompt, as their toggles run at every prompt: not here,
+  -- as CURING FOCUS can still be on its way
+  sk.toggleinsomniaserver()
 end
 
 function sk.serverfocus_stop()
@@ -1267,6 +1299,9 @@ function sk.serversetting_line(text)
   end
 
   if not sk.customserverprios() then return end
+  -- a change made in game is later than a vconfig change that still waits.
+  -- CURING FOCUS only shows the setting
+  if not shown then read.held[name] = nil end
   -- the focus switches aren't in the status, so they are taken without one
   if read.status then read.status[name] = value end
   if not read.status and not name:find("^focuswith") then return end
@@ -4004,10 +4039,22 @@ function sk.canfocus()
   return false
 end
 
-function sk.togglefocusserver()
+-- a toggle in custom mode with no status: a vconfig change of its option is
+-- kept for when the status arrives. With one kept, or with svof's own off to
+-- send or to end, the status is asked for again
+local function waitforstatus(option, config, ownoff)
+  local read = sk.serverread
+  if config == option then read.held[option] = true end
+  if read.held[option] or ownoff then sk.serverstatus_want() end
+end
+
+function sk.togglefocusserver(config)
   if not (conf.serverside and sk.logged_in) then return end
   -- in custom mode, not before svof knows what the game has
-  if sk.customserverprios() and not sk.serverread.status then return end
+  if sk.customserverprios() and not sk.serverread.status then
+    waitforstatus('focus', config, conf.focus and (not sk.canfocus() or serveroverridden('focus')))
+    return
+  end
 
   if sk.canfocus() and conf.focus and not sk.priochangecache.special.focustoggle then
     svo.sendcuring("focus on")
@@ -4036,7 +4083,11 @@ end
 function sk.toggleclotserver()
   if not conf.serverside then return end
   -- in custom mode, not before svof knows what the game has
-  if sk.customserverprios() and not sk.serverread.status then return end
+  if sk.customserverprios() and not sk.serverread.status then
+    -- vconfig clot is sent as it is changed, so only svof's own off waits
+    if conf.clot and (not sk.canclot() or serveroverridden('clot')) then sk.serverstatus_want() end
+    return
+  end
 
   clotserver()
 end
@@ -4045,10 +4096,13 @@ signals.svogotaff:connect(sk.toggleclotserver, "sk.toggleclotserver")
 signals.after_prompt_processing:connect(sk.toggleclotserver, "sk.toggleclotserver")
 
 
-function sk.toggleinsomniaserver()
+function sk.toggleinsomniaserver(config)
   if not (conf.serverside and sk.logged_in) then return end
   -- in custom mode, not before svof knows what the game has
-  if sk.customserverprios() and not sk.serverread.status then return end
+  if sk.customserverprios() and not sk.serverread.status then
+    waitforstatus('insomnia', config)
+    return
+  end
 
   if conf.insomnia and not sk.priochangecache.special.insomniatoggle then
     svo.sendcuring("insomnia on")
@@ -4059,6 +4113,10 @@ function sk.toggleinsomniaserver()
   end
 end
 signals["svo config changed"]:connect(sk.toggleinsomniaserver, "sk.toggleinsomniaserver")
+-- a change that waits for a status asks for it again from the prompt too
+signals.after_prompt_processing:connect(function()
+  if sk.serverread.held.insomnia then sk.toggleinsomniaserver() end
+end, "ask again for a status insomnia waits on")
 
 --
 
