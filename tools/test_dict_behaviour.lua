@@ -349,8 +349,8 @@ end
 
 do
   local by = differences(patched({ { "weakness",
-    "svo.rmaff('weakness')\n          svo.lostbal_herb()",
-    "svo.rmaff('weakness')\n          svo.lostbal_salve()" } }), "weakness")
+    "eatcure = {'kelp', 'aurum'},",
+    "eatcure = {'kelp', 'aurum'},\n        oncompleted = function() svo.rmaff('weakness') svo.lostbal_salve() end," } }), "weakness")
   local item = by["weakness.herb.oncompleted"]
   check("taking salve balance for a herb cure changes only its oncompleted",
     keys(by) == "weakness.herb.oncompleted", keys(by))
@@ -383,8 +383,8 @@ end
 
 do
   local by = differences(patched({ { "weakness",
-    "svo.rmaff('weakness')\n          svo.lostbal_herb()",
-    "affs.weakness = nil\n          svo.lostbal_herb()" } }), "weakness")
+    "eatcure = {'kelp', 'aurum'},",
+    "eatcure = {'kelp', 'aurum'},\n        oncompleted = function() affs.weakness = nil svo.lostbal_herb() end," } }), "weakness")
   local item = by["weakness.herb.oncompleted"]
   check("clearing affs instead of calling rmaff is a difference", item ~= nil, keys(by))
   local s = item and item.states and item.states[1]
