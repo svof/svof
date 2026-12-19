@@ -1234,8 +1234,15 @@ function sk.serversettings_taken()
   read.statuswarned = nil
   serversettings_said(sk.serversettings_follow(read.status))
   -- CURING FOCUS, asked for with the status, still shows focus as it was
-  -- before a change that waited, so that one is kept until its reply ends
-  read.held = {focus = read.focusasked and read.held.focus or nil}
+  -- before a change that waited, so that one is kept until its reply ends, or
+  -- for 15 seconds, in case the reply is lost
+  local held = read.held
+  held.insomnia = nil
+  if not read.focusasked then
+    held.focus = nil
+  elseif held.focus then
+    tempTimer(15, function() held.focus = nil end)
+  end
   sk.serversettings_warn()
   -- what waited for the status goes now, if it still applies. Focus and clot
   -- go at the status's prompt, as their toggles run at every prompt: not here,

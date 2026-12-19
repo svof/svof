@@ -938,6 +938,19 @@ for _, case in ipairs({ { "the status's prompt comes first", true }, { "CURING F
   eq(g.conf.focus, true, what .. ": a later status is followed again")
 end
 
+-- a CURING FOCUS reply that never comes doesn't hold focus for good
+do
+  local g = new_game("custom")
+  g.sent(true)
+  g.conf.focus = false
+  g.changed('focus')
+  g.lines(STATUS); g.prompt(); prompt_toggles(g)
+  g.reply("Automatic usage of focusing disabled.")
+  g.w.advance(15)
+  g.lines(status_with({ ["Use focus"] = "Yes" })); g.prompt()
+  eq(g.conf.focus, true, "with CURING FOCUS lost, a later status is followed")
+end
+
 -- CURING FOCUS before the status doesn't drop a change that waits
 do
   local g = unread_game()
