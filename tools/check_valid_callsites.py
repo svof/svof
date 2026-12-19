@@ -254,9 +254,15 @@ def dict_simple_names():
 
 
 def dict_balances():
-    """{entry: {balance: body}} from the dictionary literal."""
+    """{entry: {balance: body}} from the dictionary literal, with the aff and
+    gone blocks herb_aff_defaults gives an entry whose herb block isn't marked
+    def, where it has none of its own."""
     bals, _ = _dict_entries(_read_script(
         "svo (actions dictionary)", "Dictionary_of_actions_(affs-defs-misc).lua"))
+    for b in bals.values():
+        if "herb" in b and block_fields(b["herb"]).get("def", "nil") in ("nil", "false"):
+            b.setdefault("aff", "{}")
+            b.setdefault("gone", "{}")
     return bals
 
 
@@ -542,8 +548,7 @@ def tree_special():
 
 def check_name_arguments():
     """(calls checked, problems) for the handlers in NAME_FAMILIES."""
-    bals, _ = _dict_entries(_read_script(
-        "svo (actions dictionary)", "Dictionary_of_actions_(affs-defs-misc).lua"))
+    bals = dict_balances()
     blocks = {n: set(b) for n, b in bals.items()}
     for n, b in RUNTIME_ENTRIES.items():
         blocks.setdefault(n, set()).update(b)
