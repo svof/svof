@@ -1217,7 +1217,8 @@ end
 -- the player may have changed the settings since
 function sk.serverstatus_want()
   local read = sk.serverread
-  if svo.logging_in or conf.paused or read.statustimer or read.statusreading then return end
+  -- a read svof asked for that is still in flight is inside the minute
+  if svo.logging_in or conf.paused or read.statusreading then return end
   if read.statusaskedat and getEpoch() - read.statusaskedat < 60 then return end
 
   read.statusasked = true
@@ -1232,7 +1233,9 @@ function sk.serversettings_taken()
   local read = sk.serverread
   read.statuswarned = nil
   serversettings_said(sk.serversettings_follow(read.status))
-  read.held = {}
+  -- CURING FOCUS, asked for with the status, still shows focus as it was
+  -- before a change that waited, so that one is kept until its reply ends
+  read.held = {focus = read.focusasked and read.held.focus or nil}
   sk.serversettings_warn()
   -- what waited for the status goes now, if it still applies. Focus and clot
   -- go at the status's prompt, as their toggles run at every prompt: not here,
@@ -1257,6 +1260,7 @@ function sk.serverfocus_line(isprompt)
   local reading = read.focusreading
   sk.serverfocus_stop()
   read.focusasked = nil
+  if read.status then read.held.focus = nil end
   if not (reading and reading.whole and sk.customserverprios()) then return end
 
   local on = {}
@@ -1283,6 +1287,13 @@ function sk.serversetting_line(text)
       read.focusreader = tempRegexTrigger("^", "svo.sk.serverfocus_line(isPrompt())")
     elseif read.focusreading then
       if name == 'focusoverherbs' then read.focusreading.whole = true else read.focusreading[name] = value end
+    end
+    -- the line can be older than a focus change that is waiting or on its way
+    if name == 'focus' then
+      if read.held.focus then return end
+      for _, waiting in ipairs(sk.serversettings_pending) do
+        if waiting.name == 'focus' then return end
+      end
     end
   else
     local pending = sk.serversettings_pending

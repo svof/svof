@@ -917,6 +917,101 @@ for _, case in ipairs({
   eq(g.sent(), "", o .. ": and nothing is sent")
 end
 
+-- CURING FOCUS is asked for with the status, and shows focus as it was before
+-- a change that waited for the status
+for _, case in ipairs({ { "the status's prompt comes first", true }, { "CURING FOCUS follows at once", false } }) do
+  local what, prompted = case[1], case[2]
+  local g = new_game("custom")
+  g.sent(true)
+  g.conf.focus = false
+  g.changed('focus')
+  g.lines(STATUS)
+  if prompted then g.prompt(); prompt_toggles(g) end
+  g.lines(FOCUS); g.prompt(); prompt_toggles(g)
+  eq(g.conf.focus, false, what .. ": CURING FOCUS doesn't undo the change that waited")
+  eq(g.sent(true), "curing focus off", what .. ": which goes to the game once")
+  g.reply("Automatic usage of focusing disabled.")
+  eq(g.read.status.focus, false, what .. ": and svof's record of the game has it")
+
+  -- and nothing stays held afterwards
+  g.lines(status_with({ ["Use focus"] = "Yes" })); g.prompt()
+  eq(g.conf.focus, true, what .. ": a later status is followed again")
+end
+
+-- CURING FOCUS before the status doesn't drop a change that waits
+do
+  local g = unread_game()
+  g.conf.focus = false
+  g.changed('focus')
+  g.lines(FOCUS); g.prompt()
+  g.lines(STATUS); g.prompt(); prompt_toggles(g)
+  eq(g.conf.focus, false, "CURING FOCUS before the status keeps the change")
+  eq(g.sent(true), "curing status, curing focus off", "and it is sent")
+end
+
+-- a new login drops what waited
+do
+  local g = unread_game()
+  g.conf.insomnia = false
+  g.changed('insomnia')
+  g.sk.serverprios_login()
+  g.sent(true)
+  g.lines(status_with({ ["Use insomnia"] = "Yes" })); g.prompt(); prompt_toggles(g)
+  eq(g.conf.insomnia, true, "a new login follows the game")
+  eq(g.sent(), "", "and sends nothing")
+end
+
+-- svof's own clot off from an earlier session
+do
+  local g = unread_game()
+  g.conf.clot = true
+  g.svo.serverprios.overrides = { clot = true }
+  prompt_toggles(g)
+  eq(g.sent(true), "curing status", "a clot off of svof's own to end asks for the status")
+  g.lines(status_with({ ["Use clot"] = "No" })); g.prompt(); prompt_toggles(g)
+  eq(g.sent(), "curing clot on", "and ends it once the status arrives")
+end
+
+-- the status asked for again is read like the first: hidden, asked once more
+-- when cut short, and given up after 15 seconds
+do
+  local function hidden(g, text)
+    local count, delete = 0, g.w.env.deleteLine
+    g.w.env.deleteLine = function() count = count + 1 end
+    g.line(text)
+    g.w.env.deleteLine = delete
+    return count
+  end
+
+  local g = unread_game()
+  give_cadmus(g)
+  prompt_toggles(g)
+  eq(hidden(g, "Curing Status:"), 1, "the status asked for again isn't shown")
+  g.prompt()
+  eq(g.sent(true), "curing status, curing status", "and is asked once more when cut short")
+
+  -- cut twice, then a later ask cut once
+  g.line("Curing Status:"); g.prompt()
+  g.w.advance(60)
+  prompt_toggles(g)
+  g.line("Curing Status:"); g.prompt()
+  eq(g.sent(true), "curing status, curing status", "a later ask cut short is asked once more too")
+
+  g = unread_game()
+  give_cadmus(g)
+  prompt_toggles(g)
+  g.w.advance(15)
+  eq(hidden(g, "Curing Status:"), 0, "a status typed after an unanswered ask is shown")
+end
+
+-- auto mode never asked, and its prompts still run
+do
+  local g = new_game()
+  g.echoes_seen()
+  prompt_toggles(g)
+  eq(g.sent(true), "", "auto mode asks for nothing at the prompt")
+end
+
 -- ===== a status cut short =====
 
 do
