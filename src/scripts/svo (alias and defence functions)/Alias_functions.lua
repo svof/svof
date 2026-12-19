@@ -979,6 +979,7 @@ function svo.reset.general()
   -- checks, so clear them by hand alongside the queue that would have.
   sk.onpromptfuncs = {}
   sk.gmcp_cured = {}
+  sk.gmcp_accounted = {}
   sk.removed_something = nil
   sk.checkaeony()
   signals.changecuring:emit()

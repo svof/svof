@@ -371,9 +371,11 @@ end
 
 do
   local by = differences(patched({ { "weakness",
-    "svo.rmaff('weakness')\n          codepaste.remove_focusable()", "svo.rmaff('weakness')" } }), "weakness")
+    "eatcure = {'kelp', 'aurum'},\n      },",
+    "eatcure = {'kelp', 'aurum'},\n      },\n      gone = { oncompleted = function() svo.rmaff('weakness')"
+      .. " svo.dict.unknownmental.gone.lost_level() end }," } }), "weakness")
   local key = "weakness.gone.oncompleted"
-  check("no longer counting down a hidden mental changes only weakness's gone", keys(by) == key, keys(by))
+  check("counting down a hidden mental changes only weakness's gone", keys(by) == key, keys(by))
   local ok = true
   for _, s in ipairs(by[key] and by[key].states or {}) do
     if not contains(s.on, "affs.unknownmental") then ok = false end

@@ -232,7 +232,7 @@ local function new_svof(opts)
   local svo = {
     affs = {}, affl = {}, gaffl = {}, gdefc = {}, defc = {}, defs = {}, me = {},
     conf = { aillusion = false, gmcpaffechoes = false, gmcpdefechoes = false, serverside = false },
-    sk = { gmcp_cured = {}, gmcp_revealed = {}, onpromptfuncs = {} },
+    sk = { gmcp_cured = {}, gmcp_accounted = {}, gmcp_revealed = {}, onpromptfuncs = {} },
     valid = {}, lifevision = {}, codepaste = {}, reset = {},
     stats = { currenthealth = 4000, maxhealth = 4692, currentmana = 4000, maxmana = 4380 },
     dict = { sstosvoa = {}, sstosvod = {}, svotossa = {}, svotossd = {} },

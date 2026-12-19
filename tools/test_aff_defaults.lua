@@ -129,11 +129,12 @@ do -- and for one a focus cures
   local lost = {}
   local lostbal_focus = svo.lostbal_focus
   svo.lostbal_focus = function(cured) lost[#lost + 1] = cured or "unnamed" return lostbal_focus(cured) end
-  local removed = 0
-  local remove_focusable = svo.codepaste.remove_focusable
-  svo.codepaste.remove_focusable = function(...) removed = removed + 1 return remove_focusable(...) end
+  local function unknowns() return svo.affs.unknownmental and svo.dict.unknownmental.count or 0 end
 
   for _, name in ipairs({ "testfocus", "testonlyfocus" }) do
+    svo.valid.simpleunknownmental(2)
+    w.prompt()
+    eq(unknowns(), 2, name .. ": with two unknown mental afflictions held")
     local entry = svo.dict[name]
     local cures = { focus = entry.focus, herb = entry.herb }
     for balance, act in pairs(cures) do
@@ -163,17 +164,17 @@ do -- and for one a focus cures
     end
     eq(entry.focus.action, "focus", name .. ": and focus is the command it's known by")
 
-    lost, removed = {}, 0
+    lost = {}
     entry.focus.oncompleted()
     eq(svo.affs[name], nil, name .. ": the focus removes it")
     eq(table.concat(lost, " "), name, name .. ": and takes focus balance, saying what it cured")
-    eq(removed, 0, name .. ": and takes off no unknown mental")
+    eq(unknowns(), 2, name .. ": and takes off no unknown mental")
 
     entry.aff.oncompleted()
-    lost, removed = {}, 0
+    lost = {}
     entry.gone.oncompleted()
     eq(svo.affs[name], nil, name .. ": losing it removes it")
-    eq(removed, 1, name .. ": and takes off an unknown mental")
+    eq(unknowns(), 2, name .. ": and takes off no unknown mental, as svof knew it")
     eq(#lost, 0, name .. ": and no balance")
 
     entry.aff.oncompleted()
@@ -192,15 +193,8 @@ do -- and for one a focus cures
   eq(svo.dict.fear.focus.isadvisable(), false, "so svof never focuses for fear")
 
   -- these leave part of the default out, so shortening them further would
-  -- change what they do: losing one of the first four doesn't take off an
-  -- unknown mental, and the last three don't say what the focus cured, which
-  -- whispering madness makes svof wait longer for
-  for _, name in ipairs({ "dementia", "paranoia", "hallucinations", "agoraphobia" }) do
-    svo.addaffdict(svo.dict[name])
-    removed = 0
-    svo.dict[name].gone.oncompleted()
-    eq(removed, 0, name .. ": losing it takes off no unknown mental")
-  end
+  -- change what they do: they don't say what the focus cured, which whispering
+  -- madness makes svof wait longer for
   for _, name in ipairs({ "peace", "inlove", "stuttering" }) do
     svo.addaffdict(svo.dict[name])
     lost = {}

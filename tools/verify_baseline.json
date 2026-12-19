@@ -1144,12 +1144,12 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "a3c3de971a689dfc",
+      "digest": "d0f62be3efa6a70c",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Alias functions|script",
-      "digest": "52f7339b29193c66",
+      "digest": "f22f977f50e7dd0c",
       "text": "Script   svo (alias and defence functions) Alias functions [script]"
     },
     {
@@ -1454,7 +1454,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Setup|script",
-      "digest": "4c1dc3f9d1e1081f",
+      "digest": "46abd278e47d3d5e",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Setup [script]"
     },
     {
@@ -1469,7 +1469,7 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "c2e7122e4570e08c",
+      "digest": "36487ca1d3ba8b48",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {

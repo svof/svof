@@ -259,6 +259,7 @@ local function new_environment()
   svo.conf = { gmcpaffechoes = false, gmcpdefechoes = false }
   svo.sk = {}
   svo.sk.gmcp_cured = {}
+  svo.sk.gmcp_accounted = {}
   svo.sk.onpromptfuncs = {}
   svo.valid = {}
   svo.reset = {}

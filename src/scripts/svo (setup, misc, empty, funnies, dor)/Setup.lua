@@ -140,6 +140,7 @@ local sk             = svo.sk
 -- svof affliction names GMCP reported cured during the current paragraph.
 -- Reset on every prompt - see the Char.Afflictions.Remove handler below.
 sk.gmcp_cured        = sk.gmcp_cured or {}
+sk.gmcp_accounted    = sk.gmcp_accounted or {}
 -- svof affliction names GMCP added during the current paragraph while a ? was
 -- held and svof was not tracking them: possibly a hidden one revealed. Reset
 -- on every prompt - see the Char.Afflictions.Add handler below.
@@ -1219,7 +1220,9 @@ signals.gmcpcharafflictionsremove:connect(function()
   -- way, which was "" for any removal without a level suffix - most of
   -- them - so svo.affl[""] was always nil and nearly every unrelated GMCP
   -- cure decremented unknownany while one was pending.
-  if svo.dict.unknownany.count >= 1 and svoaffkey and not svo.affl[svoaffkey] then
+  local accounted = svoaffkey and svo.affl[svoaffkey] ~= nil
+  if svo.dict.unknownany.count >= 1 and svoaffkey and not accounted then
+    accounted = true
     svo.valid.remove_unknownany(svoaffkey)
     -- a cure is no symptom, so it vouches for nothing (svo.gmcp_overlooked)
     sk.gmcp_vouched[svoaffkey] = nil
@@ -1235,8 +1238,13 @@ signals.gmcpcharafflictionsremove:connect(function()
     -- can tell "GMCP just cured this" apart from "we never had it". Cleared
     -- on the next prompt, the same way sk.removed_something is.
     sk.gmcp_cured[svoaffkey] = true
+    -- true when the cure needs no ? taken off for it: svof knew of the
+    -- affliction, or one came off above. False leaves one for
+    -- svo.valid.passive_cure to take
+    sk.gmcp_accounted[svoaffkey] = accounted
     sk.onprompt_beforeaction_add('gmcpcharafflictionsremove', function()
       sk.gmcp_cured = {}
+      sk.gmcp_accounted = {}
     end)
 
     -- svo.rmaff accepts the name string directly; passing the whole dict
