@@ -255,12 +255,13 @@ def dict_simple_names():
 
 def dict_balances():
     """{entry: {balance: body}} from the dictionary literal, with the aff and
-    gone blocks herb_aff_defaults gives an entry whose herb block isn't marked
-    def, where it has none of its own."""
+    gone blocks aff_defaults gives an entry with a focus block, or a herb block
+    that isn't marked def, where it has none of its own."""
     bals, _ = _dict_entries(_read_script(
         "svo (actions dictionary)", "Dictionary_of_actions_(affs-defs-misc).lua"))
     for b in bals.values():
-        if "herb" in b and block_fields(b["herb"]).get("def", "nil") in ("nil", "false"):
+        if "focus" in b or (
+                "herb" in b and block_fields(b["herb"]).get("def", "nil") in ("nil", "false")):
             b.setdefault("aff", "{}")
             b.setdefault("gone", "{}")
     return bals
