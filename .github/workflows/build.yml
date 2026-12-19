@@ -361,6 +361,13 @@ jobs:
       - name: test GMCP affliction names
         run: lua tools/test_gmcp_names.lua
 
+      # Gate 1.9999913. What the dictionary fills in for an affliction that a
+      # herb cures: each default, on entries planted in the source, an entry's
+      # own fields kept, and every class's entries complete, each with the
+      # mineral that goes with its herb. Runs the real loaders.
+      - name: test herb-cured afflictions
+        run: lua tools/test_herb_affs.lua
+
       # Gate 1.95. Focus wiring: an affliction's focus block, its name in
       # empty.focuscurables and in the focus_cured_ generator, and its line in
       # the Focus trigger chain, read from the sources and the real loaders

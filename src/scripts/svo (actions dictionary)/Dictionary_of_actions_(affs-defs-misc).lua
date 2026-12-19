@@ -11,7 +11,9 @@
 -- For the record, oncompleted is a mandatory dictionary entry. (The Action system gets cranky without it)
 
 -- To add an affliction:
--- * add it in 'Dictionary of actions (affs-defs-misc)' in the dict table, with the appropriate functions and curing logic
+-- * add it in 'Dictionary of actions (affs-defs-misc)' in the dict table, with the appropriate functions and curing logic.
+--   One that a herb cures needs only herb = { eatcure = {'<herb>', '<mineral>'} } for those:
+--   herb_aff_defaults fills in the rest, and leaves alone anything the entry does its own way
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's
@@ -537,6 +539,33 @@ codepaste.serversideahealthmanaprio = function()
     svo.sendcuring("priority mana")
     sk.priochangecache.special.healthormana = 'mana'
   end
+end
+
+-- Fills in what an affliction that a herb cures does, where its entry doesn't
+-- say otherwise: it's worth eating for while you have it, eating it removes it
+-- and takes herb balance, and eating for nothing runs the herb's empty-cure
+-- handler. So an entry needs only the herb, as herb = { eatcure = {<herb>,
+-- <mineral>} }, and whatever it does differently. A handler for an herb that
+-- isn't in empty.herb_affs, such as ginger's, doesn't take herb balance itself
+local function herb_aff_defaults(name, entry)
+  local function default(block, field, value)
+    entry[block] = entry[block] or {}
+    if entry[block][field] == nil then entry[block][field] = value end
+  end
+
+  default('herb', 'isadvisable', function() return affs[name] or false end)
+  default('herb', 'oncompleted', function()
+    svo.rmaff(name)
+    svo.lostbal_herb()
+  end)
+  default('herb', 'onstart', function() svo.eat(svo.dict[name].herb) end)
+  default('herb', 'empty', function()
+    local herb = svo.dict[name].herb.eatcure[1]
+    empty['eat_' .. herb]()
+    if not empty.herb_affs[herb] then svo.lostbal_herb() end
+  end)
+  default('aff', 'oncompleted', function() svo.addaffdict(svo.dict[name]) end)
+  default('gone', 'oncompleted', function() svo.rmaff(name) end)
 end
 
 --[[ dict is to NEVER be iterated over fully by prompt checks; so isadvisable functions can
@@ -1495,25 +1524,8 @@ if not next(svo.dict) then
         isadvisable = function()
           return (affs.dissonance and not svo.usingbal('focus')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('dissonance')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.dissonance.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.dissonance)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('dissonance') end,
-      }
     },
     dizziness = {
       prompttag = "diz",
@@ -1676,20 +1688,14 @@ if not next(svo.dict) then
           -- curing impatience before hypochondria will make it get re-applied
           return (affs.impatience and not svo.usingbal('focus')  and not affs.hypochondria) or false
         end,
-  
         oncompleted = function()
           svo.rmaff('impatience')
           svo.lostbal_herb()
-  
           -- if serverside cures impatience before we can even validate it, cancel it
           svo.affsp.impatience = nil
           svo.killaction(svo.dict.checkimpatience.misc)
         end,
-  
         eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.impatience.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
       },
       aff = {
         oncompleted = function()
@@ -1697,9 +1703,6 @@ if not next(svo.dict) then
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('impatience') end,
-      }
     },
     stupidity = {
       prompttag = "st",
@@ -1803,16 +1806,7 @@ if not next(svo.dict) then
           return (affs.guilt and
             not svo.doingaction('guilt')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('guilt')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.guilt.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
       },
       aff = {
         oncompleted = function()
@@ -1836,16 +1830,7 @@ if not next(svo.dict) then
           return (affs.tenderskin and
             not svo.doingaction('tenderskin')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('tenderskin')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.tenderskin.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
       },
       aff = {
         oncompleted = function()
@@ -1869,16 +1854,7 @@ if not next(svo.dict) then
           return (affs.spiritburn and
             not svo.doingaction('spiritburn')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('spiritburn')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.spiritburn.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
       },
       aff = {
         oncompleted = function()
@@ -2025,25 +2001,8 @@ if not next(svo.dict) then
         isadvisable = function()
           return (affs.justice and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('justice')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'bellwort', 'cuprum'},
-        onstart = function() svo.eat(svo.dict.justice.herb) end,
-  
-        empty = function() empty.eat_bellwort() end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.justice)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('justice') end,
-      }
     },
     pyre = {
       prompttag = "pyre",
@@ -2112,25 +2071,8 @@ if not next(svo.dict) then
           return (affs.generosity and
             not svo.doingaction('generosity') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity')or svo.haveskillset('valour')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('generosity')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'bellwort', 'cuprum'},
-        onstart = function() svo.eat(svo.dict.generosity.herb) end,
-  
-        empty = function() empty.eat_bellwort() end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.generosity)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('generosity') end,
-      }
     },
     weakness = {
       prompttag = "wea",
@@ -2141,21 +2083,7 @@ if not next(svo.dict) then
           return (affs.weakness and
             not svo.doingaction('weakness')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('weakness')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'kelp', 'aurum'},
-        onstart = function() svo.eat(svo.dict.weakness.herb) end,
-  
-        empty = function() empty.eat_kelp() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.weakness)
-        end,
       },
       gone = {
         oncompleted = function()
@@ -2359,29 +2287,7 @@ if not next(svo.dict) then
     hypersomnia = {
       prompttag = "hypers",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.hypersomnia) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('hypersomnia')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ash', 'stannum'},
-        onstart = function() svo.eat(svo.dict.hypersomnia.herb) end,
-  
-        empty = function() empty.eat_ash() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.hypersomnia)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('hypersomnia') end,
-      }
+      herb = { eatcure = {'ash', 'stannum'} },
     },
     hallucinations = {
       prompttag = "hall",
@@ -2585,20 +2491,12 @@ if not next(svo.dict) then
       prompttag = "par",
       treecures = true,
       herb = {
-        isadvisable = function()
-          return (affs.paralysis) or false
-        end,
-  
         oncompleted = function()
           svo.rmaff('paralysis')
           svo.lostbal_herb()
           svo.killaction(svo.dict.checkparalysis.misc)
         end,
-  
         eatcure = {'bloodroot', 'magnesium'},
-        onstart = function() svo.eat(svo.dict.paralysis.herb) end,
-  
-        empty = function() empty.eat_bloodroot() end
       },
       aff = {
         oncompleted = function()
@@ -2606,29 +2504,12 @@ if not next(svo.dict) then
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('paralysis') end,
-      },
       onremoved = function() svo.affsp.paralysis = nil svo.donext() end
     },
     asthma = {
       prompttag = "ast",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.asthma) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('asthma')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'kelp', 'aurum'},
-        onstart = function() svo.eat(svo.dict.asthma.herb) end,
-  
-        empty = function() empty.eat_kelp() end
-      },
+      herb = { eatcure = {'kelp', 'aurum'} },
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.asthma)
@@ -2641,55 +2522,16 @@ if not next(svo.dict) then
           codepaste.badaeon()
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('asthma') end,
-      }
     },
     clumsiness = {
       prompttag = "cl",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.clumsiness) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('clumsiness')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'kelp', 'aurum'},
-        onstart = function() svo.eat(svo.dict.clumsiness.herb) end,
-  
-        empty = function() empty.eat_kelp() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.clumsiness)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('clumsiness') end,
-      }
+      herb = { eatcure = {'kelp', 'aurum'} },
     },
     sensitivity = {
       prompttag = "sen",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.sensitivity) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('sensitivity')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'kelp', 'aurum'},
-        onstart = function() svo.eat(svo.dict.sensitivity.herb) end,
-  
-        empty = function() empty.eat_kelp() end
-      },
+      herb = { eatcure = {'kelp', 'aurum'} },
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.sensitivity)
@@ -2709,36 +2551,11 @@ if not next(svo.dict) then
           end
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('sensitivity') end,
-      }
     },
     healthleech = {
       prompttag = "hthl",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.healthleech) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('healthleech')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'kelp', 'aurum'},
-        onstart = function() svo.eat(svo.dict.healthleech.herb) end,
-  
-        empty = function() empty.eat_kelp() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.healthleech)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('healthleech') end,
-      }
+      herb = { eatcure = {'kelp', 'aurum'} },
     },
     relapsing = {
       prompttag = "scy",
@@ -2746,21 +2563,7 @@ if not next(svo.dict) then
       -- if it's an aff that can be checked, remove it's action and add an appropriate checkaff. Then if the checkaff succeeds, add the relapsing too.
       saw_with_checkable = false,
       gamename = 'scytherus',
-      herb = {
-        isadvisable = function()
-          return (affs.relapsing) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('relapsing')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ginseng', 'ferrum'},
-        onstart = function() svo.eat(svo.dict.relapsing.herb) end,
-  
-        empty = function() empty.eat_ginseng() end
-      },
+      herb = { eatcure = {'ginseng', 'ferrum'} },
       --[[
         relapsing:  ai off, accept everything
                     ai on, accept everything only if we do have relapsing, or it's a checkable symptom -> undeaf/unblind, blind/deaf, camus, else -> ignore
@@ -2864,21 +2667,7 @@ if not next(svo.dict) then
     darkshade = {
       prompttag = "dark",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.darkshade) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('darkshade')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ginseng', 'ferrum'},
-        onstart = function() svo.eat(svo.dict.darkshade.herb) end,
-  
-        empty = function() empty.eat_ginseng() end
-      },
+      herb = { eatcure = {'ginseng', 'ferrum'} },
       aff = {
         oncompleted = function (oldhp)
           if not conf.aillusion or (not oldhp or stats.currenthealth < oldhp) then
@@ -2890,9 +2679,6 @@ if not next(svo.dict) then
           svo.addaffdict(svo.dict.darkshade)
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('darkshade') end,
-      }
     },
     lethargy = {
       prompttag = "let",
@@ -2902,25 +2688,8 @@ if not next(svo.dict) then
           -- curing lethargy before hypochondria or torntendons will make it get re-applied
           return (affs.lethargy and not affs.hypochondria) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('lethargy')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'ginseng', 'ferrum'},
-        onstart = function() svo.eat(svo.dict.lethargy.herb) end,
-  
-        empty = function() empty.eat_ginseng() end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.lethargy)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('lethargy') end,
-      }
     },
     illness = {
       prompttag = "ill",
@@ -2931,16 +2700,7 @@ if not next(svo.dict) then
           -- curing illness before hypochondria will make it get re-applied
           return (affs.illness and not affs.hypochondria) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('illness')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'ginseng', 'ferrum'},
-        onstart = function() svo.eat(svo.dict.illness.herb) end,
-  
-        empty = function() empty.eat_ginseng() end
       },
       aff = {
         oncompleted = function()
@@ -2949,9 +2709,6 @@ if not next(svo.dict) then
           end
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('illness') end,
-      }
     },
     addiction = {
       prompttag = "add",
@@ -2961,24 +2718,7 @@ if not next(svo.dict) then
           -- curing addiction before hypochondria or skullfractures will make it get re-applied
           return (affs.addiction and not affs.hypochondria) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('addiction')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'ginseng', 'ferrum'},
-        onstart = function() svo.eat(svo.dict.addiction.herb) end,
-  
-        empty = function() empty.eat_ginseng() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.addiction)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('addiction') end,
       },
       onremoved = function()
         rift.checkprecache()
@@ -2987,58 +2727,16 @@ if not next(svo.dict) then
     haemophilia = {
       prompttag = "haem",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.haemophilia) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('haemophilia')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ginseng', 'ferrum'},
-        onstart = function() svo.eat(svo.dict.haemophilia.herb) end,
-  
-        empty = function() empty.eat_ginseng() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.haemophilia)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('haemophilia') end,
-      }
+      herb = { eatcure = {'ginseng', 'ferrum'} },
     },
     hypochondria = {
       prompttag = "hypoch",
       treecures = true,
       herb = {
-        isadvisable = function()
-          return (affs.hypochondria) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('hypochondria')
-          svo.lostbal_herb()
-        end,
-  
         -- the game's AFFLICTION SHOW: Eat Lobelia / Eat Argentum (svof had
         -- kelp, which never cured it)
         eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.hypochondria.herb) end,
-
-        empty = function() empty.eat_lobelia() end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.hypochondria)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('hypochondria') end,
-      }
     },
   
   -- smoke cures
@@ -3171,30 +2869,12 @@ if not next(svo.dict) then
         isadvisable = function()
           return (affs.madness and not affs.hecate and not svo.doingaction('madness')) or false
         end,
-
-        oncompleted = function()
-          svo.rmaff('madness')
-          svo.lostbal_herb()
-        end,
-
         eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.madness.herb) end,
-
-        empty = function() empty.eat_lobelia() end,
-
         -- eaten, and hecate kept it
         hecate = function()
           svo.lostbal_herb()
         end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.madness)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('madness') end,
-      }
     },
     tension = {
       prompttag = "ten",
@@ -8965,137 +8645,27 @@ if not next(svo.dict) then
     depression = {
       prompttag = "dep",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.depression or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('depression')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.depression.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.depression)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('depression') end,
-      }
+      herb = { eatcure = {'goldenseal', 'plumbum'} },
     },
     parasite = {
       prompttag = "prs",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.parasite or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('parasite')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'kelp', 'aurum'},
-        onstart = function() svo.eat(svo.dict.parasite.herb) end,
-  
-        empty = function() empty.eat_kelp() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.parasite)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('parasite') end,
-      }
+      herb = { eatcure = {'kelp', 'aurum'} },
     },
     retribution = {
       prompttag = "reb",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.retribution or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('retribution')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'bellwort', 'cuprum'},
-        onstart = function() svo.eat(svo.dict.retribution.herb) end,
-  
-        empty = function() empty.eat_bellwort() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.retribution)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('retribution') end,
-      }
+      herb = { eatcure = {'bellwort', 'cuprum'} },
     },
     shadowmadness = {
       prompttag = "sham",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.shadowmadness or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('shadowmadness')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.shadowmadness.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.shadowmadness)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('shadowmadness') end,
-      }
+      herb = { eatcure = {'goldenseal', 'plumbum'} },
     },
     timeloop = {
       prompttag = "tlp",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.timeloop or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('timeloop')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'bellwort', 'cuprum'},
-        onstart = function() svo.eat(svo.dict.timeloop.herb) end,
-  
-        empty = function() empty.eat_bellwort() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.timeloop)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('timeloop') end,
-      }
+      herb = { eatcure = {'bellwort', 'cuprum'} },
     },
     degenerate = {
       prompttag = "deg",
@@ -9500,141 +9070,31 @@ if not next(svo.dict) then
     mycalium = {
       prompttag = "myc",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.mycalium or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('mycalium')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.mycalium.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.mycalium)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('mycalium') end,
-      }
+      herb = { eatcure = {'goldenseal', 'plumbum'} },
     },
     
     flushings = {
       prompttag = "flsh",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.flushings or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('flushings')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ginseng', 'ferrum'},
-        onstart = function() svo.eat(svo.dict.flushings.herb) end,
-  
-        empty = function() empty.eat_ginseng() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.flushings)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('flushings') end,
-      }
+      herb = { eatcure = {'ginseng', 'ferrum'} },
     },
   
     rebbies = {
       prompttag = "rebb",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.rebbies or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('rebbies')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'kelp', 'aurum'},
-        onstart = function() svo.eat(svo.dict.rebbies.herb) end,
-  
-        empty = function() empty.eat_kelp() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.rebbies)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('rebbies') end,
-      }
+      herb = { eatcure = {'kelp', 'aurum'} },
     },
     
     sandfever = {
       prompttag = "sndf",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.sandfever or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('sandfever')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.sandfever.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.sandfever)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('sandfever') end,
-      }
+      herb = { eatcure = {'goldenseal', 'plumbum'} },
     },
     
     pyramides = {
       prompttag = "pyr",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.pyramides or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('pyramides')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'bloodroot', 'magnesium'},
-        onstart = function() svo.eat(svo.dict.pyramides.herb) end,
-  
-        empty = function() empty.eat_bloodroot() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.pyramides)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('pyramides') end,
-      }
+      herb = { eatcure = {'bloodroot', 'magnesium'} },
     },
   
     ensorcelled = {
@@ -9703,29 +9163,7 @@ if not next(svo.dict) then
     indifference = {
       prompttag = "indif",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return affs.indifference or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('indifference')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'bellwort', 'cuprum'},
-        onstart = function() svo.eat(svo.dict.indifference.herb) end,
-  
-        empty = function() empty.eat_bellwort() end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.indifference)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('indifference') end,
-      }
+      herb = { eatcure = {'bellwort', 'cuprum'} },
     },
     
     crescendo = {
@@ -9831,16 +9269,7 @@ if not next(svo.dict) then
           return (affs.fulminated and
             not svo.doingaction('fulminated')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('fulminated')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.fulminated.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
       },
       
       aff = {
@@ -15212,6 +14641,13 @@ if not next(svo.dict) then
   
   end --end of defs
 
+  -- every herb that doesn't put a defence up cures an affliction. Here, at the
+  -- end, so a class's own entries get theirs too, and before the names below,
+  -- which go by the aff block this adds
+  for name, entry in pairs(svo.dict) do
+    if entry.herb and not entry.herb.def then herb_aff_defaults(name, entry) end
+  end
+
   -- GMCP knows an affliction by gmcp, else by the gamename serverside takes,
   -- else by svof's own name; svof takes none marked gmcp = false from it. Here,
   -- as the dictionary is built, so one kept from before a reinstall, with a
@@ -15641,13 +15077,7 @@ function svo.basicaff(name, spec)
     if kind == 'herb' then
       local empty_cure = after_empty(cure)
       entry.herb = {
-        isadvisable = function() return afflicted() or false end,
-        oncompleted = function()
-          svo.rmaff(name)
-          svo.lostbal_herb()
-        end,
         eatcure = { cure[1], cure[2] },
-        onstart = function() svo.eat(svo.dict[name].herb) end,
         -- the handlers for the herbs in empty.herb_affs take herb balance
         -- themselves, and the others, such as ginger's, leave it to the
         -- entry, as svof's own entries do
@@ -15656,6 +15086,7 @@ function svo.basicaff(name, spec)
           if not empty.herb_affs[cure[1]] then svo.lostbal_herb() end
         end,
       }
+      herb_aff_defaults(name, entry)
     elseif kind == 'smoke' then
       local herb, empty_cure = cure[1], after_empty(cure)
       entry.smoke = {
