@@ -45,6 +45,11 @@ local function plant(name, source)
   if name ~= "dict" then return end
   local changed, n = source:gsub("\n    sstosvoa = {", function(anchor) return "\n" .. PLANTED .. anchor end, 1)
   assert(n == 1, "sstosvoa isn't in the dictionary to plant entries before")
+  -- and one where the classes' own entries end
+  changed, n = changed:gsub("\n  end %-%-end of defs\n", function(anchor)
+    return anchor .. "  svo.dict.testclass = { herb = { eatcure = {'kelp', 'aurum'} } }\n"
+  end, 1)
+  assert(n == 1, "the end of the classes' own entries isn't in the dictionary")
   return changed
 end
 
@@ -100,6 +105,8 @@ do -- what each default does
   eq(svo.dict.testdefence.aff, nil, "a herb that puts a defence up gets no affliction")
   eq(svo.dict.testdefence.herb.isadvisable, nil, "nor a default")
   eq(svo.dict.sstosvoa.testkelp, "testkelp", "a bare entry is mapped to GMCP's name")
+  eq(svo.dict.sstosvoa.testclass, "testclass", "and so is a class's own")
+  eq(type(svo.dict.testclass.herb.onstart), "function", "which gets the defaults too")
 end
 
 local classes = {}
@@ -120,8 +127,10 @@ for _, class in ipairs(classes) do
       end
       eq(type(entry.aff and entry.aff.oncompleted), "function", label .. "'s aff.oncompleted")
       eq(type(entry.gone and entry.gone.oncompleted), "function", label .. "'s gone.oncompleted")
-      eq(type(herb.eatcure) == "table" and herb.eatcure[2], svo.rift.herb_conversions[herb.eatcure[1]],
-        label .. "'s mineral goes with its herb")
+      local cure = type(herb.eatcure) == "table" and herb.eatcure or {}
+      local item = cure[1] or "nothing"
+      eq(type(svo.empty["eat_" .. item]), "function", label .. "'s herb, " .. item .. ", has an empty-cure handler")
+      eq(svo.rift.herb_conversions[item], cure[2] or "no mineral", label .. "'s mineral goes with its herb")
     end
   end
   eq(seen >= 50, true, class .. ": the herb-cured afflictions are read, " .. seen)

@@ -545,7 +545,7 @@ end
 -- say otherwise: it's worth eating for while you have it, eating it removes it
 -- and takes herb balance, and eating for nothing runs the herb's empty-cure
 -- handler. So an entry needs only the herb, as herb = { eatcure = {<herb>,
--- <mineral>} }, and whatever it does differently. A handler for an herb that
+-- <mineral>} }, and whatever it does differently. A handler for a herb that
 -- isn't in empty.herb_affs, such as ginger's, doesn't take herb balance itself
 local function herb_aff_defaults(name, entry)
   local function default(block, field, value)
@@ -14641,9 +14641,8 @@ if not next(svo.dict) then
   
   end --end of defs
 
-  -- every herb that doesn't put a defence up cures an affliction. Here, at the
-  -- end, so a class's own entries get theirs too, and before the names below,
-  -- which go by the aff block this adds
+  -- a herb that doesn't put a defence up cures an affliction. After the
+  -- classes' own entries, and before the names below, which need the aff block
   for name, entry in pairs(svo.dict) do
     if entry.herb and not entry.herb.def then herb_aff_defaults(name, entry) end
   end
@@ -15078,9 +15077,8 @@ function svo.basicaff(name, spec)
       local empty_cure = after_empty(cure)
       entry.herb = {
         eatcure = { cure[1], cure[2] },
-        -- the handlers for the herbs in empty.herb_affs take herb balance
-        -- themselves, and the others, such as ginger's, leave it to the
-        -- entry, as svof's own entries do
+        -- the default's, and it rules this one out too: svof's handler may
+        -- not know it
         empty = function()
           empty_cure()
           if not empty.herb_affs[cure[1]] then svo.lostbal_herb() end

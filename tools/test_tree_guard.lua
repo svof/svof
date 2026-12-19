@@ -149,7 +149,7 @@ local function real_cures(name)
       local first = body:match('\n        actions = {%s*"([^"]+)"')
       if first then cure.actions = { first } end
       for _, field in ipairs({"eatcure", "smokecure", "sipcure"}) do
-        local v = body:match("\n        " .. field .. " = {%s*['\"]([^'\"]+)['\"]")
+        local v = body:match("[\n{] *" .. field .. " = {%s*['\"]([^'\"]+)['\"]")
         if v then cure[field] = { v } end
       end
       cures[balance] = cure

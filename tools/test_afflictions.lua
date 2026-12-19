@@ -7,7 +7,8 @@ It runs svof's real loaders through tools/svof_world.lua, and checks each
 built entry against svof's own hand-written entry for the same cure:
 clumsiness for kelp, itching for epidermal on the body, disloyalty for
 valerian, voyria for immunity and scalded for a timed one. Both are given
-the same state, and must say and send the same.
+the same state, and must say and send the same. Clumsiness gets what it does
+with its herb from the same defaults, so for a herb that's checked too.
 
   lua tools/test_afflictions.lua
 ]]
@@ -151,6 +152,12 @@ do -- herb: kelp, like clumsiness
   eq(type(e.herb.noeffect), "function", "and a noeffect")
   advisable_alike(w, "herb", "testkelp", "clumsiness")
   eq(sends(w, e.herb), sends(w, own), "sends what clumsiness's sends")
+  -- both get these from herb_aff_defaults, so say what they are too
+  eq(e.herb.isadvisable(), false, "not advisable without it")
+  svo.addaffdict(e)
+  eq(not not e.herb.isadvisable(), true, "advisable with it")
+  svo.rmaff("testkelp")
+  eq(sends(w, e.herb):find("eat kelp", 1, true) ~= nil, true, "and it sends eat kelp")
 
   -- an empty kelp: svof's kelp handler takes herb balance, once
   local herbs = counter(w, "lostbal_herb")
