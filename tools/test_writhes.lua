@@ -86,8 +86,8 @@ check("impale's writhe waits for daeggerimpale's", (entry("impale") or ""):find(
 local wait = entry("curingdaeggerimpale") or ""
 check("daeggerimpale has a wait", wait:find("customwait = 6", 1, true) ~= nil, true)
 check("the expire line ends it", wait:find("withdrew = function() svo.rmaff('daeggerimpale') end", 1, true) ~= nil, true)
-local sstosvoa = dict:match("\n    sstosvoa = {\n(.-)\n    },") or ""
-check("GMCP's daeggerimpale is svof's", sstosvoa:match("\n      daeggerimpale = ([^\n]-),\n"), "'daeggerimpale'")
+local sstosvoa = dofile("tools/svof_world.lua").new().svo.dict.sstosvoa
+check("GMCP's daeggerimpale is svof's", sstosvoa.daeggerimpale, "daeggerimpale")
 
 -- the other writhes respect it, through codepaste.writhe and
 -- codepaste.writhingimpale
