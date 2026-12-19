@@ -1,16 +1,16 @@
 --[[
-Test of what svof fills in for an affliction that a herb cures.
+Test of what svof fills in for an affliction that a herb or a focus cures.
 
-Such an entry needs only herb = { eatcure = {<herb>, <mineral>} }: the
-dictionary's herb_aff_defaults gives it the rest, and leaves alone anything the
-entry does its own way. This plants bare entries in the dictionary's source,
+Such an entry needs only herb = { eatcure = {<herb>, <mineral>} }, focus = {}
+or both: the dictionary's aff_defaults gives it the rest, and leaves alone
+anything the entry does its own way. This plants bare entries in the dictionary's source,
 and checks what each default does, that an entry's own fields are kept, and, in
-every class, that each herb-cured affliction is complete and names the mineral
-that goes with its herb.
+every class, that each such affliction is complete and that a herb-cured one
+names the mineral that goes with its herb.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
-Run: lua tools/test_herb_affs.lua
+Run: lua tools/test_aff_defaults.lua
 Exits 0 and prints "ALL PASS" on success, exits 1 and prints failures.
 ]]
 
@@ -37,6 +37,17 @@ local PLANTED = [[
         empty = function() return 'own empty' end,
       },
       aff = { oncompleted = function() return 'own gain' end, forced = function() return 'forced' end },
+      gone = { oncompleted = function() return 'own gone' end },
+    },
+    testfocus = { herb = { eatcure = {'lobelia', 'argentum'} }, focus = {} },
+    testonlyfocus = { focus = {} },
+    testownfocus = {
+      focus = {
+        isadvisable = function() return 'own advisable' end,
+        oncompleted = function() return 'own focused' end,
+        onstart = function() return 'own start' end,
+        empty = function() return 'own empty' end,
+      },
       gone = { oncompleted = function() return 'own gone' end },
     },
     testdefence = { herb = { def = true, eatcure = {'kelp', 'aurum'} } },
@@ -109,6 +120,64 @@ do -- what each default does
   eq(type(svo.dict.testclass.herb.onstart), "function", "which gets the defaults too")
 end
 
+do -- and for one a focus cures
+  local w = world.new({ patch = plant })
+  local svo = w.svo
+  local lost = {}
+  local lostbal_focus = svo.lostbal_focus
+  svo.lostbal_focus = function(cured) lost[#lost + 1] = cured or "unnamed" return lostbal_focus(cured) end
+  local removed = 0
+  local remove_focusable = svo.codepaste.remove_focusable
+  svo.codepaste.remove_focusable = function(...) removed = removed + 1 return remove_focusable(...) end
+
+  for _, name in ipairs({ "testfocus", "testonlyfocus" }) do
+    local entry = svo.dict[name]
+    local cures = { focus = entry.focus, herb = entry.herb }
+    for balance, act in pairs(cures) do
+      eq(act.isadvisable(), false, name .. ": no " .. balance .. " without it")
+    end
+    entry.aff.oncompleted()
+    for balance, act in pairs(cures) do
+      eq(act.isadvisable(), true, name .. ": a " .. balance .. " for it with it")
+    end
+
+    w.sent = {}
+    svo.doaction(entry.focus)
+    eq(table.concat(w.sent, "; "), "focus", name .. ": it sends focus")
+    for balance, act in pairs(cures) do
+      eq(act.isadvisable(), false, name .. ": no second cure by " .. balance .. " while a focus is on its way")
+    end
+    svo.killaction(entry.focus)
+    eq(entry.focus.action, "focus", name .. ": and focus is the command it's known by")
+
+    lost, removed = {}, 0
+    entry.focus.oncompleted()
+    eq(svo.affs[name], nil, name .. ": the focus removes it")
+    eq(table.concat(lost, " "), name, name .. ": and takes focus balance, saying what it cured")
+
+    entry.aff.oncompleted()
+    lost, removed = {}, 0
+    entry.gone.oncompleted()
+    eq(svo.affs[name], nil, name .. ": losing it removes it")
+    eq(removed, 1, name .. ": and takes off an unknown mental")
+    eq(#lost, 0, name .. ": and no balance")
+
+    entry.aff.oncompleted()
+    lost = {}
+    entry.focus.empty()
+    eq(table.concat(lost, " "), "unnamed", name .. ": focusing for nothing takes focus balance once")
+    eq(svo.affs[name], nil, name .. ": and rules it out")
+  end
+
+  local own = svo.dict.testownfocus
+  eq(own.focus.isadvisable(), "own advisable", "an entry's own focus.isadvisable is kept")
+  eq(own.focus.oncompleted(), "own focused", "an entry's own focus.oncompleted is kept")
+  eq(own.focus.onstart(), "own start", "an entry's own focus.onstart is kept")
+  eq(own.focus.empty(), "own empty", "an entry's own focus.empty is kept")
+  eq(own.focus.action, nil, "and one that sends its own command isn't known by focus")
+  eq(own.gone.oncompleted(), "own gone", "an entry's own gone.oncompleted is kept with a focus")
+end
+
 local classes = {}
 for class in pairs(world.new({ class = "Infernal" }).svo.knownskills) do classes[#classes + 1] = class end
 table.sort(classes)
@@ -116,8 +185,18 @@ eq(#classes > 20, true, "every class is read")
 
 for _, class in ipairs(classes) do
   local svo = world.new({ class = class }).svo
-  local seen = 0
+  local seen, focuses = 0, 0
   for name, entry in pairs(svo.dict) do
+    local focus = type(entry) == "table" and entry.focus
+    if focus then
+      focuses = focuses + 1
+      local label = class .. ": " .. name
+      for _, field in ipairs({ "isadvisable", "oncompleted", "onstart", "empty" }) do
+        eq(type(focus[field]), "function", label .. "'s focus." .. field)
+      end
+      eq(type(entry.aff and entry.aff.oncompleted), "function", label .. "'s aff.oncompleted")
+      eq(type(entry.gone and entry.gone.oncompleted), "function", label .. "'s gone.oncompleted")
+    end
     local herb = type(entry) == "table" and entry.herb
     if herb and not herb.def then
       seen = seen + 1
@@ -134,6 +213,7 @@ for _, class in ipairs(classes) do
     end
   end
   eq(seen >= 50, true, class .. ": the herb-cured afflictions are read, " .. seen)
+  eq(focuses >= 20, true, class .. ": the focus-cured afflictions are read, " .. focuses)
 end
 
 if #failures > 0 then

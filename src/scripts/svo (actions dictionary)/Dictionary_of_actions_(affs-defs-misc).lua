@@ -12,8 +12,9 @@
 
 -- To add an affliction:
 -- * add it in 'Dictionary of actions (affs-defs-misc)' in the dict table, with the appropriate functions and curing logic.
---   One that a herb cures needs only herb = { eatcure = {'<herb>', '<mineral>'} } for those:
---   herb_aff_defaults fills in the rest, and leaves alone anything the entry does its own way
+--   One that a herb cures needs only herb = { eatcure = {'<herb>', '<mineral>'} } for those,
+--   and one that a focus cures only focus = {}: aff_defaults fills in the rest, and leaves
+--   alone anything the entry does its own way
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's
@@ -541,29 +542,61 @@ codepaste.serversideahealthmanaprio = function()
   end
 end
 
--- Fills in what an affliction that a herb cures does, where its entry doesn't
--- say otherwise: it's worth eating for while you have it, eating it removes it
--- and takes herb balance, and eating for nothing runs the herb's empty-cure
--- handler. So an entry needs only the herb, as herb = { eatcure = {<herb>,
--- <mineral>} }, and whatever it does differently. A handler for a herb that
--- isn't in empty.herb_affs, such as ginger's, doesn't take herb balance itself
-local function herb_aff_defaults(name, entry)
+-- Fills in what an affliction that a herb or a focus cures does, where its
+-- entry doesn't say otherwise. A herb is worth eating for while you have the
+-- affliction, eating it removes it and takes herb balance, and eating for
+-- nothing runs the herb's empty-cure handler. So the entry needs only the herb,
+-- as herb = { eatcure = {<herb>, <mineral>} }, and whatever it does differently.
+-- A handler for a herb that isn't in empty.herb_affs, such as ginger's, doesn't
+-- take herb balance itself.
+-- A focus works the same way, and needs only focus = {}. One of these is cured
+-- one way at a time, and losing it takes off an unknown mental affliction that
+-- it may have been
+local function aff_defaults(name, entry)
   local function default(block, field, value)
     entry[block] = entry[block] or {}
     if entry[block][field] == nil then entry[block][field] = value end
   end
 
-  default('herb', 'isadvisable', function() return affs[name] or false end)
-  default('herb', 'oncompleted', function()
-    svo.rmaff(name)
-    svo.lostbal_herb()
-  end)
-  default('herb', 'onstart', function() svo.eat(svo.dict[name].herb) end)
-  default('herb', 'empty', function()
-    local herb = svo.dict[name].herb.eatcure[1]
-    empty['eat_' .. herb]()
-    if not empty.herb_affs[herb] then svo.lostbal_herb() end
-  end)
+  if entry.focus then
+    local function advisable()
+      return (affs[name] and not svo.doingaction(name)) or false
+    end
+    if entry.herb then default('herb', 'isadvisable', advisable) end
+    default('focus', 'isadvisable', advisable)
+    default('focus', 'oncompleted', function()
+      svo.rmaff(name)
+      svo.lostbal_focus(name)
+    end)
+    -- the command goes with sending it: unknownmental sends its own
+    if not entry.focus.onstart then
+      default('focus', 'action', 'focus')
+      default('focus', 'onstart', function() send('focus', conf.commandecho) end)
+    end
+    default('focus', 'empty', function()
+      svo.lostbal_focus()
+      empty.focus()
+    end)
+    default('gone', 'oncompleted', function()
+      svo.rmaff(name)
+      codepaste.remove_focusable()
+    end)
+  end
+
+  if entry.herb then
+    default('herb', 'isadvisable', function() return affs[name] or false end)
+    default('herb', 'oncompleted', function()
+      svo.rmaff(name)
+      svo.lostbal_herb()
+    end)
+    default('herb', 'onstart', function() svo.eat(svo.dict[name].herb) end)
+    default('herb', 'empty', function()
+      local herb = svo.dict[name].herb.eatcure[1]
+      empty['eat_' .. herb]()
+      if not empty.herb_affs[herb] then svo.lostbal_herb() end
+    end)
+  end
+
   default('aff', 'oncompleted', function() svo.addaffdict(svo.dict[name]) end)
   default('gone', 'oncompleted', function() svo.rmaff(name) end)
 end
@@ -1373,47 +1406,14 @@ if not next(svo.dict) then
           return (affs.pacifism and
             not svo.doingaction('pacifism') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity')or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('pacifism')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'bellwort', 'cuprum'},
-        onstart = function() svo.eat(svo.dict.pacifism.herb) end,
-  
-        empty = function() empty.eat_bellwort() end
       },
       focus = {
         isadvisable = function()
           return (affs.pacifism and
             not svo.doingaction('pacifism') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity')or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('pacifism')
-          svo.lostbal_focus('pacifism')
-        end,
-  
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.pacifism)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('pacifism')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     peace = {
       prompttag = "pea",
@@ -1423,48 +1423,18 @@ if not next(svo.dict) then
           return (affs.peace and
             not svo.doingaction('peace') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('peace')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'bellwort', 'cuprum'},
-        onstart = function() svo.eat(svo.dict.peace.herb) end,
-  
-        empty = function() empty.eat_bellwort() end
       },
       focus = {
         isadvisable = function()
           return (affs.peace and
             not svo.doingaction('peace') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
         oncompleted = function()
           svo.rmaff('peace')
           svo.lostbal_focus()
         end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.peace)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('peace')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     inlove = {
       prompttag = "love",
@@ -1475,48 +1445,18 @@ if not next(svo.dict) then
           return (affs.inlove and
             not svo.doingaction('inlove') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('inlove')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'bellwort', 'cuprum'},
-        onstart = function() svo.eat(svo.dict.inlove.herb) end,
-  
-        empty = function() empty.eat_bellwort() end
       },
       focus = {
         isadvisable = function()
           return (affs.inlove and
             not svo.doingaction('inlove') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
         oncompleted = function()
           svo.rmaff('inlove')
           svo.lostbal_focus()
         end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.inlove)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('inlove')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     dissonance = {
       prompttag = "disso",
@@ -1535,48 +1475,9 @@ if not next(svo.dict) then
           return (affs.dizziness and
             not svo.doingaction('dizziness') and not svo.usingbal('focus')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('dizziness')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.dizziness.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
       },
-      focus = {
-        isadvisable = function()
-          return (affs.dizziness and
-            not svo.doingaction('dizziness')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('dizziness')
-          svo.lostbal_focus('dizziness')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.dizziness)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('dizziness')
-          codepaste.remove_focusable()
-        end,
-      }
+      focus = {},
     },
     shyness = {
       prompttag = "shy",
@@ -1586,48 +1487,9 @@ if not next(svo.dict) then
           return (affs.shyness and
             not svo.doingaction('shyness') and not svo.usingbal('focus')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('shyness')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.shyness.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
       },
-      focus = {
-        isadvisable = function()
-          return (affs.shyness and
-            not svo.doingaction('shyness')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('shyness')
-          svo.lostbal_focus('shyness')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.shyness)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('shyness')
-          codepaste.remove_focusable()
-        end,
-      }
+      focus = {},
     },
     epilepsy = {
       prompttag = "epi",
@@ -1637,48 +1499,9 @@ if not next(svo.dict) then
           return (affs.epilepsy and
             not svo.doingaction('epilepsy') and not svo.usingbal('focus')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('epilepsy')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.epilepsy.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
       },
-      focus = {
-        isadvisable = function()
-          return (affs.epilepsy and
-            not svo.doingaction('epilepsy')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('epilepsy')
-          svo.lostbal_focus('epilepsy')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.epilepsy)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('epilepsy')
-          codepaste.remove_focusable()
-        end,
-      }
+      focus = {},
     },
     impatience = {
       prompttag = "impat",
@@ -1712,37 +1535,9 @@ if not next(svo.dict) then
           return (affs.stupidity and
             not svo.doingaction('stupidity') and not svo.usingbal('focus')) or false
         end,
-  
-        oncompleted = function()
-          svo.rmaff('stupidity')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'goldenseal', 'plumbum'},
-        onstart = function() svo.eat(svo.dict.stupidity.herb) end,
-  
-        empty = function() empty.eat_goldenseal() end
       },
-      focus = {
-        isadvisable = function()
-          return (affs.stupidity and
-            not svo.doingaction('stupidity')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('stupidity')
-          svo.lostbal_focus('stupidity')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
+      focus = {},
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.stupidity)
@@ -1750,12 +1545,6 @@ if not next(svo.dict) then
           codepaste.badaeon()
         end,
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('stupidity')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     crushedthroat = {
       prompttag = "cru",
@@ -1873,93 +1662,14 @@ if not next(svo.dict) then
     masochism = {
       prompttag = "maso",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.masochism and
-            not svo.doingaction('masochism')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('masochism')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.masochism.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.masochism and
-            not svo.doingaction('masochism')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('masochism')
-          svo.lostbal_focus('masochism')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.masochism)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('masochism')
-          codepaste.remove_focusable()
-        end,
-      }
+      herb = { eatcure = {'lobelia', 'argentum'} },
+      focus = {},
     },
     recklessness = {
       prompttag = "reck",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.recklessness and
-            not svo.doingaction('recklessness')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('recklessness')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.recklessness.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.recklessness and
-            not svo.doingaction('recklessness')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('recklessness')
-          svo.lostbal_focus('recklessness')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
+      herb = { eatcure = {'lobelia', 'argentum'} },
+      focus = {},
       aff = {
         oncompleted = function (data)
           if data and data.attacktype and data.attacktype == 'domination' and (data.atline+1 == getLastLineNumber('main')
@@ -1976,12 +1686,6 @@ if not next(svo.dict) then
         forced = function()
           svo.addaffdict(svo.dict.recklessness)
         end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('recklessness')
-          codepaste.remove_focusable()
-        end,
       },
       onremoved = function()
         svo.check_generics()
@@ -2095,194 +1799,28 @@ if not next(svo.dict) then
     vertigo = {
       prompttag = "vert",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.vertigo and
-            not svo.doingaction('vertigo')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('vertigo')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.vertigo.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.vertigo and
-            not svo.doingaction('vertigo')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('vertigo')
-          svo.lostbal_focus('vertigo')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.vertigo)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('vertigo')
-          codepaste.remove_focusable()
-        end,
-      }
+      herb = { eatcure = {'lobelia', 'argentum'} },
+      focus = {},
     },
     loneliness = {
       prompttag = "lon",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.loneliness and not svo.doingaction('loneliness')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('loneliness')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.loneliness.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.loneliness and not svo.doingaction('loneliness')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('loneliness')
-          svo.lostbal_focus('loneliness')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.loneliness)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('loneliness')
-          codepaste.remove_focusable()
-        end,
-      }
+      herb = { eatcure = {'lobelia', 'argentum'} },
+      focus = {},
     },
     dementia = {
       prompttag = "dem",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.dementia and not svo.doingaction('dementia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('dementia')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ash', 'stannum'},
-        onstart = function() svo.eat(svo.dict.dementia.herb) end,
-  
-        empty = function() empty.eat_ash() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.dementia and not svo.doingaction('dementia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('dementia')
-          svo.lostbal_focus('dementia')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.dementia)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('dementia') end,
-      }
+      herb = { eatcure = {'ash', 'stannum'} },
+      focus = {},
+      gone = { oncompleted = function() svo.rmaff('dementia') end }
     },
     paranoia = {
       prompttag = "prn",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.paranoia and not svo.doingaction('paranoia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('paranoia')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ash', 'stannum'},
-        onstart = function() svo.eat(svo.dict.paranoia.herb) end,
-  
-        empty = function() empty.eat_ash() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.paranoia and not svo.doingaction('paranoia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('paranoia')
-          svo.lostbal_focus('paranoia')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.paranoia)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('paranoia') end,
-      }
+      herb = { eatcure = {'ash', 'stannum'} },
+      focus = {},
+      gone = { oncompleted = function() svo.rmaff('paranoia') end }
     },
     hypersomnia = {
       prompttag = "hypers",
@@ -2292,200 +1830,40 @@ if not next(svo.dict) then
     hallucinations = {
       prompttag = "hall",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.hallucinations and not svo.doingaction('hallucinations')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('hallucinations')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ash', 'stannum'},
-        onstart = function() svo.eat(svo.dict.hallucinations.herb) end,
-  
-        empty = function() empty.eat_ash() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.hallucinations and not svo.doingaction('hallucinations')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('hallucinations')
-          svo.lostbal_focus('hallucinations')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.hallucinations)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('hallucinations') end,
-      }
+      herb = { eatcure = {'ash', 'stannum'} },
+      focus = {},
+      gone = { oncompleted = function() svo.rmaff('hallucinations') end }
     },
     confusion = {
       prompttag = "con",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.confusion and
-            not svo.doingaction('confusion')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('confusion')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'ash', 'stannum'},
-        onstart = function() svo.eat(svo.dict.confusion.herb) end,
-  
-        empty = function() empty.eat_ash() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.confusion and
-            not svo.doingaction('confusion')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('confusion')
-          svo.lostbal_focus('confusion')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
+      herb = { eatcure = {'ash', 'stannum'} },
+      focus = {},
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.confusion)
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
         end,
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('confusion')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     agoraphobia = {
       prompttag = "agor",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.agoraphobia and
-            not svo.doingaction('agoraphobia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('agoraphobia')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.agoraphobia.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.agoraphobia and
-            not svo.doingaction('agoraphobia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('agoraphobia')
-          svo.lostbal_focus('agoraphobia')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
+      herb = { eatcure = {'lobelia', 'argentum'} },
+      focus = {},
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.agoraphobia)
           codepaste.remove_focusable()
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('agoraphobia') end,
-      }
+      gone = { oncompleted = function() svo.rmaff('agoraphobia') end }
     },
     claustrophobia = {
       prompttag = "clau",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.claustrophobia and
-            not svo.doingaction('claustrophobia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('claustrophobia')
-          svo.lostbal_herb()
-        end,
-  
-        eatcure = {'lobelia', 'argentum'},
-        onstart = function() svo.eat(svo.dict.claustrophobia.herb) end,
-  
-        empty = function() empty.eat_lobelia() end
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.claustrophobia and
-            not svo.doingaction('claustrophobia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('claustrophobia')
-          svo.lostbal_focus('claustrophobia')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.claustrophobia)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('claustrophobia')
-          codepaste.remove_focusable()
-        end,
-      }
+      herb = { eatcure = {'lobelia', 'argentum'} },
+      focus = {},
     },
     paralysis = {
       prompttag = "par",
@@ -4634,26 +4012,7 @@ if not next(svo.dict) then
           svo.apply(svo.dict.anorexia.salve, " to body")
         end
       },
-      focus = {
-        isadvisable = function()
-          return (affs.anorexia and
-            not svo.doingaction('anorexia')) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('anorexia')
-          svo.lostbal_focus('anorexia')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
-      },
+      focus = {},
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.anorexia)
@@ -4661,12 +4020,6 @@ if not next(svo.dict) then
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
         end,
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('anorexia')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     
     -- Burning, as one counted affliction: see codepaste.add_burn
@@ -4871,36 +4224,11 @@ if not next(svo.dict) then
         end
       },
       focus = {
-        isadvisable = function()
-          return (affs.stuttering and
-            not svo.doingaction('stuttering')) or false
-        end,
-  
         oncompleted = function()
           svo.rmaff('stuttering')
           svo.lostbal_focus()
         end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.stuttering)
-        end,
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('stuttering')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     -- Nothing cures scalded; it wears off after 20 seconds (the repo owner,
     -- 2026-09-26). It used to be a throat affliction cured by epidermal to the
@@ -5434,32 +4762,7 @@ if not next(svo.dict) then
           --[[return (affs.fear and
             not svo.doingaction('fear')) or false]]
         end,
-  
-        oncompleted = function()
-          svo.rmaff('fear')
-          svo.lostbal_focus('fear')
-        end,
-  
-        action = 'focus',
-        onstart = function() send('focus', conf.commandecho) end,
-  
-        empty = function()
-          svo.lostbal_focus()
-  
-          empty.focus()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.fear)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('fear')
-          codepaste.remove_focusable()
-        end
-      }
     },
     sleep = {
       prompttag = "asl",
@@ -14641,10 +13944,11 @@ if not next(svo.dict) then
   
   end --end of defs
 
-  -- a herb that doesn't put a defence up cures an affliction. After the
-  -- classes' own entries, and before the names below, which need the aff block
+  -- a focus cures an affliction, and so does a herb that doesn't put a defence
+  -- up. After the classes' own entries, and before the names below, which need
+  -- the aff block
   for name, entry in pairs(svo.dict) do
-    if entry.herb and not entry.herb.def then herb_aff_defaults(name, entry) end
+    if entry.focus or (entry.herb and not entry.herb.def) then aff_defaults(name, entry) end
   end
 
   -- GMCP knows an affliction by gmcp, else by the gamename serverside takes,
@@ -15084,7 +14388,7 @@ function svo.basicaff(name, spec)
           if not empty.herb_affs[cure[1]] then svo.lostbal_herb() end
         end,
       }
-      herb_aff_defaults(name, entry)
+      aff_defaults(name, entry)
     elseif kind == 'smoke' then
       local herb, empty_cure = cure[1], after_empty(cure)
       entry.smoke = {
