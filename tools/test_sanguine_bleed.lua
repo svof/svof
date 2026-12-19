@@ -5,10 +5,10 @@ humour gives comes from: sanguinehumour's inundated handler in
 and the Char.Vitals handler in
 `src/scripts/svo (setup, misc, empty, funnies, dor)/Setup.lua`.
 
-Same approach as tools/test_bare_dict.lua: the code under test is extracted
-from the real source files by anchor text and executed in a stub environment,
-so it is a substring of what ships rather than a reimplementation, and the
-test fails loudly if the anchors move instead of silently testing stale logic.
+The code under test is extracted from the real source files by anchor text and
+executed in a stub environment, so it is a substring of what ships rather than a
+reimplementation, and the test fails loudly if the anchors move instead of
+silently testing stale logic.
 
 What it covers: Char.Vitals reports bleeding as "Bleed: N", and the Vitals
 handler records that amount. Vitals arrives before the prompt, and the

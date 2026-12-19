@@ -14,7 +14,7 @@
 -- * add it in 'Dictionary of actions (affs-defs-misc)' in the dict table, with the appropriate functions and curing logic.
 --   One that a herb cures needs only herb = { eatcure = {'<herb>', '<mineral>'} } for those,
 --   and one that a focus cures only focus = {}: aff_defaults fills in the rest, and leaves
---   alone anything the entry does its own way
+--   alone anything the entry does its own way. With levels, also give it count = 0
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's
@@ -531,6 +531,14 @@ codepaste.serversideahealthmanaprio = function()
   end
 end
 
+-- An affliction with levels that a herb, a sip or a smoke cures: the count holds
+-- the level. The other counted ones work differently: bleeding's count is an
+-- amount, an unknown's is how many there are, and ablaze and paradox set theirs
+-- themselves
+local function has_levels(entry)
+  return entry.count and (entry.herb or entry.sip or entry.smoke)
+end
+
 -- Fills in what an affliction that a herb or a focus cures does, where its
 -- entry doesn't say otherwise. A herb is worth eating for while you have the
 -- affliction, eating it removes it and takes herb balance, and eating for
@@ -542,7 +550,10 @@ end
 -- one way at a time. A focus block marked disabled = true is never focused for.
 -- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
 -- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
--- an affliction svof didn't know of
+-- an affliction svof didn't know of.
+-- One with levels needs count = 0 as well. Its herb's oncompleted is for a cure
+-- that leaves some of it, with GMCP giving the level left, and cured is for one
+-- that leaves none. svo.rmaff starts the count over
 local function aff_defaults(name, entry)
   local function default(block, field, value)
     entry[block] = entry[block] or {}
@@ -573,16 +584,42 @@ local function aff_defaults(name, entry)
 
   if entry.herb then
     default('herb', 'isadvisable', function() return affs[name] or false end)
-    default('herb', 'oncompleted', function()
-      svo.rmaff(name)
-      svo.lostbal_herb()
-    end)
+    if has_levels(entry) then
+      default('herb', 'oncompleted', function()
+        svo.lostbal_herb()
+        svo.updateaffcount(svo.dict[name])
+      end)
+      default('herb', 'cured', function()
+        svo.lostbal_herb()
+        svo.rmaff(name)
+      end)
+    else
+      default('herb', 'oncompleted', function()
+        svo.rmaff(name)
+        svo.lostbal_herb()
+      end)
+    end
     default('herb', 'onstart', function() svo.eat(svo.dict[name].herb) end)
     default('herb', 'empty', function()
       local herb = svo.dict[name].herb.eatcure[1]
       empty['eat_' .. herb]()
       if not empty.herb_affs[herb] then svo.lostbal_herb() end
     end)
+  end
+
+  if has_levels(entry) then
+    default('aff', 'oncompleted', function(number)
+      local this = svo.dict[name]
+      svo.addaffdict(this)
+      -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
+      -- A higher level GMCP set is kept, and one GMCP refused is left at 0
+      local level = tonumber(number) or 1
+      if affs[name] and this.count < level then this.count = level end
+      svo.updateaffcount(this)
+    end)
+    default('gone', 'general_cured', function() svo.rmaff(name) end)
+    -- some are left, and GMCP gives the level
+    default('gone', 'general_cure', function(amount, dontkeep) svo.updateaffcount(svo.dict[name]) end)
   end
 
   default('aff', 'oncompleted', function() svo.addaffdict(svo.dict[name]) end)
@@ -761,31 +798,6 @@ if not next(svo.dict) then
         actions = {"apply health to head"},
         onstart = function() send('apply health to head', conf.commandecho) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.skullfractures)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.skullfractures and svo.dict.skullfractures.count < level then svo.dict.skullfractures.count = level end
-          svo.updateaffcount(svo.dict.skullfractures)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('skullfractures')
-          svo.dict.skullfractures.count = 0
-        end,
-  
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.skullfractures)
-        end,
-  
-        general_cured = function(_)
-          svo.rmaff('skullfractures')
-          svo.dict.skullfractures.count = 0
-        end,
-      }
     },
     crackedribs = {
       prompttag = "cr",
@@ -820,31 +832,6 @@ if not next(svo.dict) then
         actions = {"apply health to torso"},
         onstart = function() send('apply health to torso', conf.commandecho) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.crackedribs)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.crackedribs and svo.dict.crackedribs.count < level then svo.dict.crackedribs.count = level end
-          svo.updateaffcount(svo.dict.crackedribs)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('crackedribs')
-          svo.dict.crackedribs.count = 0
-        end,
-  
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.crackedribs)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('crackedribs')
-          svo.dict.crackedribs.count = 0
-        end,
-      }
     },
     wristfractures = {
       prompttag = "wf",
@@ -879,31 +866,6 @@ if not next(svo.dict) then
         actions = {"apply health to arms"},
         onstart = function() send('apply health to arms', conf.commandecho) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.wristfractures)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.wristfractures and svo.dict.wristfractures.count < level then svo.dict.wristfractures.count = level end
-          svo.updateaffcount(svo.dict.wristfractures)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('wristfractures')
-          svo.dict.wristfractures.count = 0
-        end,
-  
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.wristfractures)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('wristfractures')
-          svo.dict.wristfractures.count = 0
-        end,
-      }
     },
     torntendons = {
       prompttag = "tt",
@@ -938,31 +900,6 @@ if not next(svo.dict) then
         actions = {"apply health to legs"},
         onstart = function() send('apply health to legs', conf.commandecho) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.torntendons)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.torntendons and svo.dict.torntendons.count < level then svo.dict.torntendons.count = level end
-          svo.updateaffcount(svo.dict.torntendons)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('torntendons')
-          svo.dict.torntendons.count = 0
-        end,
-  
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.torntendons)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('torntendons')
-          svo.dict.torntendons.count = 0
-        end,
-      }
     },
     pressure = {
       prompttag = "pre",
@@ -999,31 +936,6 @@ if not next(svo.dict) then
   
         onstart = function() svo.eat(svo.dict.pressure.smoke) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.pressure)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.pressure and svo.dict.pressure.count < level then svo.dict.pressure.count = level end
-          svo.updateaffcount(svo.dict.pressure)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('pressure')
-          svo.dict.pressure.count = 0
-        end,
-        
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.pressure)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('pressure')
-          svo.dict.pressure.count = 0
-        end,
-      }
     },
     cholerichumour = {
       prompttag = "choH",
@@ -1031,64 +943,13 @@ if not next(svo.dict) then
       gamename = 'temperedcholeric',
       name = 'cholerichumour',
       herb = {
-        isadvisable = function()
-          return (affs.cholerichumour) or false
-        end,
-  
-        -- this is called when you still have some left
-        oncompleted = function()
-          svo.lostbal_herb()
-          svo.updateaffcount(svo.dict.cholerichumour)
-        end,
-  
-        empty = function()
-          empty.eat_ginger()
-          svo.lostbal_herb()
-        end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff('cholerichumour')
-          svo.dict.cholerichumour.count = 0
-        end,
-  
-        noeffect = function() svo.lostbal_herb() end,
-  
         -- does damage based on humour count
         inundated = function()
           svo.rmaff('cholerichumour')
           svo.dict.cholerichumour.count = 0
         end,
-  
         eatcure = {'ginger', 'antimony'},
-  
-        onstart = function() svo.eat(svo.dict.cholerichumour.herb) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.cholerichumour)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.cholerichumour and svo.dict.cholerichumour.count < level then svo.dict.cholerichumour.count = level end
-          svo.updateaffcount(svo.dict.cholerichumour)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('cholerichumour')
-          svo.dict.cholerichumour.count = 0
-        end,
-        
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.cholerichumour)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('cholerichumour')
-          svo.dict.cholerichumour.count = 0
-        end,
-      }
     },
     melancholichumour = {
       prompttag = "melaH",
@@ -1096,64 +957,13 @@ if not next(svo.dict) then
       gamename = 'temperedmelancholic',
       name = 'melancholichumour',
       herb = {
-        isadvisable = function()
-          return (affs.melancholichumour) or false
-        end,
-  
-        -- this is called when you still have some left
-        oncompleted = function()
-          svo.lostbal_herb()
-          svo.updateaffcount(svo.dict.melancholichumour)
-        end,
-  
-        empty = function()
-          empty.eat_ginger()
-          svo.lostbal_herb()
-        end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff('melancholichumour')
-          svo.dict.melancholichumour.count = 0
-        end,
-  
-        noeffect = function() svo.lostbal_herb() end,
-  
         -- does mana damage based on humour count
         inundated = function()
           svo.rmaff('melancholichumour')
           svo.dict.melancholichumour.count = 0
         end,
-  
         eatcure = {'ginger', 'antimony'},
-  
-        onstart = function() svo.eat(svo.dict.melancholichumour.herb) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.melancholichumour)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.melancholichumour and svo.dict.melancholichumour.count < level then svo.dict.melancholichumour.count = level end
-          svo.updateaffcount(svo.dict.melancholichumour)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('melancholichumour')
-          svo.dict.melancholichumour.count = 0
-        end,
-        
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.melancholichumour)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('melancholichumour')
-          svo.dict.melancholichumour.count = 0
-        end,
-      }
     },
     -- Tempered by an Alchemist. Besides its own effects, it gives smoking a
     -- chance of filling your lungs with mucous, which svof tracks as a longer
@@ -1164,63 +974,12 @@ if not next(svo.dict) then
       name = 'phlegmatichumour',
       count = 0,
       herb = {
-        isadvisable = function()
-          return (affs.phlegmatichumour) or false
-        end,
-  
-        -- this is called when you still have some left
-        oncompleted = function()
-          svo.lostbal_herb()
-          svo.updateaffcount(svo.dict.phlegmatichumour)
-        end,
-  
-        empty = function()
-          empty.eat_ginger()
-          svo.lostbal_herb()
-        end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff('phlegmatichumour')
-          svo.dict.phlegmatichumour.count = 0
-        end,
-  
-        noeffect = function() svo.lostbal_herb() end,
-        
         inundated = function()
           svo.rmaff('phlegmatichumour')
           svo.dict.phlegmatichumour.count = 0
         end,
-  
         eatcure = {'ginger', 'antimony'},
-  
-        onstart = function() svo.eat(svo.dict.phlegmatichumour.herb) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.phlegmatichumour)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.phlegmatichumour and svo.dict.phlegmatichumour.count < level then svo.dict.phlegmatichumour.count = level end
-          svo.updateaffcount(svo.dict.phlegmatichumour)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('phlegmatichumour')
-          svo.dict.phlegmatichumour.count = 0
-        end,
-        
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.phlegmatichumour)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('phlegmatichumour')
-          svo.dict.phlegmatichumour.count = 0
-        end,
-      }
     },
     sanguinehumour = {
       prompttag = "sanH",
@@ -1228,29 +987,6 @@ if not next(svo.dict) then
       gamename = 'temperedsanguine',
       name = 'sanguinehumour',
       herb = {
-        isadvisable = function()
-          return (affs.sanguinehumour) or false
-        end,
-  
-        -- this is called when you still have some left
-        oncompleted = function()
-          svo.lostbal_herb()
-          svo.updateaffcount(svo.dict.sanguinehumour)
-        end,
-  
-        empty = function()
-          empty.eat_ginger()
-          svo.lostbal_herb()
-        end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff('sanguinehumour')
-          svo.dict.sanguinehumour.count = 0
-        end,
-  
-        noeffect = function() svo.lostbal_herb() end,
-  
         -- gives bleeding depending on your sanguine humour level, from 250 for first to 2500 for last. GMCP's
         -- Bleed: in this paragraph's Char.Vitals already holds it, and Setup.lua recorded that amount, so it's
         -- left alone. Without one, as in blackout, which stops Vitals, the level gives the amount until the next
@@ -1270,40 +1006,12 @@ if not next(svo.dict) then
           svo.rmaff('sanguinehumour')
           svo.dict.sanguinehumour.count = 0
         end,
-  
         eatcure = {'ginger', 'antimony'},
-  
-        onstart = function() svo.eat(svo.dict.sanguinehumour.herb) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.sanguinehumour)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.sanguinehumour and svo.dict.sanguinehumour.count < level then svo.dict.sanguinehumour.count = level end
-          svo.updateaffcount(svo.dict.sanguinehumour)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('sanguinehumour')
-          svo.dict.sanguinehumour.count = 0
-        end,
-        
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.sanguinehumour)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('sanguinehumour')
-          svo.dict.sanguinehumour.count = 0
-        end,
-      }
     },
     
-  horror = {
-    prompttag = "hor",
+    horror = {
+      prompttag = "hor",
       count = 0,
       gamename = 'horror',
       name = 'horror',
@@ -1311,57 +1019,8 @@ if not next(svo.dict) then
         isadvisable = function()
           return (affs.horror and bals.herb) or false
         end,
-  
-        -- this is called when you still have some left 
-        oncompleted = function()
-          svo.lostbal_herb()
-          svo.updateaffcount(svo.dict.horror)
-        end,
-  
-        empty = function()
-          empty.eat_lobelia()
-          svo.lostbal_herb()
-        end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff('horror')
-          svo.dict.horror.count = 0
-        end,
-  
-        noeffect = function()
-  			  svo.lostbal_herb()
-  		  end,
-  
         eatcure = {'lobelia', 'argentum'},
-  
-        onstart = function() svo.eat(svo.dict.horror.herb) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.horror)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.horror and svo.dict.horror.count < level then svo.dict.horror.count = level end
-          svo.updateaffcount(svo.dict.horror)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('horror')
-          svo.dict.horror.count = 0
-        end,
-        
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.horror)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('horror')
-          svo.dict.horror.count = 0
-        end,
-      }
     },
     
     waterbubble = {
@@ -1686,56 +1345,8 @@ if not next(svo.dict) then
           return (affs.pyre and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or 
           svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
         end,
-  
-        oncompleted = function()
-          svo.lostbal_herb()
-          svo.updateaffcount(svo.dict.pyre)
-        end,
-  
-        empty = function()
-          empty.eat_bellwort()
-          svo.lostbal_herb()
-        end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff('pyre')
-          svo.dict.pyre.count = 0
-        end,
-  
-        noeffect = function()
-  			  svo.lostbal_herb()
-  		  end,
-  
         eatcure = {'bellwort', 'cuprum'},
-  
-        onstart = function() svo.eat(svo.dict.pyre.herb) end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.pyre)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.pyre and svo.dict.pyre.count < level then svo.dict.pyre.count = level end
-          svo.updateaffcount(svo.dict.pyre)
-        end
-      },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('pyre')
-          svo.dict.pyre.count = 0
-        end,
-        
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.pyre)
-        end,
-  
-        general_cured = function()
-          svo.rmaff('pyre')
-          svo.dict.pyre.count = 0
-        end,
-      }
     },
     generosity = {
       prompttag = "gen",
@@ -8090,58 +7701,14 @@ if not next(svo.dict) then
       herb = {
         aspriority = 0,
         spriority = 0,
-  
-        isadvisable = function ()
-          return affs.unweavingbody or false
-        end,
-  
+        -- a herb cures every level of it
         oncompleted = function ()
           svo.rmaff("unweavingbody")
           svo.dict.unweavingbody.count = 0
           svo.lostbal_herb()
         end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff("unweavingbody")
-          svo.dict.unweavingbody.count = 0
-        end,
-  
         eatcure = {"ginseng", "ferrum"},
-        onstart = function ()
-          svo.eat(svo.dict.unweavingbody.herb)
-        end,
-  
-        empty = function()
-          svo.empty.eat_ginseng()
-        end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.unweavingbody)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.unweavingbody and svo.dict.unweavingbody.count < level then svo.dict.unweavingbody.count = level end
-          svo.updateaffcount(svo.dict.unweavingbody)
-        end
-      },
-      gone = {
-        oncompleted = function ()
-          svo.rmaff("unweavingbody")
-          svo.dict.unweavingbody.count = 0
-        end,
-  
-        general_cure = function(amount, dontkeep)
-          svo.rmaff("unweavingbody")
-          svo.dict.unweavingbody.count = 0
-        end,
-  
-        general_cured = function(amount)
-          svo.rmaff("unweavingbody")
-          svo.dict.unweavingbody.count = 0
-        end
-      }
     },
     unweavingmind = {
       prompttag = "uwM",
@@ -8151,58 +7718,14 @@ if not next(svo.dict) then
       herb = {
         aspriority = 0,
         spriority = 0,
-  
-        isadvisable = function ()
-          return svo.affs.unweavingmind or false
-        end,
-  
+        -- a herb cures every level of it
         oncompleted = function ()
           svo.rmaff("unweavingmind")
           svo.dict.unweavingmind.count = 0
           svo.lostbal_herb()
         end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff("unweavingmind")
-          svo.dict.unweavingmind.count = 0
-        end,
-  
         eatcure = {"goldenseal", "plumbum"},
-        onstart = function ()
-          svo.eat(svo.dict.unweavingmind.herb)
-        end,
-  
-        empty = function()
-          svo.empty.eat_goldenseal()
-        end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.unweavingmind)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.unweavingmind and svo.dict.unweavingmind.count < level then svo.dict.unweavingmind.count = level end
-          svo.updateaffcount(svo.dict.unweavingmind)
-        end
-      },
-      gone = {
-        oncompleted = function ()
-          svo.rmaff("unweavingmind")
-          svo.dict.unweavingmind.count = 0
-        end,
-  
-        general_cure = function(amount, dontkeep)
-          svo.rmaff("unweavingmind")
-          svo.dict.unweavingmind.count = 0
-        end,
-  
-        general_cured = function(amount)
-          svo.rmaff("unweavingmind")
-          svo.dict.unweavingmind.count = 0
-        end,
-      }
     },
     unweavingspirit = {
       prompttag = "uwS",
@@ -8239,31 +7762,6 @@ if not next(svo.dict) then
           sk.elm_smokepuff()
         end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.unweavingspirit)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.unweavingspirit and svo.dict.unweavingspirit.count < level then svo.dict.unweavingspirit.count = level end
-          svo.updateaffcount(svo.dict.unweavingspirit)
-        end
-      },
-      gone = {
-        oncompleted = function ()
-          svo.rmaff("unweavingspirit")
-          svo.dict.unweavingspirit.count = 0
-        end,
-  
-        general_cure = function(amount, dontkeep)
-          svo.updateaffcount(svo.dict.unweavingspirit)
-        end,
-  
-        general_cured = function(amount)
-          svo.rmaff("unweavingspirit")
-          svo.dict.unweavingspirit.count = 0
-        end
-      }
     },
     retardation = {
       prompttag = "ret",
@@ -8423,57 +7921,14 @@ if not next(svo.dict) then
       count = 0,
       gamename = 'crescendo',
       herb = {
-        isadvisable = function ()
-          return affs.crescendo or false
-        end,
-  
+        -- a herb cures every level of it
         oncompleted = function ()
           svo.rmaff("crescendo")
           svo.dict.crescendo.count = 0
           svo.lostbal_herb()
         end,
-  
-        cured = function()
-          svo.lostbal_herb()
-          svo.rmaff("crescendo")
-          svo.dict.crescendo.count = 0
-        end,
-  
         eatcure = {"ash", "stannum"},
-        onstart = function ()
-          svo.eat(svo.dict.crescendo.herb)
-        end,
-  
-        empty = function()
-          svo.empty.eat_ash()
-        end
       },
-      aff = {
-        oncompleted = function (number)
-          svo.addaffdict(svo.dict.crescendo)
-          -- DIAGNOSE gives the level of one svof didn't have, and the gain line none: having it at all is level 1.
-          -- A higher level GMCP set is kept, and one GMCP refused is left at 0
-          local level = tonumber(number) or 1
-          if affs.crescendo and svo.dict.crescendo.count < level then svo.dict.crescendo.count = level end
-          svo.updateaffcount(svo.dict.crescendo)
-        end
-      },
-      gone = {
-        oncompleted = function ()
-          svo.rmaff("crescendo")
-          svo.dict.crescendo.count = 0
-        end,
-  
-        general_cure = function(amount, dontkeep)
-          svo.rmaff("crescendo")
-          svo.dict.crescendo.count = 0
-        end,
-  
-        general_cured = function(amount)
-          svo.rmaff("crescendo")
-          svo.dict.crescendo.count = 0
-        end
-      }
     },
     earworm = {
       prompttag = "ear",
@@ -13888,10 +13343,10 @@ if not next(svo.dict) then
   end --end of defs
 
   -- a focus cures an affliction, and so does a herb that doesn't put a defence
-  -- up. After the classes' own entries, and before the names below, which need
-  -- the aff block
+  -- up, and one with levels that a sip or a smoke cures. After the classes' own
+  -- entries, and before the names below, which need the aff block
   for name, entry in pairs(svo.dict) do
-    if entry.focus or (entry.herb and not entry.herb.def) then aff_defaults(name, entry) end
+    if entry.focus or (entry.herb and not entry.herb.def) or has_levels(entry) then aff_defaults(name, entry) end
   end
 
   -- GMCP knows an affliction by gmcp, else by the gamename serverside takes,
