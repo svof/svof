@@ -81,79 +81,26 @@ svo.dict_smoke_def       = svo.dict_smoke_def or {}
 svo.codepaste = svo.codepaste or {}
 local codepaste = svo.codepaste
 
-local tekura_ability_isadvisable = function (new_stance)
-  return (
-    (
-      (
-        sys.deffing
-        and defdefup[defs.mode][new_stance]
-        and not defc[new_stance]
-      )
-      or (
-        conf.keepup
-        and defkeepup[defs.mode][new_stance]
-        and not defc[new_stance]
-      )
-    )
-    and me.path == 'tekura'
-    and not codepaste.balanceful_defs_codepaste()
-    and not defc.riding
-  ) or false
+-- for one of a group that can't be up together, such as a stance: taking it up ends
+-- the others
+local function got_only(name, group)
+  for _, other in ipairs(group) do defences.lost(other) end
+  defences.got(name)
 end
 
-local shikudo_ability_isadvisable = function (new_form)
-  return (
-    (
-      (
-        sys.deffing
-        and defdefup[defs.mode][new_form]
-        and not defc[new_form]
-      )
-      or (
-        conf.keepup
-        and defkeepup[defs.mode][new_form]
-        and not defc[new_form]
-      )
-    )
-    and me.path == 'shikudo'
-    and not codepaste.balanceful_defs_codepaste()
-    and not defc.riding
-  ) or false
-end
-
-local tekura_stance_oncompleted = function (new_stance)
-  local stances = {
-    'horse',
-    'eagle',
-    'cat',
-    'bear',
-    'rat',
-    'scorpion',
-    'dragon'
-  }
-
-  for _, stance in ipairs(stances) do
-    defences.lost(stance)
+-- defences that can't be up together, one entry each: needs says when any of them can be
+-- raised, command_of gives the command that raises each
+local function exclusive_defs(group, needs, command_of)
+  for _, name in ipairs(group) do
+    svo.dict[name] = {
+      physical = {
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = needs,
+        oncompleted = function() got_only(name, group) end,
+        action = command_of(name),
+      },
+    }
   end
-
-  defences.got(new_stance)
-end
-
-local shikudo_form_oncompleted = function (new_form)
-  local shikudo_forms = {
-    'tykonos',
-    'willow',
-    'rain',
-    'oak',
-    'gaital',
-    'maelstrom'
-  }
-
-  for _, form in ipairs(shikudo_forms) do
-    defences.lost(form)
-  end
-
-  defences.got(new_form)
 end
 
 -- used to check if we're writhing from something already
@@ -755,8 +702,9 @@ end
 
 -- A defence svof raises with a command says no more than that:
 --   physical = { balanceful_act = true, def = true, action = "<command>" }
--- with balanceless_act when raising it takes no balance. def_defaults fills in the rest
--- of the block, so an entry writes only what it does differently:
+-- with balanceless_act when raising it takes no balance, and actions = {...} when the
+-- game knows the command by several names, where svof sends the first. def_defaults fills
+-- in the rest of the block, so an entry writes only what it does differently:
 --   needs = function() ... end   what else it has to wait for, such as another defence
 --   armless, paralysed, prone    true when it can be raised without free arms, while
 --                                paralysed, or lying down
@@ -779,7 +727,7 @@ local function def_defaults(name, entry)
     block.oncompleted = function() defences.got(name) end
   end
   if not block.onstart then
-    local command = block.action
+    local command = block.action or block.actions[1]
     block.onstart = function() send(command, conf.commandecho) end
   end
 end
@@ -8748,136 +8696,73 @@ if not next(svo.dict) then
   end
   
   if svo.haveskillset('twoarts') then
-    svo.dict.doya = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].doya and not defc.doya) or (conf.keepup and defkeepup[defs.mode].doya and not defc.doya)) and not defc.thyr and not defc.mir and not defc.arash and not defc.sanya and not codepaste.balanceful_defs_codepaste()) or false
-        end,
-  
-        oncompleted = function()
-          for _, stance in ipairs{'doya', 'thyr', 'mir', 'arash', 'sanya'} do
-            defences.lost(stance)
-          end
-  
-          defences.got('doya')
-        end,
-  
-        action = 'doya',
-        onstart = function() send('doya', conf.commandecho) end
-      },
-    }
-    svo.dict.thyr = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].thyr and not defc.thyr) or (conf.keepup and defkeepup[defs.mode].thyr)) and not defc.doya and not defc.thyr and not defc.mir and not defc.arash and not defc.sanya and not codepaste.balanceful_defs_codepaste()) or false
-        end,
-  
-        oncompleted = function()
-          for _, stance in ipairs{'doya', 'thyr', 'mir', 'arash', 'sanya'} do
-            defences.lost(stance)
-          end
-  
-          defences.got('thyr')
-        end,
-  
-        action = 'thyr',
-        onstart = function() send('thyr', conf.commandecho) end
-      },
-    }
-    svo.dict.mir = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].mir and not defc.mir) or (conf.keepup and defkeepup[defs.mode].mir)) and not defc.doya and not defc.thyr and not defc.mir and not defc.arash and not defc.sanya and not codepaste.balanceful_defs_codepaste()) or false
-        end,
-  
-        oncompleted = function()
-          for _, stance in ipairs{'doya', 'thyr', 'mir', 'arash', 'sanya'} do
-            defences.lost(stance)
-          end
-  
-          defences.got('mir')
-        end,
-  
-        action = 'mir',
-        onstart = function() send('mir', conf.commandecho) end
-      },
-    }
-    svo.dict.arash = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].arash and not defc.arash) or (conf.keepup and defkeepup[defs.mode].arash)) and not defc.doya and not defc.thyr and not defc.mir and not defc.arash and not defc.sanya and not codepaste.balanceful_defs_codepaste()) or false
-        end,
-  
-        oncompleted = function()
-          for _, stance in ipairs{'doya', 'thyr', 'mir', 'arash', 'sanya'} do
-            defences.lost(stance)
-          end
-  
-          defences.got('arash')
-        end,
-  
-        action = 'arash',
-        onstart = function() send('arash', conf.commandecho) end
-      },
-    }
-    svo.dict.sanya = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].sanya and not defc.sanya) or (conf.keepup and defkeepup[defs.mode].sanya)) and not defc.doya and not defc.thyr and not defc.mir and not defc.arash and not defc.sanya and not codepaste.balanceful_defs_codepaste()) or false
-        end,
-  
-        oncompleted = function()
-          for _, stance in ipairs{'doya', 'thyr', 'mir', 'arash', 'sanya'} do
-            defences.lost(stance)
-          end
-  
-          defences.got('sanya')
-        end,
-  
-        action = 'sanya',
-        onstart = function() send('sanya', conf.commandecho) end
-      },
-    }
+    local stances = {'doya', 'thyr', 'mir', 'arash', 'sanya'}
+    -- neither defup nor keepup changes a stance you're already in
+    local function in_a_stance()
+      for _, stance in ipairs(stances) do
+        if defc[stance] then return true end
+      end
+    end
+    exclusive_defs(stances, function() return not in_a_stance() end, function(stance) return stance end)
   end
   
   if svo.haveskillset('metamorphosis') then
+    local function change_form(command)
+      if defc.flame then send("relax flame", conf.commandecho) end
+      send(command, conf.commandecho)
+    end
+    local function wait_for_morph()
+      if not conf.truemorph then svo.doaction(svo.dict.waitingformorph.waitingfor) end
+    end
+    -- a skill that only some morphs have: svof changes into one of those first
+    local function use_morph_skill(skill, command)
+      if sk.inamorphfor(skill) then
+        send(command, conf.commandecho)
+      elseif not conf.transmorph and sk.inamorph() then
+        change_form('human')
+      else
+        change_form("morph "..sk.morphsforskill[skill][1])
+        wait_for_morph()
+      end
+    end
+    -- and one that any morph has
+    local function use_in_morph(command)
+      if sk.inamorph() then
+        send(command, conf.commandecho)
+      else
+        change_form("morph "..(sk.skillmorphs.wyvern and 'wyvern' or sk.morphsforskill.nightsight[1]))
+        wait_for_morph()
+      end
+    end
+    local function can_morph()
+      return not affs.cantmorph and not svo.doingaction('waitingformorph')
+    end
+
+    for skill, command in pairs({
+      elusiveness = "elusiveness on", temperance = 'temperance', stealth = "stealth on",
+      resistance = 'resistance', rest = 'rest', flame = "summon flame",
+    }) do
+      svo.dict[skill] = {
+        physical = {
+          balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
+          armless = true, paralysed = true, prone = true,
+          needs = function() return can_morph() and sk.morphsforskill[skill] end,
+          action = command,
+          onstart = function() use_morph_skill(skill, command) end
+        },
+      }
+    end
+    svo.dict.flame.physical.action, svo.dict.flame.physical.actions = nil, {"summon flame", "summon fire", "ignite"}
+    svo.dict.temperance.gone = {
+      oncompleted = function() defences.lost('temperance') end
+    }
     svo.dict.affinity = {
       physical = {
         balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
-  
-        isadvisable = function()
-          return (not defc.affinity and ((sys.deffing and defdefup[defs.mode].affinity) or (conf.keepup and defkeepup[defs.mode].affinity)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not svo.doingaction('waitingformorph') and not affs.prone) or false
-        end,
-  
-        oncompleted = function() defences.got('affinity') end,
-  
+        paralysed = true,
+        needs = function() return not svo.doingaction('waitingformorph') end,
         action = "embrace spirit",
-        onstart = function()
-          if sk.inamorph() then
-            send("embrace spirit", conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-  
-            if sk.skillmorphs.wyvern then
-              send("morph wyvern", conf.commandecho)
-            else
-              send("morph "..sk.morphsforskill.nightsight[1], conf.commandecho)
-            end
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          end
-        end
+        onstart = function() use_in_morph("embrace spirit") end
       }
     }
     svo.dict.fitness = {
@@ -8912,198 +8797,20 @@ if not next(svo.dict) then
         allgood = function() svo.rmaff('asthma') end,
   
         actions = {'fitness'},
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() and not sk.inamorphfor'fitness' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          elseif not sk.inamorphfor'fitness' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph "..sk.morphsforskill.fitness[1], conf.commandecho)
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          elseif sk.inamorphfor'fitness' then
-            send('fitness', conf.commandecho)
-          end
-        end
+        onstart = function() use_morph_skill('fitness', 'fitness') end
       },
-    }
-    svo.dict.elusiveness = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
-  
-        isadvisable = function()
-          return (not defc.elusiveness and ((sys.deffing and defdefup[defs.mode].elusiveness) or (conf.keepup and defkeepup[defs.mode].elusiveness)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and sk.morphsforskill.elusiveness) or false
-        end,
-  
-        oncompleted = function() defences.got('elusiveness') end,
-  
-        action = "elusiveness on",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() and not sk.inamorphfor'elusiveness' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          elseif not sk.inamorphfor'elusiveness' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph "..sk.morphsforskill.elusiveness[1], conf.commandecho)
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          elseif sk.inamorphfor'elusiveness' then
-            send("elusiveness on", conf.commandecho)
-          end
-        end
-      },
-    }
-    svo.dict.temperance = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
-  
-        isadvisable = function()
-          return (not defc.temperance and ((sys.deffing and defdefup[defs.mode].temperance) or (conf.keepup and defkeepup[defs.mode].temperance)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and sk.morphsforskill.temperance) or false
-        end,
-  
-        oncompleted = function()
-          defences.got('temperance')
-        end,
-  
-        action = 'temperance',
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() and not sk.inamorphfor'temperance' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          elseif not sk.inamorphfor'temperance' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph "..sk.morphsforskill.temperance[1], conf.commandecho)
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          elseif sk.inamorphfor'temperance' then
-            send('temperance', conf.commandecho)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function()
-          defences.lost('temperance')
-        end
-      }
     }
     svo.dict.bonding = {
       physical = {
         balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
-  
-        isadvisable = function()
-          return (not defc.bonding and ((sys.deffing and defdefup[defs.mode].bonding) or (conf.keepup and defkeepup[defs.mode].bonding)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and sk.inamorph()) or false
-        end,
-  
-        oncompleted = function()
-          defences.got('bonding')
-        end,
-  
+        armless = true, paralysed = true, prone = true,
+        needs = function() return can_morph() and sk.inamorph() end,
         action = 'bond spirit',
-  
-        onstart = function() 
-  				if sk.inamorph() then
-  					send('bond spirit', conf.commandecho)
-  				else
-            if defc.flame then send("relax flame", conf.commandecho) end
-  
-            if sk.skillmorphs.wyvern then
-              send("morph wyvern", conf.commandecho)
-            else
-              send("morph "..sk.morphsforskill.nightsight[1], conf.commandecho)
-            end
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          end
-  			end,
+        onstart = function() use_in_morph('bond spirit') end
       },
       gone = {
         oncompleted = function() defences.lost('bonding') end
       }
-    }
-    svo.dict.stealth = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
-  
-        isadvisable = function()
-          return (not defc.stealth and ((sys.deffing and defdefup[defs.mode].stealth) or (conf.keepup and defkeepup[defs.mode].stealth)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and sk.morphsforskill.stealth) or false
-        end,
-  
-        oncompleted = function() defences.got('stealth') end,
-  
-        action = "stealth on",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() and not sk.inamorphfor'stealth' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          elseif not sk.inamorphfor'stealth' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph "..sk.morphsforskill.stealth[1], conf.commandecho)
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          elseif sk.inamorphfor'stealth' then
-            send("stealth on", conf.commandecho)
-          end
-        end
-      },
-    }
-    svo.dict.resistance = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
-  
-        isadvisable = function()
-          return (not defc.resistance and ((sys.deffing and defdefup[defs.mode].resistance) or (conf.keepup and defkeepup[defs.mode].resistance)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and sk.morphsforskill.resistance) or false
-        end,
-  
-        oncompleted = function() defences.got('resistance') end,
-  
-        action = 'resistance',
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() and not sk.inamorphfor'resistance' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          elseif not sk.inamorphfor'resistance' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph "..sk.morphsforskill.resistance[1], conf.commandecho)
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          elseif sk.inamorphfor'resistance' then
-            send('resistance', conf.commandecho)
-          end
-        end
-      },
-    }
-    svo.dict.rest = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
-  
-        isadvisable = function()
-          return (not defc.rest and ((sys.deffing and defdefup[defs.mode].rest) or (conf.keepup and defkeepup[defs.mode].rest)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and sk.morphsforskill.rest) or false
-        end,
-  
-        oncompleted = function() defences.got('rest') end,
-  
-        action = 'rest',
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() and not sk.inamorphfor'rest' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          elseif not sk.inamorphfor'rest' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph "..sk.morphsforskill.rest[1], conf.commandecho)
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          elseif sk.inamorphfor'rest' then
-            send('rest', conf.commandecho)
-          end
-        end
-      },
     }
     svo.dict.vitality = {
       physical = {
@@ -9125,20 +8832,7 @@ if not next(svo.dict) then
         oncompleted = function() defences.got('vitality') end,
   
         action = 'vitality',
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() and not sk.inamorphfor'vitality' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          elseif not sk.inamorphfor'vitality' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph "..sk.morphsforskill.vitality[1], conf.commandecho)
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          elseif sk.inamorphfor'vitality' then
-            send('vitality', conf.commandecho)
-          end
-        end
+        onstart = function() use_morph_skill('vitality', 'vitality') end
       },
       gone = {
         oncompleted = function()
@@ -9146,33 +8840,6 @@ if not next(svo.dict) then
           if not svo.actions.cantvitality_waitingfor then svo.doaction(svo.dict.cantvitality.waitingfor) end
         end
       }
-    }
-    svo.dict.flame = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true, -- mark as undeffable since serverside can't morph
-  
-        isadvisable = function()
-          return (not defc.flame and ((sys.deffing and defdefup[defs.mode].flame) or (conf.keepup and defkeepup[defs.mode].flame)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and sk.morphsforskill.flame) or false
-        end,
-  
-        oncompleted = function() defences.got('flame') end,
-  
-        actions = {"summon flame", "summon fire", "ignite"},
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() and not sk.inamorphfor'flame' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          elseif not sk.inamorphfor'flame' then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph "..sk.morphsforskill.flame[1], conf.commandecho)
-            if  not conf.truemorph then
-              svo.doaction(svo.dict.waitingformorph.waitingfor)
-            end
-          elseif sk.inamorphfor'flame' then
-            send("summon flame", conf.commandecho)
-          end
-        end
-      },
     }
     svo.dict.waitingformorph = {
   	unpauselater = false,
@@ -9214,565 +8881,40 @@ if not next(svo.dict) then
   		end,
   	}
     }
-    svo.dict.squirrel = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.squirrel and ((sys.deffing and defdefup[defs.mode].squirrel) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].squirrel)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('squirrel')
-        end,
-  
-        action = "morph squirrel",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph squirrel", conf.commandecho)
-          end 
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('squirrel') end,
-      }
-    }
-    svo.dict.wildcat = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.wildcat and ((sys.deffing and defdefup[defs.mode].wildcat) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].wildcat)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('wildcat')
-        end,
-  
-        action = "morph wildcat",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph wildcat", conf.commandecho)
-          end 
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('wildcat') end,
-      }
-    }
-    svo.dict.wolf = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.wolf and ((sys.deffing and defdefup[defs.mode].wolf) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].wolf)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('wolf')
-        end,
-  
-        action = "morph wolf",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph wolf", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('wolf') end,
-      }
-    }
-    svo.dict.turtle = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.turtle and ((sys.deffing and defdefup[defs.mode].turtle) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].turtle)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('turtle')
-        end,
-  
-        action = "morph turtle",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph turtle", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('turtle') end,
-      }
-    }
-    svo.dict.jackdaw = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.jackdaw and ((sys.deffing and defdefup[defs.mode].jackdaw) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].jackdaw)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('jackdaw')
-        end,
-  
-        action = "morph jackdaw",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph jackdaw", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('jackdaw') end,
-      }
-    }
-    svo.dict.cheetah = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.cheetah and ((sys.deffing and defdefup[defs.mode].cheetah) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].cheetah)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('cheetah')
-        end,
-  
-        action = "morph cheetah",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph cheetah", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('cheetah') end,
-      }
-    }
-    svo.dict.owl = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        
-        isadvisable = function()
-          return (not defc.owl and ((sys.deffing and defdefup[defs.mode].owl) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].owl)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('owl')
-        end,
-  
-        action = "morph owl",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph owl", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('owl') end,
-      }
-    }
-    svo.dict.hyena = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.hyena and ((sys.deffing and defdefup[defs.mode].hyena) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].hyena)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
+    local morphs = {'squirrel', 'wildcat', 'wolf', 'turtle', 'jackdaw', 'cheetah', 'owl', 'hyena', 'condor',
+      'gopher', 'sloth', 'bear', 'nightingale', 'elephant', 'wolverine', 'eagle', 'gorilla', 'icewyrm'}
+    if svo.me.class == 'Sentinel' then
+      morphs[#morphs+1], morphs[#morphs+2] = 'basilisk', 'jaguar'
+    elseif svo.me.class == 'Druid' then
+      morphs[#morphs+1], morphs[#morphs+2] = 'wyvern', 'hydra'
+    end
+    for _, morph in ipairs(morphs) do
+      svo.dict[morph] = {
+        physical = {
+          balanceful_act = true, def = true, undeffable = true,
+
+          -- while deffing only defup raises a morph, keepup waits; either way it waits
+          -- for the defences that need a morph of their own (nonmorphdefs)
+          isadvisable = function()
+            return (not defc[morph] and ((sys.deffing and defdefup[defs.mode][morph]) or (not sys.deffing and conf.keepup and defkeepup[defs.mode][morph])) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
+          end,
+
+          oncompleted = function()
             sk.clearmorphs()
-            defences.got('hyena')
-        end,
-  
-        action = "morph hyena",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph hyena", conf.commandecho)
+            defences.got(morph)
+          end,
+
+          action = "morph "..morph,
+          onstart = function()
+            change_form((conf.transmorph or not sk.inamorph()) and "morph "..morph or 'human')
+            wait_for_morph()
           end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-  		
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('hyena') end,
+        },
+        gone = {
+          oncompleted = function() defences.lost(morph) end,
+        }
       }
-    }
-    svo.dict.condor = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.condor and ((sys.deffing and defdefup[defs.mode].condor) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].condor)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('condor')
-        end,
-  
-        action = "morph condor",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph condor", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('condor') end,
-      }
-    }
-    svo.dict.gopher = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.gopher and ((sys.deffing and defdefup[defs.mode].gopher) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].gopher)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('gopher')
-        end,
-  
-        action = "morph gopher",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph gopher", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('gopher') end,
-      }
-    }
-    svo.dict.sloth = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.sloth and ((sys.deffing and defdefup[defs.mode].sloth) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].sloth)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('sloth')
-        end,
-  
-        action = "morph sloth",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph sloth", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('sloth') end,
-      }
-    }
-    svo.dict.bear = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.bear and ((sys.deffing and defdefup[defs.mode].bear) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].bear)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('bear')
-        end,
-  
-        action = "morph bear",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph bear", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('bear') end,
-      }
-    }
-    svo.dict.nightingale = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.nightingale and ((sys.deffing and defdefup[defs.mode].nightingale) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].nightingale)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('nightingale')
-        end,
-  
-        action = "morph nightingale",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph nightingale", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('nightingale') end,
-      }
-    }
-    svo.dict.elephant = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.elephant and ((sys.deffing and defdefup[defs.mode].elephant) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].elephant)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('elephant')
-        end,
-  
-        action = "morph elephant",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph elephant", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('elephant') end,
-      }
-    }
-    svo.dict.wolverine = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.wolverine and ((sys.deffing and defdefup[defs.mode].wolverine) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].wolverine)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('wolverine')
-        end,
-  
-        action = "morph wolverine",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph wolverine", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('wolverine') end,
-      }
-    }
-    svo.dict.eagle = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.eagle and ((sys.deffing and defdefup[defs.mode].eagle) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].eagle)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('eagle')
-        end,
-  
-        action = "morph eagle",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph eagle", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('eagle') end,
-      }
-    }
-    svo.dict.gorilla = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.gorilla and ((sys.deffing and defdefup[defs.mode].gorilla) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].gorilla)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('gorilla')
-        end,
-  
-        action = "morph gorilla",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph gorilla", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('gorilla') end,
-      }
-    }
-    svo.dict.icewyrm = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.icewyrm and ((sys.deffing and defdefup[defs.mode].icewyrm) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].icewyrm)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('icewyrm')
-        end,
-  
-        action = "morph icewyrm",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph icewyrm", conf.commandecho)
-          end
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('icewyrm') end,
-      }
-    }
+    end
   end
   
   if svo.haveskillset('bladedance') then
@@ -9805,9 +8947,7 @@ if not next(svo.dict) then
           physical = {
             balanceful_act = true, def = true, undeffable = true,
 
-            isadvisable = function()
-              return (not defc[which] and ((sys.deffing and defdefup[defs.mode][which]) or (conf.keepup and defkeepup[defs.mode][which])) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone and not kept_up(which)) or false
-            end,
+            needs = function() return not kept_up(which) end,
 
             oncompleted = function()
               for _, other in ipairs(list) do
@@ -9817,7 +8957,6 @@ if not next(svo.dict) then
             end,
 
             action = command..' '..which,
-            onstart = function() send(command..' '..which, conf.commandecho) end
           },
         }
       end
@@ -9862,81 +9001,27 @@ if not next(svo.dict) then
 
     svo.dict.simultaneity = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-         return (not defc.simultaneity and simultaneity_due() and not codepaste.balanceful_defs_codepaste()) or false
-        end,
-  
-        oncompleted = function() defences.got('simultaneity') end,
-  
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = simultaneity_due,
         action = 'simultaneity',
-        onstart = function() send('simultaneity', conf.commandecho) end
       }
     }
-    svo.dict.air = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function() return channel_advisable('air') end,
-  
-        -- (simultaneity comes and goes with the channels, on their records)
-        oncompleted = function() defences.got('air') end,
-  
-        action = "channel air",
-        onstart = function() send('channel air', conf.commandecho) end
-      },
-      gone = {
-        oncompleted = function() defences.lost('air') end
+    local channels = {'air', 'water', 'earth'}
+    if not svo.haveskillset('weatherweaving') then channels[#channels+1] = 'fire' end
+    for _, channel in ipairs(channels) do
+      svo.dict[channel] = {
+        physical = {
+          balanceful_act = true, def = true, undeffable = true,
+          -- def_defaults gives it its oncompleted, which leaves simultaneity alone:
+          -- that comes and goes with the channels, on their records
+          isadvisable = function() return channel_advisable(channel) end,
+          action = "channel "..channel,
+        },
+        gone = {
+          oncompleted = function() defences.lost(channel) end
+        }
       }
-    }
-    svo.dict.water = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function() return channel_advisable('water') end,
-  
-        oncompleted = function() defences.got('water') end,
-  
-        action = "channel water",
-        onstart = function() send('channel water', conf.commandecho) end
-      },
-      gone = {
-        oncompleted = function() defences.lost('water') end
-      }
-    }
-    svo.dict.earth = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function() return channel_advisable('earth') end,
-  
-        oncompleted = function() defences.got('earth') end,
-  
-        action = "channel earth",
-        onstart = function() send('channel earth', conf.commandecho) end
-      },
-      gone = {
-        oncompleted = function() defences.lost('earth') end
-      }
-    }
-  if not svo.haveskillset('weatherweaving') then
-    svo.dict.fire = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function() return channel_advisable('fire') end,
-  
-        oncompleted = function() defences.got('fire') end,
-  
-        action = "channel fire",
-        onstart = function() send('channel fire', conf.commandecho) end
-      },
-      gone = {
-        oncompleted = function() defences.lost('fire') end
-      }
-    }
-  end
+    end
     -- every channel the class has is bound, or fortified
     local function all_bound()
       return defc.boundair and defc.boundearth and defc.boundwater and (svo.haveskillset('weatherweaving') or defc.boundfire)
@@ -9944,19 +9029,14 @@ if not next(svo.dict) then
     local function all_fortified()
       return defc.fortifiedair and defc.fortifiedearth and defc.fortifiedwater and (svo.haveskillset('weatherweaving') or defc.fortifiedfire)
     end
-      svo.dict.bindall = {
+    svo.dict.bindall = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((((sys.deffing and defdefup[defs.mode].bindall and not defc.bindall) or (conf.keepup and defkeepup[defs.mode].bindall and not defc.bindall))) or (conf.keepup and defkeepup[defs.mode].bindall and not defc.bindall)) and not codepaste.balanceful_defs_codepaste() and stats.currentmana >= 750 and defc.air and defc.earth and defc.water
-          and (svo.haveskillset('weatherweaving') or defc.fire)) or false
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function()
+          return stats.currentmana >= 750 and defc.air and defc.earth and defc.water
+            and (svo.haveskillset('weatherweaving') or defc.fire)
         end,
-  
-        oncompleted = function() defences.got('bindall') end,
-  
         action = "bind all",
-        onstart = function() send('bind all', conf.commandecho) end
       }
     }
     svo.dict.boundair = {
@@ -10300,194 +9380,33 @@ if not next(svo.dict) then
       gamename = 'gripping',
       physical = {
         balanceless_act = true, def = true,
+        needs = function() return me.path == 'shikudo' end,
         action = 'grip',
-  
-        isadvisable = function()
-          return (
-            not defc.grip
-            and (
-              (sys.deffing and defdefup[defs.mode].grip)
-              or (conf.keepup and defkeepup[defs.mode].grip)
-            )
-            and me.path == 'shikudo'
-            and not codepaste.balanceful_defs_codepaste()
-            and sys.canoutr
-            and not affs.paralysis
-            and not affs.prone
-          ) or false
-        end,
-  
-        oncompleted = function() defences.got('grip') end,
-  
-        onstart = function() send('grip', conf.commandecho) end
       }
     }
-    svo.dict.tykonos = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = "adopt tykonos form",
-        isadvisable = function() return shikudo_ability_isadvisable('tykonos') end,
-        oncompleted = function() return shikudo_form_oncompleted('tykonos') end,
-  
-        onstart = function() send('adopt tykonos form', conf.commandecho) end
-      },
-    }
-    svo.dict.willow = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = "adopt willow form",
-        isadvisable = function() return shikudo_ability_isadvisable('willow') end,
-        oncompleted = function() return shikudo_form_oncompleted('willow') end,
-  
-        onstart = function() send('adopt willow form', conf.commandecho) end
-      },
-    }
-    svo.dict.rain = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = "adopt rain form",
-        isadvisable = function() return shikudo_ability_isadvisable('rain') end,
-        oncompleted = function() return shikudo_form_oncompleted('rain') end,
-  
-        onstart = function() send('adopt rain form', conf.commandecho) end
-      },
-    }
-    svo.dict.oak = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = "adopt oak form",
-        isadvisable = function() return shikudo_ability_isadvisable('oak') end,
-        oncompleted = function() return shikudo_form_oncompleted('oak') end,
-  
-        onstart = function() send('adopt oak form', conf.commandecho) end
-      },
-    }
-    svo.dict.gaital = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = "adopt gaital form",
-        isadvisable = function() return shikudo_ability_isadvisable('gaital') end,
-        oncompleted = function() return shikudo_form_oncompleted('gaital') end,
-  
-        onstart = function() send('adopt gaital form', conf.commandecho) end
-      },
-    }
-    svo.dict.maelstrom = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = "adopt maelstrom form",
-        isadvisable = function() return shikudo_ability_isadvisable('maelstrom') end,
-        oncompleted = function() return shikudo_form_oncompleted('maelstrom') end,
-  
-        onstart = function() send('adopt maelstrom form', conf.commandecho) end
-      },
-    }
+    local forms = {'tykonos', 'willow', 'rain', 'oak', 'gaital', 'maelstrom'}
+    exclusive_defs(forms, function() return me.path == 'shikudo' and not defc.riding end,
+      function(form) return "adopt "..form.." form" end)
   end
   
   if svo.haveskillset('tekura') then
-    svo.dict.bodyblock = {
-      physical = {
-        balanceful_act = true, def = true,
-        isadvisable = function() return tekura_ability_isadvisable('bodyblock') end,
-        action = 'bdb',
-  
-        oncompleted = function() defences.got('bodyblock') end,
-  
-        onstart = function() send('bdb', conf.commandecho) end
-      },
+    local stances = {'horse', 'eagle', 'cat', 'bear', 'rat', 'scorpion', 'dragon'}
+    local function can_tekura()
+      return me.path == 'tekura' and not defc.riding
+    end
+    local commands = {
+      horse = 'hrs', eagle = 'egs', cat = 'cts', bear = 'brs', rat = 'rts', scorpion = 'scs', dragon = 'drs',
     }
-    svo.dict.evadeblock = {
-      physical = {
-        balanceful_act = true, def = true,
-        action = 'evb',
-        isadvisable = function() return tekura_ability_isadvisable('evadeblock') end,
-  
-        oncompleted = function() defences.got('evadeblock') end,
-  
-        onstart = function() send('evb', conf.commandecho) end
-      },
-    }
-    svo.dict.pinchblock = {
-      physical = {
-        balanceful_act = true, def = true,
-        action = 'pnb',
-        isadvisable = function() return tekura_ability_isadvisable('pinchblock') end,
-  
-        oncompleted = function() defences.got('pinchblock') end,
-  
-        onstart = function() send('pnb', conf.commandecho) end
-      },
-    }
-    svo.dict.horse = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = 'hrs',
-        isadvisable = function() return tekura_ability_isadvisable('horse') end,
-        oncompleted = function() return tekura_stance_oncompleted('horse') end,
-  
-        onstart = function() send('hrs', conf.commandecho) end
-      },
-    }
-    svo.dict.eagle = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = 'egs',
-        isadvisable = function() return tekura_ability_isadvisable('eagle') end,
-        oncompleted = function() return tekura_stance_oncompleted('eagle') end,
-  
-        onstart = function() send('egs', conf.commandecho) end
-      },
-    }
-    svo.dict.cat = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = 'cts',
-        isadvisable = function() return tekura_ability_isadvisable('cat') end,
-        oncompleted = function() return tekura_stance_oncompleted('cat') end,
-  
-        onstart = function() send('cts', conf.commandecho) end
-      },
-    }
-    svo.dict.bear = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = 'brs',
-        isadvisable = function() return tekura_ability_isadvisable('bear') end,
-        oncompleted = function() return tekura_stance_oncompleted('bear') end,
-  
-        onstart = function() send('brs', conf.commandecho) end
-      },
-    }
-    svo.dict.rat = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = 'rts',
-        isadvisable = function() return tekura_ability_isadvisable('rat') end,
-        oncompleted = function() return tekura_stance_oncompleted('rat') end,
-  
-        onstart = function() send('rts', conf.commandecho) end
-      },
-    }
-    svo.dict.scorpion = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = 'scs',
-        isadvisable = function() return tekura_ability_isadvisable('scorpion') end,
-        oncompleted = function() return tekura_stance_oncompleted('scorpion') end,
-  
-        onstart = function() send('scs', conf.commandecho) end
-      },
-    }
-    svo.dict.dragon = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-        action = 'drs',
-        isadvisable = function() return tekura_ability_isadvisable('dragon') end,
-        oncompleted = function() return tekura_stance_oncompleted('dragon') end,
-  
-        onstart = function() send('drs', conf.commandecho) end
-      },
-    }
+    exclusive_defs(stances, can_tekura, function(stance) return commands[stance] end)
+    for block, command in pairs({bodyblock = 'bdb', evadeblock = 'evb', pinchblock = 'pnb'}) do
+      svo.dict[block] = {
+        physical = {
+          balanceful_act = true, def = true, armless = true, paralysed = true, prone = true,
+          needs = can_tekura,
+          action = command,
+        },
+      }
+    end
   end
   
   
@@ -11039,13 +9958,7 @@ if not next(svo.dict) then
       gamename = 'reflections',
       physical = {
         age = 500,
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-         return (not defc.reflection and ((sys.deffing and defdefup[defs.mode].reflection) or (conf.keepup and defkeepup[defs.mode].reflection)) and not codepaste.balanceful_defs_codepaste() and not affs.prone and not affs.paralysis) or false
-        end,
-  
-        oncompleted = function() defences.got('reflection') end,
+        balanceful_act = true, def = true, armless = true,
   
         actions = {"chrono images", "chrono images boost"},
         onstart = function()
@@ -11215,136 +10128,6 @@ if not next(svo.dict) then
     }
   end
   
-  if svo.me.class == 'Sentinel' then
-    svo.dict.basilisk = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.basilisk and ((sys.deffing and defdefup[defs.mode].basilisk) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].basilisk)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('basilisk')
-        end,
-  
-        action = "morph basilisk",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph basilisk", conf.commandecho)
-          end 
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('basilisk') end,
-      }
-    }
-  end
-  if svo.me.class == 'Sentinel' then
-    svo.dict.jaguar = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.jaguar and ((sys.deffing and defdefup[defs.mode].jaguar) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].jaguar)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('jaguar')
-        end,
-  
-        action = "morph jaguar",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph jaguar", conf.commandecho)
-          end 
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('jaguar') end,
-      }
-    }
-  end
-  if svo.me.class == 'Druid' then
-    svo.dict.wyvern = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.wyvern and ((sys.deffing and defdefup[defs.mode].wyvern) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].wyvern)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('wyvern')
-        end,
-  
-        action = "morph wyvern",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph wyvern", conf.commandecho)
-          end 
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('wyvern') end,
-      }
-    }
-    svo.dict.hydra = {
-      physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.hydra and ((sys.deffing and defdefup[defs.mode].hydra) or (not sys.deffing and conf.keepup and defkeepup[defs.mode].hydra)) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
-        end,
-  
-        oncompleted = function()
-          sk.clearmorphs()
-          defences.got('hydra')
-        end,
-  
-        action = "morph hydra",
-        onstart = function()
-          if not conf.transmorph and sk.inamorph() then
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send('human', conf.commandecho)
-          else
-            if defc.flame then send("relax flame", conf.commandecho) end
-            send("morph hydra", conf.commandecho)
-          end 
-          if not conf.truemorph then
-            svo.doaction(svo.dict.waitingformorph.waitingfor)
-          end
-        end
-      },
-      gone = {
-        oncompleted = function() defences.lost('hydra') end,
-      }
-    }
-  end
   if svo.haveskillset('kaido') then
     svo.dict.transmute = {
       physical = {
@@ -11550,83 +10333,50 @@ if not next(svo.dict) then
   if svo.haveskillset('ignition') then
     svo.dict.torch = {
       physical = {
-        balanceful_act = true,
-        def = true, armless = true,
-        undeffable = true,
-        
-          oncompleted = function ()
-            svo.rmaff('ablaze')
-            defences.got('torch')
-          end,
-          
+        balanceful_act = true, def = true, undeffable = true, armless = true,
+        oncompleted = function()
+          svo.rmaff('ablaze')
+          defences.got('torch')
+        end,
         actions = {"manifest torch"},
-        onstart = function ()
-          send('manifest torch', conf.commandecho)
-        end
-        }
       }
+    }
       end
       
   if svo.haveskillset('memorium') then
     svo.dict.traceshield = {
-    gamename = 'shieldlogograph',
+      gamename = 'shieldlogograph',
       physical = {
-        balanceful_act = true,
-        def = true, armless = true,
+        balanceful_act = true, def = true, armless = true,
         needs = function() return defc.bloodiedknife end,
         actions = {"trace shield me"},
-        onstart = function ()
-          send('trace shield me', conf.commandecho)
-        end
-        }
       }
+    }
       
-      svo.dict.traceleech = {
+    svo.dict.traceleech = {
       gamename = 'leechlogograph',
       physical = {
-        balanceful_act = true,
-        def = true,
-        
-          isadvisable = function ()
-          return (defc.bloodiedknife and not defc.traceleech and ((sys.deffing and defdefup[defs.mode].traceleech) or (conf.keepup and defkeepup[defs.mode].traceleech)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone) or false
-        end,
-        
-          oncompleted = function ()
-            defences.got('traceleech')
-          end,
-          
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return defc.bloodiedknife end,
         actions = {"trace leech me"},
-        onstart = function ()
-          send('trace leech me', conf.commandecho)
-        end
-        }
       }
+    }
       
     svo.dict.bloodiedknife = {
       physical = {
-        balanceful_act = true,
-        def = true, armless = true,
-        undeffable = true,
-          
+        balanceful_act = true, def = true, undeffable = true, armless = true,
         actions = {"crux let me"},
-        onstart = function ()
-          send('crux let me', conf.commandecho)
-        end
-        }
       }
+    }
       end
   
   if svo.haveskillset('charnel') then
     svo.dict.accursedresolve = {
       physical = {
-        balanceful_act = true,
-        def = true, armless = true,
+        balanceful_act = true, def = true, armless = true,
         actions = {"accursed resolve"},
-        onstart = function ()
-          send('accursed resolve', conf.commandecho)
-        end
-        }
       }
+    }
       end
   if svo.haveskillset('subterfuge') then
     svo.dict.lipread  = {
