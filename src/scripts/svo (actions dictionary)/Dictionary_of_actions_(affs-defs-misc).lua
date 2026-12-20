@@ -12920,7 +12920,25 @@ function svo.dict_setup()
     if not balance.sw then balance.sw = createStopWatch() end
   end -- went through the dict list once at this point
 
-  for balancename, list in pairs(unassigned_actions) do
+  -- what has no place yet goes below everything that has one: defences at the bottom,
+  -- then cures, each by name. Left in the order pairs() gave them, a change to any
+  -- entry of the dictionary could swap others
+  local function order(unassigned)
+    local balances = {}
+    for balancename, list in pairs(unassigned) do
+      balances[#balances+1] = balancename
+      table.sort(list, function(a, b)
+        local a_def, b_def = svo.dict[a][balancename].def or false, svo.dict[b][balancename].def or false
+        if a_def ~= b_def then return a_def end
+        return a < b
+      end)
+    end
+    table.sort(balances)
+    return balances
+  end
+
+  for _, balancename in ipairs(order(unassigned_actions)) do
+    local list = unassigned_actions[balancename]
     if #list > 0 then
       -- shift up by # all actions for that balance to make room @ bottom
       for _,j in pairs(svo.dict) do
@@ -12943,7 +12961,8 @@ function svo.dict_setup()
     totalcount = totalcount + #list
   end
 
-  for balancename, list in pairs(unassigned_sync_actions) do
+  for _, balancename in ipairs(order(unassigned_sync_actions)) do
+    local list = unassigned_sync_actions[balancename]
     if totalcount > 0 then
       -- shift up by # all actions for that balance to make room @ bottom
       for _,j in pairs(svo.dict) do
