@@ -556,14 +556,14 @@ end
 -- take herb balance itself.
 -- A focus works the same way, and needs only focus = {}. One of these is cured
 -- one way at a time. A focus block marked disabled = true is never focused for.
--- A pipe works the same way, and needs only smoke = { smokecure = {<herb>, <mineral>} }.
+-- A pipe works as a herb does, and needs only smoke = { smokecure = {<herb>, <mineral>} }.
 -- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
 -- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
 -- an affliction svof didn't know of.
 -- One with levels needs count = 0 as well. Its cure's oncompleted is for one
 -- that leaves some of it, with GMCP giving the level left, and cured is for one
 -- that leaves none. svo.rmaff starts the count over. One that applying health
--- cures, a fracture, needs only sip = { actions = {"apply health to <where>"} }
+-- cures, a fracture, needs only that and sip = { actions = {"apply health to <where>"} }
 local function aff_defaults(name, entry)
   local function default(block, field, value)
     entry[block] = entry[block] or {}

@@ -6,8 +6,9 @@ Such an entry needs only herb = { eatcure = {<herb>, <mineral>} },
 smoke = { smokecure = {<herb>, <mineral>} }, focus = {} or more than one of them:
 the dictionary's aff_defaults gives it the rest, and leaves alone anything the
 entry does its own way. This plants bare entries in the dictionary's source, and
-checks what each default does, that an entry's own fields are kept, and, in every class, that each such affliction is complete and
-that a herb-cured one names the mineral that goes with its herb. It also checks
+checks what each default does, that an entry's own fields are kept, and, in every
+class, that each such affliction is complete and that one a herb or a pipe cures
+names the mineral that goes with its herb. It also checks
 the seven that leave part of a focus's default out on purpose, and what an
 affliction with levels gets on top: how it's gained, lost and cured by level,
 and by applying health for a fracture.
@@ -320,8 +321,8 @@ do -- and for one a pipe cures
   spy(svo, "updateaffcount", "level")
   spy(svo.sk, "valerian_smokepuff", "valerian")
   spy(svo.sk, "elm_smokepuff", "elm")
-  spy(svo.empty, "smoke_valerian", "nothing")
-  spy(svo.empty, "smoke_elm", "nothing")
+  spy(svo.empty, "smoke_valerian", "no-valerian")
+  spy(svo.empty, "smoke_elm", "no-elm")
   for _, pipe in ipairs({ "valerian", "elm" }) do
     svo.pipes[pipe].id, svo.pipes[pipe].lit, svo.pipes[pipe].puffs = pipe == "elm" and 1234 or 5678, true, 5
   end
@@ -340,7 +341,7 @@ do -- and for one a pipe cures
     eq(table.concat(w.sent, "; "), "smoke " .. svo.pipes[pipe].id, name .. ": it smokes its pipe")
     took()
     smoke.empty()
-    eq(took(), "nothing balance " .. pipe, name .. ": smoking for nothing says so, and takes balance and a puff")
+    eq(took(), "no-" .. pipe .. " balance " .. pipe, name .. ": smoking for nothing says so, and takes balance and a puff")
     smoke.oncompleted()
     eq(took(), (name == "testpipelevels" and "level " or "") .. "balance " .. pipe,
       name .. ": and so does a smoke that cures, telling scripts the level if it has one")
@@ -415,6 +416,18 @@ do -- and for a fracture
   entry.sip.cured()
   eq(svo.affs.testfracture, nil, "testfracture: one that leaves none removes it")
   eq(taken, 4, "testfracture: and takes sip balance")
+
+  for name, where in pairs({ skullfractures = "head", crackedribs = "torso", wristfractures = "arms", torntendons = "legs" }) do
+    local sip, said = svo.dict[name].sip, {}
+    for _, part in ipairs({ "head", "torso", "arms", "legs" }) do
+      svo.empty["apply_health_" .. part] = function() said[#said + 1] = part end
+    end
+    w.sent = {}
+    sip.onstart()
+    eq(table.concat(w.sent, "; "), "apply health to " .. where, name .. ": it applies health to its own place")
+    sip.fizzled()
+    eq(table.concat(said, " "), where, name .. ": and a fizzled one says that place has no fracture")
+  end
 end
 
 -- the counted ones that aren't levels, and the burns, which keep their own
