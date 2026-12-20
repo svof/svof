@@ -3608,12 +3608,22 @@ end, 'update trigger folder status')
 -- passive cures
 function svo.valid.passive_cure()
   local affn = table.size(affs)
+  -- With GMCP live, its Remove comes before this line, so the count above
+  -- already lacks an affliction svof knew of, and GMCP's record decides
+  -- instead. Held here, because the prompt may empty sk.gmcp_accounted before
+  -- it runs the check below.
+  local accounted = sk.gmcp_accounted
   svo.passive_cure_paragraph = true
   svo.check_generics()
   sk.onprompt_beforeaction_add("check for unknowns", function ()
     -- if the counts are the same, then we cured something we didn't know about
     -- this does not need lifevision validation, being done post-fact
-    if affn == table.size(affs) then
+    local unknown = affn == table.size(affs)
+    if next(accounted) then
+      unknown = false
+      for _, done in pairs(accounted) do unknown = unknown or not done end
+    end
+    if unknown then
       if affs.unknownmental then
         svo.dict.unknownmental.count = svo.dict.unknownmental.count - 1
         if svo.dict.unknownmental.count <= 0 then svo.rmaff('unknownmental'); svo.dict.unknownmental.count = 0

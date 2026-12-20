@@ -276,17 +276,6 @@ codepaste.addrestobreakarm = function(aff, oldhp, tekura)
   end
 end
 
-codepaste.remove_focusable = function()
-  if not affs.unknownmental then return end
-  affs.unknownmental.p.count = affs.unknownmental.p.count - 1
-  if affs.unknownmental.p.count <= 0 then
-    svo.rmaff('unknownmental')
-    svo.dict.unknownmental.count = 0
-  else
-    svo.updateaffcount(svo.dict.unknownmental)
-  end
-end
-
 -- keep argument is used when the aff is still on you
 codepaste.remove_stackableaff = function (aff, keep)
   if not affs[aff] then return end
@@ -550,8 +539,10 @@ end
 -- A handler for a herb that isn't in empty.herb_affs, such as ginger's, doesn't
 -- take herb balance itself.
 -- A focus works the same way, and needs only focus = {}. One of these is cured
--- one way at a time, and losing it takes off an unknown mental affliction that
--- it may have been. A focus block marked disabled = true is never focused for
+-- one way at a time. A focus block marked disabled = true is never focused for.
+-- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
+-- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
+-- an affliction svof didn't know of
 local function aff_defaults(name, entry)
   local function default(block, field, value)
     entry[block] = entry[block] or {}
@@ -577,10 +568,6 @@ local function aff_defaults(name, entry)
     default('focus', 'empty', function()
       svo.lostbal_focus()
       empty.focus()
-    end)
-    default('gone', 'oncompleted', function()
-      svo.rmaff(name)
-      codepaste.remove_focusable()
     end)
   end
 
@@ -1605,12 +1592,6 @@ if not next(svo.dict) then
           codepaste.badaeon()
         end,
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('guilt')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     tenderskin = {
       prompttag = "tendr",
@@ -1629,12 +1610,6 @@ if not next(svo.dict) then
           codepaste.badaeon()
         end,
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('tenderskin')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     spiritburn = {
       prompttag = "sptb",
@@ -1653,12 +1628,6 @@ if not next(svo.dict) then
           codepaste.badaeon()
         end,
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('spiritburn')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     masochism = {
       prompttag = "maso",
@@ -1790,12 +1759,6 @@ if not next(svo.dict) then
         end,
         eatcure = {'kelp', 'aurum'},
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('weakness')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     vertigo = {
       prompttag = "vert",
@@ -1814,14 +1777,12 @@ if not next(svo.dict) then
       treecures = true,
       herb = { eatcure = {'ash', 'stannum'} },
       focus = {},
-      gone = { oncompleted = function() svo.rmaff('dementia') end }
     },
     paranoia = {
       prompttag = "prn",
       treecures = true,
       herb = { eatcure = {'ash', 'stannum'} },
       focus = {},
-      gone = { oncompleted = function() svo.rmaff('paranoia') end }
     },
     hypersomnia = {
       prompttag = "hypers",
@@ -1833,7 +1794,6 @@ if not next(svo.dict) then
       treecures = true,
       herb = { eatcure = {'ash', 'stannum'} },
       focus = {},
-      gone = { oncompleted = function() svo.rmaff('hallucinations') end }
     },
     confusion = {
       prompttag = "con",
@@ -1852,13 +1812,6 @@ if not next(svo.dict) then
       treecures = true,
       herb = { eatcure = {'lobelia', 'argentum'} },
       focus = {},
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.agoraphobia)
-          codepaste.remove_focusable()
-        end,
-      },
-      gone = { oncompleted = function() svo.rmaff('agoraphobia') end }
     },
     claustrophobia = {
       prompttag = "clau",
@@ -8577,12 +8530,6 @@ if not next(svo.dict) then
           codepaste.badaeon()
         end,
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('fulminated')
-          codepaste.remove_focusable()
-        end,
-      }
     },
     
     blistered = {

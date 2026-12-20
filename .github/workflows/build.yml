@@ -368,6 +368,12 @@ jobs:
       - name: test affliction defaults
         run: lua tools/test_aff_defaults.lua
 
+      # Gate 1.9999914. What losing an affliction does to the unknown ones:
+      # none comes off for one svof knew of, and one for one it didn't, with
+      # GMCP and without. Runs the real loaders.
+      - name: test unknown affliction accounting
+        run: lua tools/test_unknown_accounting.lua
+
       # Gate 1.95. Focus wiring: an affliction's focus block, its name in
       # empty.focuscurables and in the focus_cured_ generator, and its line in
       # the Focus trigger chain, read from the sources and the real loaders
