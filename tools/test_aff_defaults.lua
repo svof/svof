@@ -633,6 +633,13 @@ for _, class in ipairs(classes) do
         local left = {}
         for aff in pairs(svo.affs) do left[#left + 1] = aff end
         eq(table.concat(left, " "), LEAVES[name] or "", label .. ": what restoration leaves")
+        svo.reset.affs()
+        svo.addaffdict(entry)
+        svo.doaction(svo.dict["curing" .. name].waitingfor)
+        svo.valid.restoration_noeffect()
+        svo.lifevision.validate()
+        eq(svo.actions["curing" .. name .. "_waitingfor"], nil, label .. ": restoration with no effect ends the wait")
+        eq(svo.affs[name], nil, label .. ": and svof no longer tracks it")
       else
         eq(type(salve.noeffect), "function", label .. "'s salve.noeffect")
         local said = {}
