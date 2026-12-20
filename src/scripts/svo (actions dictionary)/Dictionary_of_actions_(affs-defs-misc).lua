@@ -1173,6 +1173,7 @@ if not next(svo.dict) then
         end,
   
         empty = function()
+          svo.lostbal_salve()
           empty.apply_mending_head()
         end,
   
@@ -2257,8 +2258,8 @@ if not next(svo.dict) then
           empty.noeffect_mending_legs()
         end,
   
-        -- sometimes restoration can lag out and hit when this goes - ignore
-        empty = function() end
+        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function()
@@ -2463,8 +2464,8 @@ if not next(svo.dict) then
           empty.noeffect_mending_legs()
         end,
   
-        -- sometimes restoration can lag out and hit when this goes - ignore
-        empty = function() end
+        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function()
@@ -2720,7 +2721,10 @@ if not next(svo.dict) then
         noeffect = function()
           svo.lostbal_salve()
           empty.noeffect_mending_arms()
-        end
+        end,
+  
+        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function()
@@ -2918,7 +2922,10 @@ if not next(svo.dict) then
         noeffect = function()
           svo.lostbal_salve()
           empty.noeffect_mending_arms()
-        end
+        end,
+  
+        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function()
@@ -3008,6 +3015,7 @@ if not next(svo.dict) then
         end,
   
         empty = function()
+          svo.lostbal_salve()
           empty.apply_epidermal_head()
         end,
   
@@ -3349,6 +3357,7 @@ if not next(svo.dict) then
         end,
   
         empty = function()
+          svo.lostbal_salve()
           empty.apply_epidermal_body()
         end,
   
@@ -3523,6 +3532,7 @@ if not next(svo.dict) then
         end,
   
         empty = function()
+          svo.lostbal_salve()
           empty.apply_epidermal_body()
         end,
   
@@ -3560,6 +3570,7 @@ if not next(svo.dict) then
         end,
   
         empty = function()
+          svo.lostbal_salve()
           empty.apply_epidermal_head()
         end,
   
@@ -3805,6 +3816,7 @@ if not next(svo.dict) then
         end,
   
         empty = function()
+          svo.lostbal_salve()
           empty.apply_epidermal_head()
         end,
   
@@ -3856,6 +3868,7 @@ if not next(svo.dict) then
         end,
   
         empty = function()
+          svo.lostbal_salve()
           empty.apply_epidermal_head()
         end,
   
@@ -5197,6 +5210,9 @@ if not next(svo.dict) then
           svo.addaffdict(svo.dict.unknowncrippledleg)
           tempTimer(0, function() svo.show_info("some limb broken?", "It would seem an arm or a leg of yours is broken (the salve fizzled), not just crippled - going to work out which is it and fix it") end)
         end,
+  
+        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function (amount)
@@ -5253,6 +5269,9 @@ if not next(svo.dict) then
           svo.lostbal_salve()
           if limb and svo.dict['mangled'..limb] then svo.addaffdict(svo.dict['mangled'..limb]) end
         end,
+  
+        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function (amount)
@@ -5309,6 +5328,9 @@ if not next(svo.dict) then
           svo.lostbal_salve()
           if limb and svo.dict['mangled'..limb] then svo.addaffdict(svo.dict['mangled'..limb]) end
         end,
+  
+        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function (amount)
@@ -8415,6 +8437,8 @@ if not next(svo.dict) then
         end,
   
         noeffect = function() svo.lostbal_salve() end,
+  
+        empty = function() svo.lostbal_salve() end,
   
         -- called from shivering or frozen cure
         gotcaloricdef = function (hypothermia)
