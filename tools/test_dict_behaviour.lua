@@ -285,8 +285,9 @@ end
 
 do
   local by = differences(patched({ { "deadening",
-    "svo.rmaff('deadening')\n          svo.lostbal_smoke()\n          sk.elm_smokepuff()",
-    "svo.lostbal_smoke()\n          svo.rmaff('deadening')\n          sk.elm_smokepuff()" } }), "deadening")
+    "smokecure = {'elm', 'cinnabar'},",
+    "smokecure = {'elm', 'cinnabar'}, oncompleted = function() svo.lostbal_smoke() svo.rmaff('deadening') "
+      .. "sk.elm_smokepuff() end," } }), "deadening")
   check("two independent statements swapped describe the same", next(by) == nil, keys(by))
 end
 
@@ -338,8 +339,9 @@ end
 
 do
   local by = differences(patched({ { "deadening",
-    'send("smoke " .. pipes.elm.id, conf.commandecho)',
-    'send("smoke " .. pipes.valerian.id, conf.commandecho)' } }), "deadening")
+    "smokecure = {'elm', 'cinnabar'},",
+    "smokecure = {'elm', 'cinnabar'}, "
+      .. 'onstart = function() send("smoke " .. pipes.valerian.id, conf.commandecho) end,' } }), "deadening")
   local item = by["deadening.smoke.onstart"]
   check("smoking the wrong pipe changes deadening's onstart", keys(by) == "deadening.smoke.onstart", keys(by))
   local s = item and item.states and item.states[1]

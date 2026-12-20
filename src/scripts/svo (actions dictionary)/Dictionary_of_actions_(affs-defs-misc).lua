@@ -13,8 +13,9 @@
 -- To add an affliction:
 -- * add it in 'Dictionary of actions (affs-defs-misc)' in the dict table, with the appropriate functions and curing logic.
 --   One that a herb cures needs only herb = { eatcure = {'<herb>', '<mineral>'} } for those,
---   and one that a focus cures only focus = {}: aff_defaults fills in the rest, and leaves
---   alone anything the entry does its own way. With levels, also give it count = 0
+--   one that a pipe cures only smoke = { smokecure = {'<herb>', '<mineral>'} }, and one
+--   that a focus cures only focus = {}: aff_defaults fills in the rest, and leaves alone
+--   anything the entry does its own way. With levels, also give it count = 0
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's
@@ -539,7 +540,14 @@ local function has_levels(entry)
   return entry.count and (entry.herb or entry.sip or entry.smoke)
 end
 
--- Fills in what an affliction that a herb or a focus cures does, where its
+-- A pipe that cures an affliction. Rebounding's puts the defence up, and
+-- checkasthma's only shows whether you have asthma
+local function smoke_cures(entry)
+  local smoke = entry.smoke
+  return smoke and smoke.smokecure and not smoke.def and not smoke.uncurable
+end
+
+-- Fills in what an affliction that a herb, a focus or a pipe cures does, where its
 -- entry doesn't say otherwise. A herb is worth eating for while you have the
 -- affliction, eating it removes it and takes herb balance, and eating for
 -- nothing runs the herb's empty-cure handler. So the entry needs only the herb,
@@ -548,12 +556,14 @@ end
 -- take herb balance itself.
 -- A focus works the same way, and needs only focus = {}. One of these is cured
 -- one way at a time. A focus block marked disabled = true is never focused for.
+-- A pipe works the same way, and needs only smoke = { smokecure = {<herb>, <mineral>} }.
 -- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
 -- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
 -- an affliction svof didn't know of.
--- One with levels needs count = 0 as well. Its herb's oncompleted is for a cure
+-- One with levels needs count = 0 as well. Its cure's oncompleted is for one
 -- that leaves some of it, with GMCP giving the level left, and cured is for one
--- that leaves none. svo.rmaff starts the count over
+-- that leaves none. svo.rmaff starts the count over. One that applying health
+-- cures, a fracture, needs only sip = { actions = {"apply health to <where>"} }
 local function aff_defaults(name, entry)
   local function default(block, field, value)
     entry[block] = entry[block] or {}
@@ -605,6 +615,61 @@ local function aff_defaults(name, entry)
       empty['eat_' .. herb]()
       if not empty.herb_affs[herb] then svo.lostbal_herb() end
     end)
+  end
+
+  if smoke_cures(entry) then
+    local pipe = entry.smoke.smokecure[1]
+    local function smoked()
+      svo.lostbal_smoke()
+      sk[pipe .. '_smokepuff']()
+    end
+    default('smoke', 'isadvisable', function()
+      return (affs[name] and codepaste['smoke_' .. pipe .. '_pipe']()) or false
+    end)
+    if has_levels(entry) then
+      default('smoke', 'oncompleted', function()
+        svo.updateaffcount(svo.dict[name])
+        smoked()
+      end)
+      default('smoke', 'cured', function()
+        smoked()
+        svo.rmaff(name)
+      end)
+    else
+      default('smoke', 'oncompleted', function()
+        svo.rmaff(name)
+        smoked()
+      end)
+    end
+    default('smoke', 'onstart', function() send("smoke " .. pipes[pipe].id, conf.commandecho) end)
+    default('smoke', 'empty', function()
+      empty['smoke_' .. pipe]()
+      smoked()
+    end)
+  end
+
+  local where = has_levels(entry) and entry.sip and entry.sip.actions
+    and entry.sip.actions[1]:match("^apply health to (%w+)$")
+  if where then
+    default('sip', 'isadvisable', function()
+      return (affs[name] and stats.hp >= conf.healthaffsabove) or false
+    end)
+    default('sip', 'oncompleted', function()
+      svo.lostbal_sip()
+      svo.updateaffcount(svo.dict[name])
+    end)
+    default('sip', 'cured', function()
+      svo.lostbal_sip()
+      svo.rmaff(name)
+    end)
+    default('sip', 'fizzled', function()
+      svo.lostbal_sip()
+      empty['apply_health_' .. where]()
+    end)
+    default('sip', 'noeffect', function() svo.lostbal_sip() end)
+    -- in case an unrecognised message is shown, don't error
+    default('sip', 'empty', function() end)
+    default('sip', 'onstart', function() send(entry.sip.actions[1], conf.commandecho) end)
   end
 
   if has_levels(entry) then
@@ -770,33 +835,7 @@ if not next(svo.dict) then
       treecures = true,
       count = 0,
       sip = {
-        isadvisable = function()
-          return (affs.skullfractures and stats.hp >= conf.healthaffsabove) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_sip()
-          svo.updateaffcount(svo.dict.skullfractures)
-        end,
-  
-        cured = function()
-          svo.lostbal_sip()
-          svo.rmaff('skullfractures')
-          svo.dict.skullfractures.count = 0
-        end,
-  
-        fizzled = function()
-          svo.lostbal_sip()
-          empty.apply_health_head()
-        end,
-  
-        noeffect = function() svo.lostbal_sip() end,
-  
-        -- in case an unrecognised message is shown, don't error
-        empty = function() end,
-  
         actions = {"apply health to head"},
-        onstart = function() send('apply health to head', conf.commandecho) end
       },
     },
     crackedribs = {
@@ -804,33 +843,7 @@ if not next(svo.dict) then
       treecures = true,
       count = 0,
       sip = {
-        isadvisable = function()
-          return (affs.crackedribs and stats.hp >= conf.healthaffsabove) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_sip()
-          svo.updateaffcount(svo.dict.crackedribs)
-        end,
-  
-        cured = function()
-          svo.lostbal_sip()
-          svo.rmaff('crackedribs')
-          svo.dict.crackedribs.count = 0
-        end,
-  
-        fizzled = function()
-          svo.lostbal_sip()
-          empty.apply_health_torso()
-        end,
-  
-        noeffect = function() svo.lostbal_sip() end,
-  
-        -- in case an unrecognised message is shown, don't error
-        empty = function() end,
-  
         actions = {"apply health to torso"},
-        onstart = function() send('apply health to torso', conf.commandecho) end
       },
     },
     wristfractures = {
@@ -838,33 +851,7 @@ if not next(svo.dict) then
       treecures = true,
       count = 0,
       sip = {
-        isadvisable = function()
-          return (affs.wristfractures and stats.hp >= conf.healthaffsabove) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_sip()
-          svo.updateaffcount(svo.dict.wristfractures)
-        end,
-  
-        cured = function()
-          svo.lostbal_sip()
-          svo.rmaff('wristfractures')
-          svo.dict.wristfractures.count = 0
-        end,
-  
-        fizzled = function()
-          svo.lostbal_sip()
-          empty.apply_health_arms()
-        end,
-  
-        noeffect = function() svo.lostbal_sip() end,
-  
-        -- in case an unrecognised message is shown, don't error
-        empty = function() end,
-  
         actions = {"apply health to arms"},
-        onstart = function() send('apply health to arms', conf.commandecho) end
       },
     },
     torntendons = {
@@ -872,33 +859,7 @@ if not next(svo.dict) then
       treecures = true,
       count = 0,
       sip = {
-        isadvisable = function()
-          return (affs.torntendons and stats.hp >= conf.healthaffsabove) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_sip()
-          svo.updateaffcount(svo.dict.torntendons)
-        end,
-  
-        cured = function()
-          svo.lostbal_sip()
-          svo.rmaff('torntendons')
-          svo.dict.torntendons.count = 0
-        end,
-  
-        fizzled = function()
-          svo.lostbal_sip()
-          empty.apply_health_legs()
-        end,
-  
-        noeffect = function() svo.lostbal_sip() end,
-  
-        -- in case an unrecognised message is shown, don't error
-        empty = function() end,
-  
         actions = {"apply health to legs"},
-        onstart = function() send('apply health to legs', conf.commandecho) end
       },
     },
     pressure = {
@@ -1687,26 +1648,7 @@ if not next(svo.dict) then
       prompttag = "ae",
       treecures = true,
       smoke = {
-        isadvisable = function()
-          return (affs.aeon and codepaste.smoke_elm_pipe()) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('aeon')
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end,
-  
         smokecure = {'elm', 'cinnabar'},
-        onstart = function()
-          send("smoke " .. pipes.elm.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          empty.smoke_elm()
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end
       },
       aff = {
         oncompleted = function()
@@ -1718,9 +1660,6 @@ if not next(svo.dict) then
           signals.changecuring:emit()
           codepaste.badaeon()
         end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('aeon') end,
       },
       onremoved = function()
         svo.affsp.aeon = nil
@@ -1737,70 +1676,19 @@ if not next(svo.dict) then
           return (affs.hellsight and not affs.inquisition and codepaste.smoke_valerian_pipe()) or false
         end,
   
-        oncompleted = function()
-          svo.rmaff('hellsight')
-          svo.lostbal_smoke()
-          sk.valerian_smokepuff()
-        end,
-  
         smokecure = {'valerian', 'realgar'},
-        onstart = function()
-          send("smoke " .. pipes.valerian.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          empty.smoke_valerian()
-          svo.lostbal_smoke()
-          sk.valerian_smokepuff()
-        end,
-  
         inquisition = function()
           svo.addaffdict(svo.dict.inquisition)
           sk.valerian_smokepuff()
         end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.hellsight)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('hellsight') end,
-      }
     },
     deadening = {
       prompttag = "dea",
       treecures = true,
       smoke = {
-        isadvisable = function()
-          return (affs.deadening and codepaste.smoke_elm_pipe()) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('deadening')
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end,
-  
         smokecure = {'elm', 'cinnabar'},
-        onstart = function()
-          send("smoke " .. pipes.elm.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          empty.smoke_elm()
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.deadening)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('deadening') end,
-      }
     },
     -- the game's AFFLICTION SHOW: Eat Lobelia / Eat Argentum. svof smoked elm
     -- for it, which never cured it. The hecate curse "Prevents curing of the
@@ -1823,35 +1711,8 @@ if not next(svo.dict) then
       prompttag = "ten",
       treecures = true,
       smoke = {
-        isadvisable = function()
-          return (affs.tension and codepaste.smoke_elm_pipe()) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('tension')
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end,
-  
         smokecure = {'elm', 'cinnabar'},
-        onstart = function()
-          send("smoke " .. pipes.elm.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          empty.smoke_elm()
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.tension)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('tension') end,
-      }
     },
     -- valerian cures
     slickness = {
@@ -1867,37 +1728,14 @@ if not next(svo.dict) then
           return (affs.slickness and codepaste.smoke_valerian_pipe() and not svo.doingaction'slickness') or false
         end,
   
-        oncompleted = function()
-          svo.rmaff('slickness')
-          svo.lostbal_smoke()
-          sk.valerian_smokepuff()
-        end,
-  
         smokecure = {'valerian', 'realgar'},
-        onstart = function()
-          send("smoke " .. pipes.valerian.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          empty.smoke_valerian()
-          svo.lostbal_smoke()
-          sk.valerian_smokepuff()
-        end
       },
       herb = {
         isadvisable = function()
           return (affs.slickness and not affs.anorexia and not svo.doingaction'slickness') or false -- anorexia is redundant, but just in for now
         end,
   
-        oncompleted = function()
-          svo.rmaff('slickness')
-          svo.lostbal_herb()
-        end,
-  
         eatcure = {'bloodroot', 'magnesium'},
-        onstart = function() svo.eat(svo.dict.slickness.herb) end,
-  
-        empty = function() empty.eat_bloodroot() end
       },
       aff = {
         oncompleted = function()
@@ -1905,77 +1743,20 @@ if not next(svo.dict) then
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('slickness') end,
-      }
     },
     disloyalty = {
       prompttag = "disl",
       treecures = true,
       smoke = {
-        isadvisable = function()
-          return (affs.disloyalty and codepaste.smoke_valerian_pipe()) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('disloyalty')
-          svo.lostbal_smoke()
-          sk.valerian_smokepuff()
-        end,
-  
         smokecure = {'valerian', 'realgar'},
-        onstart = function()
-          send("smoke " .. pipes.valerian.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          empty.smoke_valerian()
-          svo.lostbal_smoke()
-          sk.valerian_smokepuff()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.disloyalty)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('disloyalty') end,
-      }
     },
     manaleech = {
       prompttag = "manal",
       treecures = true,
       smoke = {
-        isadvisable = function()
-          return (affs.manaleech and codepaste.smoke_valerian_pipe()) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('manaleech')
-          svo.lostbal_smoke()
-          sk.valerian_smokepuff()
-        end,
-  
         smokecure = {'valerian', 'realgar'},
-        onstart = function()
-          send("smoke " .. pipes.valerian.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          empty.smoke_valerian()
-          svo.lostbal_smoke()
-          sk.valerian_smokepuff()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.manaleech)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('manaleech') end,
-      }
     },
   
   
@@ -7734,33 +7515,7 @@ if not next(svo.dict) then
       name = 'unweavingspirit',
       gamename = 'unweavingspirit',
       smoke = {
-        isadvisable = function()
-          return (svo.affs.unweavingspirit and codepaste.smoke_elm_pipe()) or false
-        end,
-  
-        oncompleted = function()
-          svo.updateaffcount(svo.dict.unweavingspirit)
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end,
-  
-        cured = function()
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-          svo.rmaff("unweavingspirit")
-          svo.dict.unweavingspirit.count = 0
-        end,
-  
         smokecure = {'elm', 'cinnabar'},
-        onstart = function()
-          send("smoke " .. pipes.elm.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          svo.empty.smoke_elm()
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end
       },
     },
     retardation = {
@@ -7934,35 +7689,8 @@ if not next(svo.dict) then
       prompttag = "ear",
       treecures = true,
       smoke = {
-        isadvisable = function()
-          return (affs.earworm and codepaste.smoke_elm_pipe()) or false
-        end,
-  
-        oncompleted = function()
-          svo.rmaff('earworm')
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end,
-  
         smokecure = {'elm', 'cinnabar'},
-        onstart = function()
-          send("smoke " .. pipes.elm.id, conf.commandecho)
-        end,
-  
-        empty = function()
-          empty.smoke_elm()
-          svo.lostbal_smoke()
-          sk.elm_smokepuff()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.earworm)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('earworm') end,
-      }
     },
     
     -- No focus block. Focusing never cures fulminated, and while it is held,
@@ -13342,11 +13070,13 @@ if not next(svo.dict) then
   
   end --end of defs
 
-  -- a focus cures an affliction, and so does a herb that doesn't put a defence
-  -- up, and one with levels that a sip or a smoke cures. After the classes' own
+  -- a focus cures an affliction, and so does a herb or a pipe that doesn't put a
+  -- defence up, and one with levels that a sip or a smoke cures. After the classes' own
   -- entries, and before the names below, which need the aff block
   for name, entry in pairs(svo.dict) do
-    if entry.focus or (entry.herb and not entry.herb.def) or has_levels(entry) then aff_defaults(name, entry) end
+    if entry.focus or (entry.herb and not entry.herb.def) or smoke_cures(entry) or has_levels(entry) then
+      aff_defaults(name, entry)
+    end
   end
 
   -- GMCP knows an affliction by gmcp, else by the gamename serverside takes,

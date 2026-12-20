@@ -256,14 +256,16 @@ def dict_simple_names():
 def dict_balances():
     """{entry: {balance: body}} from the dictionary literal, with the aff and
     gone blocks aff_defaults gives an entry with a focus block, a herb block that
-    isn't marked def, or a count and a herb, sip or smoke block, where it has
-    none of its own."""
+    isn't marked def, a pipe's smoke block that isn't marked def or uncurable, or
+    a count and a herb, sip or smoke block, where it has none of its own."""
     bals, whole = _dict_entries(_read_script(
         "svo (actions dictionary)", "Dictionary_of_actions_(affs-defs-misc).lua"))
     for name, b in bals.items():
         herb_cured = "herb" in b and block_fields(b["herb"]).get("def", "nil") in ("nil", "false")
+        smoke = block_fields(b.get("smoke", "{}"))
+        smoke_cured = "smokecure" in smoke and "def" not in smoke and "uncurable" not in smoke
         has_levels = b.keys() & {"herb", "sip", "smoke"} and "count" in block_fields(whole[name])
-        if "focus" in b or herb_cured or has_levels:
+        if "focus" in b or herb_cured or smoke_cured or has_levels:
             b.setdefault("aff", "{}")
             b.setdefault("gone", "{}")
     return bals
