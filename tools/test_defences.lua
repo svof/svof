@@ -198,11 +198,28 @@ do
   -- table in it, these two included (plan defect 20)
   eq(svo.dict.sstosvod.name, "sstosvod", "today (defect 20): dict_setup stamped a name onto sstosvod")
   eq(type(svo.dict.sstosvod.sw), "number", "today (defect 20): and a stopwatch")
-  -- 174 names plus the stamped name and the shroud line
-  eq(strings, 176, "sstosvod: 174 game names map to svof names, plus the stamped name and shroud")
+  -- 190 names plus the stamped name and the shroud line
+  eq(strings, 192, "sstosvod: 190 game names map to svof names, plus the stamped name and shroud")
   eq(falses, 38, "sstosvod: 38 game names svof leaves alone")
   eq(svo.dict.sstosvod.shroud, "shroud", "shroud is shroud outside Subterfuge")
   eq(worlds.Serpent.svo.dict.sstosvod.shroud, "cloaking", "and Subterfuge's cloaking")
+  -- every class's: what an entry says the game calls it is what GMCP's name
+  -- for it leads to
+  for _, class in ipairs(CLASSES) do
+    local svo = worlds[class].svo
+    local dict = svo.dict
+    for name, entry in pairs(dict) do
+      if type(entry) == "table" and svo.defs_data[name] then
+        if entry.gamename then
+          eq(dict.sstosvod[entry.gamename], name, class .. ": GMCP's " .. entry.gamename .. " is " .. name)
+        elseif dict.sstosvod[name] then
+          -- temperance is the game's name for what the frost elixir gives, as well
+          -- as for the morphs' own
+          eq(dict.sstosvod[name], name == "temperance" and "frost" or name, class .. ": GMCP's " .. name)
+        end
+      end
+    end
+  end
 end
 
 -- dict_setup names every action, which doaction keys actions by. It used to
@@ -2076,30 +2093,30 @@ do
   eq(listening(), false, "late replies: then svof stops reading lines")
 
   -- the game's spelling: a name in words, and the start of a name
-  cmd("tremor")
-  eq(w.sent[#w.sent], "defence show tremor", "spelling: a new definition asks by its name")
-  game("Defence:            Tremor sense (tremorsense)")
-  game("EnactMsg:           You attune yourself to the tremors of the earth.")
+  cmd("drunken")
+  eq(w.sent[#w.sent], "defence show drunken", "spelling: a new definition asks by its name")
+  game("Defence:            Drunken sailor (drunkensailor)")
+  game("EnactMsg:           You sway like a drunken sailor.")
   game("Strippable:         Yes")
-  eq(fills("tremor"), 1, "spelling: a reply for a name starting with the one asked fills it")
-  local t = svo.defences.custom_drafts.tremor or {}
-  eq(t.gmcp, "tremorsense", "spelling: its GMCP name the game's")
-  cmd("tremor fetch tremor sense")
-  game("Defence:            Tremor sense (tremorsense)")
+  eq(fills("drunken"), 1, "spelling: a reply for a name starting with the one asked fills it")
+  local t = svo.defences.custom_drafts.drunken or {}
+  eq(t.gmcp, "drunkensailor", "spelling: its GMCP name the game's")
+  cmd("drunken fetch drunken sailor")
+  game("Defence:            Drunken sailor (drunkensailor)")
   game("Strippable:         Yes")
-  eq(fills("tremor"), 2, "spelling: asked by the game's name for it, in words")
-  cmd("tremor fetch tremorsense")
+  eq(fills("drunken"), 2, "spelling: asked by the game's name for it, in words")
+  cmd("drunken fetch drunkensailor")
   before = #gagged
-  game("Defence:            Tremors (tremors)")
+  game("Defence:            Drunkens (drunkens)")
   game("Strippable:         Yes")
-  eq(#gagged == before and fills("tremor") == 2, true, "spelling: a reply about another defence isn't taken")
-  game("Defence:            Tremor sense (tremorsense)")
+  eq(#gagged == before and fills("drunken") == 2, true, "spelling: a reply about another defence isn't taken")
+  game("Defence:            Drunken sailor (drunkensailor)")
   game("Strippable:         Yes")
-  eq(fills("tremor"), 3, "spelling: the one about it is")
-  cmd("tremor fetch tremors")
-  game("Defence:            Tremor sense (tremorsense)")
+  eq(fills("drunken"), 3, "spelling: the one about it is")
+  cmd("drunken fetch drunkens")
+  game("Defence:            Drunken sailor (drunkensailor)")
   game("Strippable:         Yes")
-  eq(fills("tremor"), 4, "spelling: and asked by the start of its GMCP name, not of its name in words")
+  eq(fills("drunken"), 4, "spelling: and asked by the start of its GMCP name, not of its name in words")
 
   -- an ask whose answer svof didn't know: a reply about a later ask shows
   -- it won't come, so a later "There is no such defence." isn't taken as
