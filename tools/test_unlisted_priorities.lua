@@ -2,7 +2,8 @@
 Test of the priorities svof gives what default_prios doesn't list.
 
 dict_setup puts each of those below everything that has a place: defences at
-the bottom, then cures, each by name. It used to leave them in the order the
+the bottom, then cures, each by name. Slow curing has one list for every
+balance. It used to leave them in the order the
 dictionary's table was walked, so adding or removing any entry could swap two
 others, such as a Druid's fitness and rest.
 
@@ -63,9 +64,9 @@ local function by_rule(list)
   local out = {}
   for i, action in ipairs(list) do out[i] = action end
   table.sort(out, function(a, b)
-    if a.balance ~= b.balance then return a.balance > b.balance end
     if a.def ~= b.def then return a.def < b.def end
-    return a.name < b.name
+    if a.name ~= b.name then return a.name < b.name end
+    return a.balance < b.balance
   end)
   return out
 end
@@ -86,8 +87,9 @@ local function check(svo, label)
   balances["slow curing"] = ranked(svo, "spriority")
   for balance, list in pairs(balances) do
     local unlisted, below = {}, true
-    local seen_listed = false
-    for _, action in ipairs(list) do
+    local seen_listed, shared = false, nil
+    for i, action in ipairs(list) do
+      if action.at == 0 or list[i - 1] and list[i - 1].at == action.at then shared = action.name end
       local known
       if balance == "slow curing" then
         known = listed.slowcuring[action.name .. "_" .. action.balance]
@@ -102,6 +104,7 @@ local function check(svo, label)
     end
     eq(below, true, label .. ", " .. balance .. ": the unlisted are below the listed")
     eq(names(unlisted), names(by_rule(unlisted)), label .. ", " .. balance .. ": their order")
+    eq(shared, nil, label .. ", " .. balance .. ": each has a place to itself")
     orders[balance] = names(unlisted)
   end
   return orders
@@ -120,8 +123,10 @@ local function more(name, source)
 end
 
 local count = 0
-for class in pairs(world.new({ class = "Infernal" }).svo.knownskills) do
+for lower in pairs(world.new({ class = "Infernal" }).svo.knownskills) do
   count = count + 1
+  -- as the game spells it, which some of the class's defences need
+  local class = lower:gsub("%f[%a]%l", string.upper)
   local orders = check(world.new({ class = class, priorities = true }).svo, class)
   local again = check(world.new({ class = class, priorities = true, patch = more }).svo, class .. " with more entries")
   for balance, order in pairs(orders) do eq(again[balance], order, class .. ", " .. balance .. ": with more entries") end

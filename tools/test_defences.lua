@@ -4332,9 +4332,9 @@ do -- what the player does in another class leaves the last class's places
   local svo = w.svo
   local file = prio_file(w)
   relaunch(w)
-  -- kaiboost has no place in default_prios, so dict_setup numbers it in
-  -- pairs() order, and in about one run in 20 it came out the lowest, with
-  -- nothing an Infernal has below it to move. At the top, all of them are
+  -- kaiboost has no place in default_prios, so dict_setup puts it near
+  -- the bottom, by name. At the top, everything an Infernal has is below it to
+  -- move
   svo.prio.insert("kaiboost", "physical", svo.prio.gethighest("physical"))
   -- two empty numbers below kaiboost, which vcleargaps closes as well
   local kat = svo.dict.kaiboost.physical.aspriority
