@@ -1509,7 +1509,9 @@ if svo.haveskillset('zeal') then
     staysindragon = true,
     def = "You are regenerating endurance at an increased rate.",
     on = "\"We will endure until our work is done,\" you murmur."})
-  defs_data:set('bedevil', { type = 'zeal',
+  -- Recite Reflection gives this for ten seconds, so svof tracks it and
+  -- doesn't raise it. It took the place of bedevil, a defence you kept up
+  defs_data:set('bedevilaura', { nodef = true,
     on = {"You manipulate the elements to lash at those who would do you harm.", "You are already protected by the bedeviling aura."},
     def = "An aura of bedevilment has been established about your person.",
     off = "The elemental aura surrounding you sputters and dies."})
@@ -2115,8 +2117,10 @@ if svo.haveskillset('woodlore') then
     on = {"You conceal yourself using all the guile you possess.", "You are already hidden."},
     def = "You have used great guile to conceal yourself.",
     off = {"You emerge from your hiding place.","You are discovered!","The flash of light illuminates you - you have been discovered!", "From what do you wish to emerge?"}})
-  defs_data:set('evasion', { type = 'woodlore',
-    on = {"You must be in the air before you can begin evasive flying.", "You begin soaring erratically and frantically, attempting to avoid the eyes gazing up from below.", "You are already attempting to elude the prying eyes below."},
+  -- only works while flying, which svof has no check for, so svof tracks it
+  -- and doesn't raise it
+  defs_data:set('evasion', { nodef = true,
+    on = {"You begin soaring erratically and frantically, attempting to avoid the eyes gazing up from below.", "You are already attempting to elude the prying eyes below."},
     def = "You are flying evasively.",
     off = {"You cease your aerial acrobatics.", "You are already not attempting to elude the prying eyes below."}})
   defs_data:set('firstaid', { type = 'woodlore',

@@ -42,7 +42,8 @@ behaviour meant to stay. All of these are in the 2018 module xmls:
       it (fixed: defences.unconfirm)
   20  dict_setup stamps a name and a stopwatch onto sstosvod
   21  susurrating's gain line ends in a space (tools/check_defences.py)
-  22  bedevil and evasion have records, no entry and no recognise-only flag
+  22  bedevil and evasion had records, no entry and no recognise-only flag
+      (fixed: both are recognise-only, bedevil as bedevilaura)
   23  a serverside command several actions share is adopted by whichever
       one pairs() visits last
   24  the server's NIGHTSIGHT is not a command svof adopts
@@ -181,8 +182,7 @@ eq(count(union), 308, "308 defence records across every class")
 eq(count(everywhere), 78, "78 of them exist whatever the class")
 eq(count(entries), 275, "275 defences have a dictionary entry")
 eq(sorted_keys(without_record), "", "no dictionary defence lacks a record, in any class")
-eq(sorted_keys(unflagged), "bedevil, evasion",
-  "today (defect 22): two records have no entry and no recognise-only flag")
+eq(sorted_keys(unflagged), "", "a record without an entry is marked recognise-only")
 eq(count(gamenames), 62, "62 dictionary defences carry a gamename (the serverside name)")
 
 -- GMCP's name for a defence: sstosvod maps game names to svof names, and
@@ -198,9 +198,9 @@ do
   -- table in it, these two included (plan defect 20)
   eq(svo.dict.sstosvod.name, "sstosvod", "today (defect 20): dict_setup stamped a name onto sstosvod")
   eq(type(svo.dict.sstosvod.sw), "number", "today (defect 20): and a stopwatch")
-  -- 190 names plus the stamped name and the shroud line
-  eq(strings, 192, "sstosvod: 190 game names map to svof names, plus the stamped name and shroud")
-  eq(falses, 38, "sstosvod: 38 game names svof leaves alone")
+  -- 192 names plus the stamped name and the shroud line
+  eq(strings, 194, "sstosvod: 192 game names map to svof names, plus the stamped name and shroud")
+  eq(falses, 36, "sstosvod: 36 game names svof leaves alone")
   eq(svo.dict.sstosvod.shroud, "shroud", "shroud is shroud outside Subterfuge")
   eq(worlds.Serpent.svo.dict.sstosvod.shroud, "cloaking", "and Subterfuge's cloaking")
   -- every class's: what an entry says the game calls it is what GMCP's name
@@ -604,6 +604,68 @@ do
   w.svo.process_defs()
   w.prompt()
   eq(w.svo.defc.alertness, false, "nodef: a record that isn't nodef isn't kept by nodef_list")
+end
+
+-- Two svof can't raise, which it once offered for defup and keepup. Settings
+-- saved with one on have to load, and do nothing.
+for _, case in ipairs({
+  { class = "Priest", name = "bedevilaura", saved = "bedevil",
+    on = "You manipulate the elements to lash at those who would do you harm.",
+    def = "An aura of bedevilment has been established about your person.",
+    off = "The elemental aura surrounding you sputters and dies." },
+  { class = "Sentinel", name = "evasion", saved = "evasion",
+    on = "You begin soaring erratically and frantically, attempting to avoid the eyes gazing up from below.",
+    def = "You are flying evasively.",
+    off = "You cease your aerial acrobatics." },
+}) do
+  local name = case.name
+  local w = world.new({ class = case.class })
+  local svo, defs = w.svo, w.svo.defs
+  eq(svo.defdefup.basic[name], nil, name .. ": isn't offered for defup")
+  eq(svo.defkeepup.basic[name], nil, name .. ": nor for keepup")
+
+  w.line(case.on)
+  w.prompt()
+  eq(svo.defc[name], true, name .. ": its line shows it's up")
+  w.line(case.off)
+  w.prompt()
+  eq(not svo.defc[name], true, name .. ": and its other line that it's gone")
+
+  w.gmcp_defence_add(name)
+  eq(svo.defc[name], true, name .. ": GMCP's Add shows it's up")
+  w.gmcp_defence_remove(name)
+  eq(not svo.defc[name], true, name .. ": and its Remove that it's gone")
+
+  svo.defload = function()
+    return { basic = { [case.saved] = true } }, { basic = { [case.saved] = true } }
+  end
+  svo.signals.systemstart:emit()
+  local before = #w.sent
+  svo.conf.paused = false
+  local ok, why = pcall(function()
+    defs.switch("basic", true)
+    for _ = 1, 3 do w.prompt() end
+    svo.make_gnomes_work()
+  end)
+  eq(ok, true, name .. ": saved settings with it on load: " .. tostring(why))
+  local asked = false
+  for i = before + 1, #w.sent do if tostring(w.sent[i]):find(case.saved, 1, true) then asked = true end end
+  eq(asked, false, name .. ": and svof sends nothing for it")
+end
+do
+  local w = world.new({ class = "Sentinel" })
+  w.line("You must be in the air before you can begin evasive flying.")
+  w.prompt()
+  eq(not w.svo.defc.evasion, true, "evasion: trying it on the ground doesn't count as having it")
+end
+
+-- GMCP's word on fury, which svof used to ignore
+for _, class in ipairs({ "Infernal", "Paladin", "Runewarden", "Unnamable" }) do
+  local w = world.new({ class = class })
+  w.gmcp_defence_add("fury")
+  eq(w.svo.defc.fury, true, class .. ": GMCP's Add shows fury is up")
+  w.gmcp_defence_remove("fury")
+  eq(not w.svo.defc.fury, true, class .. ": and its Remove that it's gone")
 end
 
 -- ===== 7. Serverside raising a defence =====
