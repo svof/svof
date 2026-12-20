@@ -43,15 +43,19 @@ end
 
 local dict = read(DICT)
 local lists, n = 0, 0
-for line in dict:gmatch("[^\n]+") do
-  local field, body = line:match("^%s*(%a+) = (%b{})")
-  if field == 'applycure' or field == 'sipcure' then
-    lists = lists + 1
-    for name in body:gmatch("'(%w+)'") do
-      n = n + 1
-      check(field .. " names no transmutation cure: " .. line, not DEAD[name])
+for text in dict:gmatch("[^\n]+") do
+  local line = text:gsub("%-%-.*", "")
+  -- a block can sit on one line: salve = { applycure = {...}, actions = {...} }
+  for _, field in ipairs { 'applycure', 'sipcure' } do
+    for body in line:gmatch("%f[%w]" .. field .. " = (%b{})") do
+      lists = lists + 1
+      for name in body:gmatch("'(%w+)'") do
+        n = n + 1
+        check(field .. " names no transmutation cure: " .. line, not DEAD[name])
+      end
     end
-  elseif field == 'actions' then
+  end
+  for body in line:gmatch("%f[%w]actions = (%b{})") do
     for cmd in body:gmatch('"([^"]+)"') do
       local verb, item = cmd:match("^(%a+) (%a+)")
       if verb == 'apply' or verb == 'sip' or verb == 'drink' then

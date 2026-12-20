@@ -1,17 +1,20 @@
 --[[
-Test of what svof fills in for an affliction that a herb, a focus or a pipe
-cures.
+Test of what svof fills in for an affliction that a herb, a focus, a pipe or a
+salve cures.
 
 Such an entry needs only herb = { eatcure = {<herb>, <mineral>} },
-smoke = { smokecure = {<herb>, <mineral>} }, focus = {} or more than one of them:
-the dictionary's aff_defaults gives it the rest, and leaves alone anything the
-entry does its own way. This plants bare entries in the dictionary's source, and
-checks what each default does, that an entry's own fields are kept, and, in every
-class, that each such affliction is complete and that one a herb or a pipe cures
-names the mineral that goes with its herb. It also checks
-the seven that leave part of a focus's default out on purpose, and what an
-affliction with levels gets on top: how it's gained, lost and cured by level,
-and by applying health for a fracture.
+smoke = { smokecure = {<herb>, <mineral>} }, focus = {},
+salve = { applycure = {<salve>}, actions = {"apply <salve> to <where>"} } or more
+than one of them: the dictionary's aff_defaults gives it the rest, and leaves
+alone anything the entry does its own way. This plants bare entries in the
+dictionary's source, and checks what each default does, that an entry's own
+fields are kept, and, in every class, that each such affliction is complete and
+that one a herb or a pipe cures names the mineral that goes with its herb. Each
+salve's first command is the one it sends, and what svof rules out when it cures
+nothing is for that salve and place. It also checks the afflictions that wait for
+another to be cured before their salve, the seven that leave part of a focus's
+default out on purpose, and what an affliction with levels gets on top: how it's
+gained, lost and cured by level, and by applying health for a fracture.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -74,6 +77,25 @@ local PLANTED = [[
     testpipedefence = { smoke = { def = true, smokecure = {'skullcap', 'malachite'} } },
     testpipecheck = { smoke = { uncurable = true, smokecure = {'valerian', 'realgar'} } },
     testfracture = { count = 0, sip = { actions = {"apply health to torso"} } },
+    testhead = { salve = { applycure = {'epidermal'}, actions = {"apply epidermal to head", "apply epidermal"} } },
+    testbody = { salve = { applycure = {'mending'}, actions = {"apply mending to body"} } },
+    testarms = { salve = { applycure = {'mending'}, actions = {"apply mending to arms"} } },
+    testnowhere = { salve = { applycure = {'mending'}, actions = {"apply mending"} } },
+    testcaloric = { salve = { applycure = {'caloric'}, actions = {"apply caloric to body"} } },
+    testrestoration = { salve = { applycure = {'restoration'}, actions = {"apply restoration to legs"} } },
+    curingtestrestoration = { waitingfor = { customwait = 4, isadvisable = function() return false end, onstart = function() end } },
+    testownsalve = {
+      salve = {
+        applycure = {'epidermal'},
+        actions = {"apply epidermal to body"},
+        isadvisable = function() return 'own advisable' end,
+        oncompleted = function() return 'own applied' end,
+        onstart = function() return 'own start' end,
+        noeffect = function() return 'own noeffect' end,
+        empty = function() return 'own empty' end,
+      },
+    },
+    testsalvedefence = { salve = { def = true, applycure = {'caloric'}, actions = {"apply caloric to body"} } },
     testdefence = { herb = { def = true, eatcure = {'kelp', 'aurum'} } },
 ]]
 local function plant(name, source)
@@ -430,6 +452,90 @@ do -- and for a fracture
   end
 end
 
+do -- and for one a salve cures
+  local w = world.new({ patch = plant })
+  local svo = w.svo
+  local did = {}
+  local function took() local all = table.concat(did, " ") did = {} return all end
+  local lostbal_salve = svo.lostbal_salve
+  svo.lostbal_salve = function(...) did[#did + 1] = "balance" return lostbal_salve(...) end
+  for name, real in pairs(svo.empty) do
+    if type(real) == "function" and (name:find("^apply_") or name:find("^noeffect_")) then
+      svo.empty[name] = function(...) did[#did + 1] = name return real(...) end
+    end
+  end
+
+  -- what it sends, what it runs when the game says it had no effect, and when no line is known
+  local CASES = {
+    testhead = { "apply epidermal to head", "balance apply_epidermal_head", "balance apply_epidermal_head" },
+    testbody = { "apply mending to body", "balance apply_mending", "balance apply_mending" },
+    testarms = { "apply mending to arms", "balance noeffect_mending_arms", "balance" },
+    testnowhere = { "apply mending", "balance apply_mending", "balance apply_mending" },
+    testcaloric = { "apply caloric to body", "balance", "balance" },
+    testrestoration = { "apply restoration to legs", nil, "balance" },
+  }
+  for name, case in pairs(CASES) do
+    local entry = svo.dict[name]
+    eq(entry.salve.isadvisable(), false, name .. ": not worth a salve without it")
+    entry.aff.oncompleted()
+    eq(not not svo.affs[name], true, name .. ": gaining it tracks it")
+    eq(not not entry.salve.isadvisable(), true, name .. ": worth a salve with it")
+    w.sent = {}
+    entry.salve.onstart()
+    eq(table.concat(w.sent, "; "), case[1], name .. ": it applies its salve to its own place")
+    took()
+    eq(entry.salve.noeffect ~= nil, case[2] ~= nil, name .. ": restoration has no line for no effect, the others do")
+    if case[2] then
+      entry.salve.noeffect()
+      eq(took(), case[2], name .. ": one with no effect takes balance and rules out what it could cure")
+    end
+    entry.salve.empty()
+    eq(took(), case[3], name .. ": and one that shows no line")
+    if name == "testrestoration" then
+      eq(svo.actions.curingtestrestoration_waitingfor ~= nil, true, name .. ": which starts its own wait")
+      svo.killaction(svo.dict.curingtestrestoration.waitingfor)
+    end
+    entry.aff.oncompleted()
+    took()
+    entry.salve.oncompleted()
+    eq(took(), "balance", name .. ": one that works takes balance")
+    eq(svo.affs[name] ~= nil, name == "testrestoration", name .. ": and removes it, but restoration works later")
+    if name ~= "testrestoration" then entry.aff.oncompleted() end
+    entry.gone.oncompleted()
+    eq(svo.affs[name], nil, name .. ": losing it removes it")
+    eq(took(), "", name .. ": and takes nothing")
+  end
+  eq(svo.actions.curingtestrestoration_waitingfor ~= nil, true, "testrestoration: applying it starts its own wait")
+
+  local own = svo.dict.testownsalve.salve
+  for field, said in pairs({ isadvisable = "own advisable", oncompleted = "own applied", onstart = "own start",
+      noeffect = "own noeffect", empty = "own empty" }) do
+    eq(own[field](), said, "an entry's own salve." .. field .. " is kept")
+  end
+  eq(svo.dict.testsalvedefence.aff, nil, "a salve that puts a defence up gets no affliction")
+  eq(svo.dict.testsalvedefence.salve.onstart, nil, "nor a default")
+end
+
+do -- these say themselves when a salve isn't worth it, so the default would waste it
+  local svo = world.new({}).svo
+  local WAITS_ON = {
+    mangledrightleg = "mutilatedleftleg", mangledleftleg = "mutilatedrightleg",
+    mangledrightarm = "mutilatedleftarm", mangledleftarm = "mutilatedrightarm",
+    crippledrightleg = "parestolegs", crippledleftleg = "parestolegs",
+    crippledrightarm = "parestoarms", crippledleftarm = "parestoarms",
+    unknowncrippledlimb = "parestoarms", unknowncrippledarm = "parestoarms", unknowncrippledleg = "parestolegs",
+    heartseed = "mildtrauma", calcifiedtorso = "mildtrauma", hypothermia = "mildtrauma",
+    calcifiedskull = "damagedhead", stuttering = "tonguetied", frozen = "hypothermia", shivering = "frozen",
+  }
+  for name, other in pairs(WAITS_ON) do
+    svo.addaffdict(svo.dict[name])
+    eq(svo.dict[name].salve.isadvisable() and true, true, name .. ": worth a salve")
+    svo.addaffdict(svo.dict[other])
+    eq(svo.dict[name].salve.isadvisable(), false, name .. ": but not with " .. other)
+    svo.rmaff({ name, other })
+  end
+end
+
 -- the counted ones that aren't levels, and the burns, which keep their own
 local NO_LEVELS = {
   ablaze = true, bleeding = true, paradox = true, unknownany = true, unknownmental = true, unknowncure = true,
@@ -437,9 +543,17 @@ local NO_LEVELS = {
 }
 -- one herb cures every level of these, so their entries say so themselves
 local CURES_ALL_LEVELS = { unweavingbody = true, unweavingmind = true, crescendo = true }
+-- what a salve with no effect rules out. Nothing for caloric
+local RULED_OUT = {
+  ["apply epidermal to head"] = "apply_epidermal_head", ["apply epidermal to body"] = "apply_epidermal_body",
+  ["apply mending to head"] = "apply_mending_head", ["apply mending to body"] = "apply_mending",
+  ["apply mending to arms"] = "noeffect_mending_arms", ["apply mending to legs"] = "noeffect_mending_legs",
+  ["apply mending"] = "apply_mending", ["apply caloric to body"] = "",
+}
 for _, class in ipairs(classes) do
-  local svo = world.new({ class = class }).svo
-  local seen, focuses, levels, pipes = 0, 0, 0, 0
+  local w = world.new({ class = class })
+  local svo = w.svo
+  local seen, focuses, levels, pipes, salves = 0, 0, 0, 0, 0
   for name, entry in pairs(svo.dict) do
     if type(entry) == "table" and entry.aff and entry.count then
       local label = class .. ": " .. name
@@ -472,6 +586,34 @@ for _, class in ipairs(classes) do
       eq(type(svo.empty["smoke_" .. herb]), "function", label .. "'s pipe, " .. herb .. ", has an empty-cure handler")
       eq(svo.rift.herb_conversions[herb], smoke.smokecure[2], label .. "'s mineral goes with its herb")
     end
+    local salve = type(entry) == "table" and entry.salve
+    if salve and salve.applycure and not salve.def then
+      salves = salves + 1
+      local label = class .. ": " .. name
+      local what, where = salve.applycure[1], salve.actions[1]:match(" to (%w+)$")
+      for _, field in ipairs({ "isadvisable", "oncompleted", "onstart", "empty" }) do
+        eq(type(salve[field]), "function", label .. "'s salve." .. field)
+      end
+      eq(type(entry.aff and entry.aff.oncompleted), "function", label .. "'s aff.oncompleted")
+      eq(type(entry.gone and entry.gone.oncompleted), "function", label .. "'s gone.oncompleted")
+      eq(salve.actions[1], "apply " .. what .. (where and " to " .. where or ""), label .. "'s command is for its own salve")
+      w.sent = {}
+      salve.onstart()
+      eq(table.concat(w.sent, "; "), salve.actions[1], label .. ": it sends its command")
+      if what == "restoration" then
+        eq(type((svo.dict["curing" .. name] or {}).waitingfor), "table", label .. " has a wait for restoration to work")
+      else
+        eq(type(salve.noeffect), "function", label .. "'s salve.noeffect")
+        local said = {}
+        for handler, real in pairs(svo.empty) do
+          if type(real) == "function" and (handler:find("^apply_") or handler:find("^noeffect_")) then
+            svo.empty[handler] = function() said[#said + 1] = handler end
+          end
+        end
+        salve.noeffect()
+        eq(table.concat(said, " "), RULED_OUT[salve.actions[1]], label .. ": one with no effect rules out what it could cure")
+      end
+    end
     local focus = type(entry) == "table" and entry.focus
     if focus then
       focuses = focuses + 1
@@ -500,6 +642,7 @@ for _, class in ipairs(classes) do
   eq(seen >= 50, true, class .. ": the herb-cured afflictions are read, " .. seen)
   eq(focuses >= 20, true, class .. ": the focus-cured afflictions are read, " .. focuses)
   eq(pipes, 9, class .. ": the pipe-cured afflictions are read")
+  eq(salves, 39, class .. ": the salve-cured afflictions are read")
   eq(levels, 15, class .. ": the afflictions with levels are read")
 end
 
