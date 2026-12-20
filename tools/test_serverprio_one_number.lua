@@ -297,6 +297,13 @@ do
         highest = math.max(highest, entry.herb.spriority)
       end
     end
+    -- another balance's action can hold the place above, so move those up, as
+    -- svo.prio.insert does: two never share one
+    for _, entry in pairs(w.svo.dict) do
+      for _, act in pairs(type(entry) == "table" and entry or {}) do
+        if type(act) == "table" and act.spriority and act.spriority > highest then act.spriority = act.spriority + 1 end
+      end
+    end
     w.svo.dict.stupidity.herb.spriority = highest + 1
   end
   check_single_places("Magi, stupidity first on slowcuring", serverside_on("Magi", stupidity_first))
