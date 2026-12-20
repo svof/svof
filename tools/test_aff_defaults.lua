@@ -684,18 +684,63 @@ for _, class in ipairs(classes) do
   eq(levels, 15, class .. ": the afflictions with levels are read")
 end
 
--- pyre's own rule: no bellwort for it while rage can cure it, for a class with
--- rage. Without its isadvisable the defaults would eat whenever you have pyre
-for class, rages in pairs({ Infernal = true, Occultist = false }) do
-  local svo = world.new({ class = class }).svo
-  svo.addaffdict(svo.dict.pyre)
-  local ready
-  svo.dict.rage = svo.dict.rage or { misc = {} }
-  svo.dict.rage.misc.isadvisable = function() return ready end
-  ready = true
-  eq(svo.dict.pyre.herb.isadvisable() and true, not rages, class .. ": pyre's herb while rage can cure it")
-  ready = false
-  eq(svo.dict.pyre.herb.isadvisable() and true, true, class .. ": pyre's herb while rage can't")
+-- what rage cures: no bellwort and no focus for it while rage is due, in a class
+-- with rage, and a rage that cured nothing shows that you have none of them
+local RAGE = { generosity = true, inlove = true, justice = true, pacifism = true, peace = true, pyre = true }
+for class, rages in pairs({ Infernal = true, Paladin = true, Runewarden = true, Unnamable = true, Occultist = false }) do
+  local w = world.new({ class = class })
+  local svo = w.svo
+  eq(svo.dict.rage ~= nil, rages, class .. ": has rage")
+  for name, entry in pairs(svo.dict) do eq(type(entry) == "table" and entry.rage or nil, RAGE[name], class .. ": rage cures " .. name) end
+  svo.conf.rage, svo.bals.rage, svo.defc.dragonform = true, true, false
+  svo.can_usemana = function() return true end
+  -- in place of the strategies in 'Rage curing strats', to say when rage is due
+  local due
+  svo.rage = { testing = { function() return due end } }
+  if rages then
+    due = true
+    eq(svo.dict.rage.misc.isadvisable(), false, class .. ": no rage for nothing")
+    svo.addaffdict(svo.dict.paralysis)
+    eq(svo.dict.rage.misc.isadvisable(), false, class .. ": nor for what it doesn't cure")
+    svo.rmaff("paralysis")
+    -- nor when it can't fire, and then the herb doesn't wait on it
+    svo.addaffdict(svo.dict.peace)
+    local can_usemana = svo.can_usemana
+    for _, off in ipairs({ "conf.rage", "bals.rage", "defc.dragonform", "can_usemana" }) do
+      if off == "conf.rage" then svo.conf.rage = false
+      elseif off == "bals.rage" then svo.bals.rage = false
+      elseif off == "defc.dragonform" then svo.defc.dragonform = true
+      else svo.can_usemana = function() return false end end
+      eq(svo.dict.rage.misc.isadvisable(), false, class .. ": no rage with " .. off .. " against it")
+      eq(svo.dict.peace.herb.isadvisable(), true, class .. ": bellwort for peace with " .. off .. " against rage")
+      svo.conf.rage, svo.bals.rage, svo.defc.dragonform, svo.can_usemana = true, true, false, can_usemana
+    end
+    svo.rmaff("peace")
+  end
+  for name in pairs(RAGE) do
+    local entry = svo.dict[name]
+    svo.addaffdict(entry)
+    for _, ready in ipairs({ true, false }) do
+      due = ready
+      local label = class .. ": " .. name .. (ready and " with" or " without") .. " rage due"
+      if rages then eq(svo.dict.rage.misc.isadvisable() and true or false, ready, label .. ", rage") end
+      for _, balance in ipairs({ "herb", "focus" }) do
+        if entry[balance] then
+          eq(entry[balance].isadvisable() and true or false, not (rages and ready), label .. ", " .. balance)
+        end
+      end
+    end
+    svo.rmaff(name)
+    eq(entry.herb.isadvisable(), false, class .. ": no herb for " .. name .. " without it")
+  end
+  if rages then
+    for name in pairs(RAGE) do svo.addaffdict(svo.dict[name]) end
+    svo.addaffdict(svo.dict.paralysis)
+    svo.dict.rage.misc.empty()
+    for name in pairs(RAGE) do eq(svo.affs[name], nil, class .. ": " .. name .. " is gone once rage cures nothing") end
+    eq(svo.affs.paralysis ~= nil, true, class .. ": and paralysis stays")
+    eq(svo.bals.rage, false, class .. ": which takes rage balance")
+  end
 end
 
 if #failures > 0 then
