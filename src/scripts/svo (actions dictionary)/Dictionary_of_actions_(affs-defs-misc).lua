@@ -2208,6 +2208,7 @@ if not next(svo.dict) then
         oncompleted = function()
           svo.rmaff('mutilatedleftarm')
           svo.addaffdict(svo.dict.mangledleftarm)
+          signals.canoutr:emit()
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
   
           local result = svo.checkany(svo.dict.curingmutilatedrightarm.waitingfor, svo.dict.curingmangledrightarm.waitingfor, svo.dict.curingmangledleftarm.waitingfor, svo.dict.curingparestoarms.waitingfor)
@@ -2221,6 +2222,7 @@ if not next(svo.dict) then
           if affs.mutilatedleftarm then
             svo.rmaff('mutilatedleftarm')
             svo.addaffdict(svo.dict.mangledleftarm)
+            signals.canoutr:emit()
           end
         end,
   
@@ -2259,6 +2261,7 @@ if not next(svo.dict) then
           svo.rmaff('parestoarms')
           svo.rmaff('mangledleftarm')
           svo.addaffdict(svo.dict.crippledleftarm)
+          signals.canoutr:emit()
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
   
           local result = svo.checkany(svo.dict.curingmutilatedrightarm.waitingfor, svo.dict.curingmutilatedleftarm.waitingfor, svo.dict.curingmangledrightarm.waitingfor, svo.dict.curingparestoarms.waitingfor)
@@ -2272,6 +2275,7 @@ if not next(svo.dict) then
           if affs.mangledleftarm then
             svo.rmaff('mangledleftarm')
             svo.addaffdict(svo.dict.crippledleftarm)
+            signals.canoutr:emit()
             signals.after_lifevision_processing:unblock(cnrl.checkwarning)
           end
         end,
@@ -2343,6 +2347,7 @@ if not next(svo.dict) then
         oncompleted = function()
           svo.rmaff('mutilatedrightarm')
           svo.addaffdict(svo.dict.mangledrightarm)
+          signals.canoutr:emit()
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
   
           local result = svo.checkany(svo.dict.curingmutilatedleftarm.waitingfor, svo.dict.curingmangledrightarm.waitingfor, svo.dict.curingmangledleftarm.waitingfor, svo.dict.curingparestoarms.waitingfor)
@@ -2356,6 +2361,7 @@ if not next(svo.dict) then
           if affs.mutilatedrightarm then
             svo.rmaff('mutilatedrightarm')
             svo.addaffdict(svo.dict.mangledrightarm)
+            signals.canoutr:emit()
           end
         end,
   
@@ -2394,6 +2400,7 @@ if not next(svo.dict) then
           svo.rmaff('mangledrightarm')
           svo.rmaff('parestoarms')
           svo.addaffdict(svo.dict.crippledrightarm)
+          signals.canoutr:emit()
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
   
           local result = svo.checkany(svo.dict.curingmutilatedrightarm.waitingfor, svo.dict.curingmutilatedleftarm.waitingfor, svo.dict.curingmangledleftarm.waitingfor, svo.dict.curingparestoarms.waitingfor)
@@ -2407,6 +2414,7 @@ if not next(svo.dict) then
           if affs.mangledrightarm then
             svo.rmaff('mangledrightarm')
             svo.addaffdict(svo.dict.crippledrightarm)
+            signals.canoutr:emit()
           signals.after_lifevision_processing:unblock(cnrl.checkwarning)
           end
         end,
