@@ -1659,11 +1659,12 @@ svo.lostbal_tree = function()
 end
 
 -- the 13 afflictions AB OCCULTISM WHISPERINGMADNESS names: while you have
--- whispering madness, focusing one of them takes longer to recover from
+-- whispering madness, focusing one of them takes longer to recover from. By
+-- svof's names: the game's lovers is inlove here, and svof's own lovers is lust
 svo.madness_slows_focus = {
   addiction = true, agoraphobia = true, confusion = true, dementia = true,
-  hallucinations = true, hypersomnia = true, impatience = true, loneliness = true,
-  lovers = true, masochism = true, paranoia = true, recklessness = true,
+  hallucinations = true, hypersomnia = true, impatience = true, inlove = true,
+  loneliness = true, masochism = true, paranoia = true, recklessness = true,
   stupidity = true,
 }
 

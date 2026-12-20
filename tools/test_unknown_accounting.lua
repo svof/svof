@@ -3,7 +3,7 @@ What losing an affliction does to the unknown ones, the ? on the prompt.
 
 A ? stands for an affliction svof knows it has but can't name, so one comes
 off only when svof loses an affliction it didn't know of. Losing a known one
-leaves every ? on. svof got this wrong in two ways:
+leaves every ? on. svof got this wrong in three ways:
 
 1. Losing one of 21 afflictions, mostly the ones focus cures, always took an
    unknown mental one off, known or not. Gaining agoraphobia did as well.
@@ -13,6 +13,7 @@ leaves every ? on. svof got this wrong in two ways:
    was already out of the count, and looked like an unknown one. For one svof
    didn't know of, GMCP's handler had taken an unknownany off already, and a
    second went.
+3. A focus cure's line always took an unknown mental one off.
 
 This runs svof's real subsystems (tools/svof_world.lua). It proves nothing
 about the game's own lines, or the triggers that call these functions.
@@ -103,6 +104,38 @@ for _, kind in ipairs(KINDS) do
       local w, svo = holding(kind, live)
       svo.dict[aff].aff.oncompleted()
       eq(w.unknowns(), 2, case .. ": gaining it leaves both ?s")
+    end
+  end
+end
+
+-- a focus, of an affliction svof knows of, one it doesn't, and nothing
+for _, live in ipairs({ false, true }) do
+  for _, aff in ipairs({ "stupidity", "peace", "stuttering" }) do
+    for _, outcome in ipairs({ "known", "unknown", "nothing" }) do
+      local w, svo = holding("unknownmental", live)
+      local case = ("focus, %s, %s, %s"):format(live and "GMCP" or "text only", aff, outcome)
+      w.env.getStopWatchTime = function() return 1 end -- long enough after the command to be real
+      svo.conf.serverside = false
+      if outcome ~= "unknown" then
+        w.gain(aff)
+        w.prompt()
+      end
+      for _, entry in pairs(svo.dict) do
+        if type(entry) == "table" and type(entry.focus) == "table" then svo.killaction(entry.focus) end
+      end
+      svo.doaction(svo.dict[aff].focus)
+      if outcome == "nothing" then
+        svo.actions[aff .. "_focus"].completed("empty")
+        eq(w.unknowns(), 0, case .. ": so no ? is mental")
+      else
+        w.removed_by_gmcp(aff)
+        svo.valid["focus_cured_" .. aff]()
+        w.prompt()
+        eq(svo.affs[aff], nil, case .. ": it's gone")
+        eq(svo.bals.focus, false, case .. ": and focus balance is used")
+        eq(w.unknowns(), outcome == "known" and 2 or 1,
+          case .. (outcome == "known" and ": both ?s stay" or ": one ? comes off"))
+      end
     end
   end
 end
