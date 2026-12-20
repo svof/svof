@@ -7,7 +7,8 @@ anything the entry does its own way. This plants bare entries in the
 dictionary's source, and checks what each default does, that an entry's own
 fields are kept, and, in every class, that each such affliction is complete and
 that a herb-cured one names the mineral that goes with its herb. It also checks
-the seven that leave part of a focus's default out on purpose.
+the seven that leave part of a focus's default out on purpose, and what an
+affliction with levels gets on top: how it's gained, lost and cured by level.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -53,6 +54,9 @@ local PLANTED = [[
       },
       gone = { oncompleted = function() return 'own gone' end },
     },
+    testlevels = { count = 0, herb = { eatcure = {'kelp', 'aurum'} } },
+    testsiplevels = { count = 0, sip = { oncompleted = function() end } },
+    testsmokelevels = { count = 0, smoke = { oncompleted = function() end } },
     testdefence = { herb = { def = true, eatcure = {'kelp', 'aurum'} } },
 ]]
 local function plant(name, source)
@@ -216,10 +220,106 @@ for class in pairs(world.new({ class = "Infernal" }).svo.knownskills) do classes
 table.sort(classes)
 eq(#classes > 20, true, "every class is read")
 
+do -- and for one with levels
+  local w = world.new({ patch = plant })
+  local svo = w.svo
+  local taken, told = 0, {}
+  local lostbal_herb, updateaffcount = svo.lostbal_herb, svo.updateaffcount
+  svo.lostbal_herb = function(...) taken = taken + 1 return lostbal_herb(...) end
+  svo.updateaffcount = function(which) told[#told + 1] = which.name .. which.count return updateaffcount(which) end
+
+  for _, name in ipairs({ "testlevels", "testsiplevels", "testsmokelevels" }) do
+    local entry = svo.dict[name]
+    entry.aff.oncompleted()
+    eq(svo.affs[name] ~= nil, true, name .. ": gaining it tracks it")
+    eq(entry.count, 1, name .. ": and having it at all is level 1")
+    eq(svo.affl[name].count, 1, name .. ": which scripts see")
+    entry.aff.oncompleted("3")
+    eq(entry.count, 3, name .. ": DIAGNOSE gives a higher level")
+    entry.aff.oncompleted("2")
+    entry.aff.oncompleted()
+    eq(entry.count, 3, name .. ": and a lower one, or none, leaves it")
+
+    told = {}
+    entry.gone.general_cure(1)
+    eq(entry.count, 3, name .. ": a cure that leaves some leaves the level to GMCP")
+    eq(table.concat(told, " "), name .. 3, name .. ": and tells scripts the level")
+    for _, way in ipairs({ "oncompleted", "general_cured" }) do
+      entry.aff.oncompleted(2)
+      entry.gone[way]()
+      eq(svo.affs[name], nil, name .. ": gone." .. way .. " removes it")
+      eq(entry.count, 0, name .. ": and gone." .. way .. " starts its level over")
+    end
+  end
+  eq(taken, 0, "none of which takes herb balance")
+
+  local entry = svo.dict.testlevels
+  entry.aff.oncompleted(2)
+  told = {}
+  entry.herb.oncompleted()
+  eq(svo.affs.testlevels ~= nil, true, "testlevels: a herb that leaves some keeps it")
+  eq(entry.count, 2, "testlevels: and leaves the level to GMCP")
+  eq(table.concat(told, " "), "testlevels2", "testlevels: and tells scripts the level")
+  eq(taken, 1, "testlevels: and takes herb balance")
+  entry.herb.cured()
+  eq(svo.affs.testlevels, nil, "testlevels: a herb that leaves none removes it")
+  eq(entry.count, 0, "testlevels: and starts its level over")
+  eq(taken, 2, "testlevels: and takes herb balance")
+
+  for _, name in ipairs({ "testsiplevels", "testsmokelevels" }) do
+    eq(svo.dict[name].herb, nil, name .. ": isn't given a herb")
+  end
+  -- GMCP's Remove comes before the cure's line, so it can be gone already
+  for way, act in pairs({ herb = entry.herb.oncompleted, gone = entry.gone.general_cure }) do
+    eq((pcall(act)), true, "testlevels: " .. way .. " that leaves some raises nothing once it's gone")
+    eq(svo.affs.testlevels, nil, "testlevels: " .. way .. " doesn't bring it back")
+  end
+
+  w.env.gmcp.Char.Afflictions = { List = {} }
+  svo.signals.gmcpcharafflictionslist:emit()
+  entry = svo.dict.pyre
+  eq((pcall(entry.aff.oncompleted, 2)), true, "pyre: a gain GMCP refuses raises nothing")
+  eq(svo.affs.pyre, nil, "pyre: which isn't tracked")
+  eq(entry.count, 0, "pyre: and has no level")
+
+  w.env.gmcp.Char.Afflictions = { List = { { name = "pyre (3)" } } }
+  svo.signals.gmcpcharafflictionslist:emit()
+  for way, act in pairs({ cured = entry.herb.cured, oncompleted = entry.gone.oncompleted, general_cured = entry.gone.general_cured }) do
+    act()
+    eq(svo.affs.pyre ~= nil, true, "pyre: " .. way .. " keeps it while GMCP reports it")
+    eq(entry.count, 3, "pyre: and " .. way .. " keeps its level")
+  end
+end
+
+-- the counted ones that aren't levels, and the burns, which keep their own
+local NO_LEVELS = {
+  ablaze = true, bleeding = true, paradox = true, unknownany = true, unknownmental = true, unknowncure = true,
+  unknowncrippledlimb = true, unknowncrippledarm = true, unknowncrippledleg = true,
+}
+-- one herb cures every level of these, so their entries say so themselves
+local CURES_ALL_LEVELS = { unweavingbody = true, unweavingmind = true, crescendo = true }
 for _, class in ipairs(classes) do
   local svo = world.new({ class = class }).svo
-  local seen, focuses = 0, 0
+  local seen, focuses, levels = 0, 0, 0
   for name, entry in pairs(svo.dict) do
+    if type(entry) == "table" and entry.aff and entry.count then
+      local label = class .. ": " .. name
+      if NO_LEVELS[name] then
+        eq(entry.gone.general_cured, nil, label .. " isn't given levels")
+      else
+        levels = levels + 1
+        for _, field in ipairs({ "oncompleted", "general_cure", "general_cured" }) do
+          eq(type(entry.gone and entry.gone[field]), "function", label .. "'s gone." .. field)
+        end
+        if entry.herb then
+          eq(type(entry.herb.cured), "function", label .. "'s herb.cured")
+          svo.addaffdict(entry)
+          entry.herb.oncompleted()
+          eq(svo.affs[name] == nil, CURES_ALL_LEVELS[name] or false, label .. "'s herb cures every level")
+          svo.rmaff(name)
+        end
+      end
+    end
     local focus = type(entry) == "table" and entry.focus
     if focus then
       focuses = focuses + 1
@@ -247,6 +347,21 @@ for _, class in ipairs(classes) do
   end
   eq(seen >= 50, true, class .. ": the herb-cured afflictions are read, " .. seen)
   eq(focuses >= 20, true, class .. ": the focus-cured afflictions are read, " .. focuses)
+  eq(levels, 15, class .. ": the afflictions with levels are read")
+end
+
+-- pyre's own rule: no bellwort for it while rage can cure it, for a class with
+-- rage. Without its isadvisable the defaults would eat whenever you have pyre
+for class, rages in pairs({ Infernal = true, Occultist = false }) do
+  local svo = world.new({ class = class }).svo
+  svo.addaffdict(svo.dict.pyre)
+  local ready
+  svo.dict.rage = svo.dict.rage or { misc = {} }
+  svo.dict.rage.misc.isadvisable = function() return ready end
+  ready = true
+  eq(svo.dict.pyre.herb.isadvisable() and true, not rages, class .. ": pyre's herb while rage can cure it")
+  ready = false
+  eq(svo.dict.pyre.herb.isadvisable() and true, true, class .. ": pyre's herb while rage can't")
 end
 
 if #failures > 0 then

@@ -1,11 +1,11 @@
 --[[
-Logic-level regression test for the aff handlers of the counted afflictions in
+Regression test for the aff handlers of the counted afflictions in
 `src/scripts/svo (actions dictionary)/Dictionary_of_actions_(affs-defs-misc).lua`.
 
-Same approach as tools/test_bare_dict.lua: each handler is extracted from the
-real source file by anchor text and executed in a stub environment, so it is a
-substring of what ships rather than a reimplementation, and the test fails
-loudly if the anchors move instead of silently testing stale logic.
+The handlers run as svof's real loaders build them (tools/svof_world.lua):
+aff_defaults gives each of these entries the same one. The gain functions
+further down are extracted from the real source by anchor text and run in a
+stub environment, and the test fails loudly if the anchors move.
 
 What it covers: GMCP reports a counted affliction at level 1 when it is
 gained, and the GMCP Add handler copies that level into the count. The gain
@@ -29,10 +29,9 @@ Seven things it pins:
     counted affliction can't be added without deciding.
   * svo.rmaff leaves no level behind, so a GMCP List resync that drops one
     and a later gain by text in blackout starts it at 1, not the old level.
-    This one runs the real loaders.
 
-A control strips the floor from one real handler and expects the count to
-stay at 0, so the checks above can't pass without the floor doing the work.
+A control strips the floor from the dictionary's source and expects the count
+to stay at 0, so the checks above can't pass without the floor doing the work.
 
 It proves nothing about Mudlet integration or real combat.
 
@@ -63,9 +62,6 @@ local OWN_AMOUNT = {
   unknowncure = "adds from 1",
 }
 
-local HANDLER_START = "      aff = {\n        oncompleted = function (number)\n"
-local HANDLER_END = "\n        end\n      },"
-
 local function read_file(path)
   local f, err = io.open(path, "r")
   if not f then error("cannot open " .. path .. ": " .. tostring(err)) end
@@ -76,35 +72,6 @@ local function read_file(path)
 end
 
 local source = read_file(SRC)
-
--- The entry's own aff handler: the first aff block after "    <name> = {".
--- Bounded by the next top-level entry so a missing handler cannot borrow a
--- later entry's.
-local function extract_handler(name)
-  local entry = "\n    " .. name .. " = {\n"
-  local s = source:find(entry, 1, true)
-  if not s then
-    -- horror's entry is indented two spaces short
-    entry = "\n  " .. name .. " = {\n"
-    s = source:find(entry, 1, true)
-  end
-  if not s then
-    error("entry anchor for " .. name .. " not found in " .. SRC ..
-      " - the entry moved or was reworded; update this test's anchors")
-  end
-  local next_entry = source:find("\n    [%w_]+ = {\n", s + #entry)
-  local h = source:find(HANDLER_START, s, true)
-  if not h or (next_entry and h > next_entry) then
-    error("aff handler anchor for " .. name .. " not found in its entry - " ..
-      "the handler changed shape; update this test's anchors")
-  end
-  local body_start = h + #HANDLER_START
-  local e = source:find(HANDLER_END, body_start, true)
-  if not e or (next_entry and e > next_entry) then
-    error("end of the aff handler for " .. name .. " not found in its entry")
-  end
-  return "return function (number)\n" .. source:sub(body_start, e) .. "end"
-end
 
 local function load_in(block, chunkname, env)
   -- Mudlet runs Lua 5.1, where only loadstring() takes a source string and
@@ -117,7 +84,7 @@ local function load_in(block, chunkname, env)
   else
     chunk, err = load(block, chunkname, "t", env)
   end
-  if not chunk then error("could not load the extracted handler: " .. tostring(err)) end
+  if not chunk then error("could not load the extracted code: " .. tostring(err)) end
   return chunk()
 end
 
@@ -130,42 +97,51 @@ local function check(desc, got, want)
   end
 end
 
--- Runs a handler from count start. refuse: addaffdict records nothing, as
--- when the GMCP gate refuses the add. Returns the count and how many times
--- it was published.
-local function run(block, name, start, refuse, level)
-  local affs, published = {}, 0
-  local entry = {name = name, count = start}
-  local svo = {
-    dict = {[name] = entry},
-    addaffdict = function(what) if not refuse then affs[what.name] = {p = what} end end,
-    updateaffcount = function() published = published + 1 end,
-  }
-  local handler = load_in(block, name .. "_aff_under_test", {svo = svo, affs = affs, tonumber = tonumber})
-  local ok, err = pcall(handler, level)
+local world = dofile("tools/svof_world.lua")
+
+-- Runs name's handler from count start, in a world made by world.new. Returns
+-- the count and how many times it was published
+local function run(w, name, start, level)
+  local svo = w.svo
+  local entry, published = svo.dict[name], 0
+  svo.rmaff(name)
+  entry.count = start
+  local updateaffcount = svo.updateaffcount
+  svo.updateaffcount = function(which) published = published + 1 return updateaffcount(which) end
+  local ok, err = pcall(entry.aff.oncompleted, level)
+  svo.updateaffcount = updateaffcount
   if not ok then return "error: " .. tostring(err), published end
   return entry.count, published
 end
 
+local textonly, gmcp = world.new({}), world.new({})
+gmcp.env.gmcp.Char.Afflictions = { List = {} } -- GMCP reports none, so it refuses each
+gmcp.svo.signals.gmcpcharafflictionslist:emit()
 for _, name in ipairs(FLOORED) do
-  local block = extract_handler(name)
-  local count, published = run(block, name, 0)
+  local count, published = run(textonly, name, 0)
   check(name .. " gained by text is recorded at count 1", count, 1)
+  check(name .. " is tracked", textonly.svo.affs[name] ~= nil, true)
   check(name .. " publishes the count once", published, 1)
-  check(name .. " keeps a level GMCP set", (run(block, name, 3)), 3)
-  check(name .. " takes the level DIAGNOSE gives", (run(block, name, 0, false, 3)), 3)
-  check(name .. " takes a level given as text", (run(block, name, 0, false, "2")), 2)
-  check(name .. " keeps a higher level GMCP set", (run(block, name, 4, false, 2)), 4)
-  check(name .. " refused stays at 0", (run(block, name, 0, true)), 0)
-  check(name .. " refused with a level stays at 0", (run(block, name, 0, true, 3)), 0)
+  check(name .. " keeps a level GMCP set", (run(textonly, name, 3)), 3)
+  check(name .. " takes the level DIAGNOSE gives", (run(textonly, name, 0, 3)), 3)
+  check(name .. " takes a level given as text", (run(textonly, name, 0, "2")), 2)
+  check(name .. " keeps a higher level GMCP set", (run(textonly, name, 4, 2)), 4)
+  check(name .. " refused stays at 0", (run(gmcp, name, 0)), 0)
+  check(name .. " refused with a level stays at 0", (run(gmcp, name, 0, 3)), 0)
+  check(name .. " refused isn't tracked", gmcp.svo.affs[name], nil)
 end
 
--- The control: the same handler with the floor taken out keeps 0, so the
--- checks above depend on the floor.
-local stripped, n = extract_handler('pressure'):gsub("\n%s*if affs%.pressure and [^\n]*", "")
-check("the control found the floor to take out", n, 1)
-check("control: pressure without the floor stays at 0", (run(stripped, 'pressure', 0)), 0)
-check("control: pressure without the floor ignores a level", (run(stripped, 'pressure', 0, false, 3)), 0)
+-- The control: with the floor taken out the count stays at 0, so the checks
+-- above depend on the floor.
+local floors_removed
+local unfloored = world.new({ patch = function(loader, text)
+  if loader ~= "dict" then return end
+  text, floors_removed = text:gsub("\n%s*if affs%[name%] and this%.count < level [^\n]*", "")
+  return text
+end })
+check("the control found the floor to take out", floors_removed, 1)
+check("control: pressure without the floor stays at 0", (run(unfloored, 'pressure', 0)), 0)
+check("control: pressure without the floor ignores a level", (run(unfloored, 'pressure', 0, 3)), 0)
 
 -- The fracture gain functions, from the real loop in Simple aff trigger
 -- functions, run twice in one paragraph: each passes no level on.
@@ -221,12 +197,11 @@ check("a doubly tempered line passes no level", added[2] and added[2].arg, nil)
 -- Every entry with a count field is floored or sets its own count.
 local floored, seen = {}, {}
 for _, name in ipairs(FLOORED) do floored[name] = true end
--- An entry starts with "<name> = {" alone on a line, indented two or four
--- spaces (horror's is two), and its count field is six in, though not always
--- its first field
+-- An entry starts with "<name> = {" alone on a line, indented four spaces, and
+-- its count field is six in, though not always its first field
 local current
 for line in (source .. "\n"):gmatch("([^\n]*)\n") do
-  local name = line:match("^  ([%w_]+) = {$") or line:match("^    ([%w_]+) = {$")
+  local name = line:match("^    ([%w_]+) = {$")
   if name then current = name
   elseif line == "      count = 0," and current then seen[current] = true end
 end
@@ -241,8 +216,7 @@ for name in pairs(OWN_AMOUNT) do check(name .. " is a counted entry", seen[name]
 -- A removal leaves no level behind. The floor never lowers a count, so a
 -- level an affliction had when it went, through a GMCP List resync or an
 -- empty cure, which reset nothing, used to come back with the next gain by
--- text. This part runs the real loaders (tools/svof_world.lua)
-local world = dofile("tools/svof_world.lua")
+-- text
 do
   local w = world.new({ class = "Infernal" })
   local svo, env = w.svo, w.env

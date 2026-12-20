@@ -1397,6 +1397,9 @@ function svo.sk.unparryable_symptom()
 end
 
 svo.updateaffcount = function (which)
+  -- a cure's line can say some is left of one GMCP has removed already
+  if not svo.affl[which.name] then return end
+
   svo.affl[which.name].count = which.count
 
   raiseEvent("svo updated aff", which.name, 'count', which.count)

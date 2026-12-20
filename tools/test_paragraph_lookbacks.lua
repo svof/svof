@@ -6,10 +6,10 @@ svo.paragraph_so_far and svo.previous_paragraph_line, with the line they're
 fed from, the Prompt trigger's condition in
 `src/triggers/svo (aliases, triggers)/svo/General/triggers.json`.
 
-Same approach as tools/test_bare_dict.lua: the code under test is extracted
-from the real source files by anchor text and executed in a stub environment,
-so it is a substring of what ships rather than a reimplementation, and the
-test fails loudly if the anchors move instead of silently testing stale logic.
+The code under test is extracted from the real source files by anchor text and
+executed in a stub environment, so it is a substring of what ships rather than a
+reimplementation, and the test fails loudly if the anchors move instead of
+silently testing stale logic.
 
 What it covers: the lookbacks read Mudlet's buffer with getLines(), and the
 buffer isn't what the game sent. svof's own warning ("(breathrain inc)") is

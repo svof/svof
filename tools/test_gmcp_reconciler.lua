@@ -555,7 +555,7 @@ do
   load_block(block, env)
 
   -- 130 of the 145 mapped GMCP names have no count field in their dict
-  -- entry. updateaffcount assigns svo.affl[name].count unconditionally and
+  -- entry. for a tracked one, updateaffcount assigns svo.affl[name].count and
   -- raises the documented "svo updated aff" event with that amount, so
   -- calling it here stored nil and announced a count of nothing.
   svo.dict.sstosvoa = { nausea = 'illness' }
