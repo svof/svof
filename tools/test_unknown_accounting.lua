@@ -111,9 +111,10 @@ end
 -- a focus, of an affliction svof knows of, one it doesn't, and nothing
 for _, live in ipairs({ false, true }) do
   for _, aff in ipairs({ "stupidity", "peace", "stuttering" }) do
-    for _, outcome in ipairs({ "known", "unknown", "nothing" }) do
+    -- sent for the affliction itself, or for the ?
+    for _, sent in ipairs({ aff, "unknownmental" }) do for _, outcome in ipairs({ "known", "unknown", "nothing" }) do
       local w, svo = holding("unknownmental", live)
-      local case = ("focus, %s, %s, %s"):format(live and "GMCP" or "text only", aff, outcome)
+      local case = ("focus for %s, %s, %s, %s"):format(sent, live and "GMCP" or "text only", aff, outcome)
       w.env.getStopWatchTime = function() return 1 end -- long enough after the command to be real
       svo.conf.serverside = false
       if outcome ~= "unknown" then
@@ -123,20 +124,25 @@ for _, live in ipairs({ false, true }) do
       for _, entry in pairs(svo.dict) do
         if type(entry) == "table" and type(entry.focus) == "table" then svo.killaction(entry.focus) end
       end
-      svo.doaction(svo.dict[aff].focus)
+      svo.doaction(svo.dict[sent].focus)
       if outcome == "nothing" then
-        svo.actions[aff .. "_focus"].completed("empty")
+        svo.actions[sent .. "_focus"].completed("empty")
         eq(w.unknowns(), 0, case .. ": so no ? is mental")
       else
         w.removed_by_gmcp(aff)
+        -- as the Focus trigger calls them: focus2 comes last, and takes a focus
+        -- no line answered for one that cured nothing
+        svo.valid.focus1()
         svo.valid["focus_cured_" .. aff]()
+        svo.valid.focus2()
         w.prompt()
         eq(svo.affs[aff], nil, case .. ": it's gone")
         eq(svo.bals.focus, false, case .. ": and focus balance is used")
         eq(w.unknowns(), outcome == "known" and 2 or 1,
           case .. (outcome == "known" and ": both ?s stay" or ": one ? comes off"))
+        eq(svo.actions[sent .. "_focus"], nil, case .. ": and svof isn't waiting on it any more")
       end
-    end
+    end end
   end
 end
 

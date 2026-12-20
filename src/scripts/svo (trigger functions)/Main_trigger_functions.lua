@@ -2865,7 +2865,8 @@ do
     end
   end
   table.sort(afflist)
-  local other_focus_affs = {}
+  -- a focus for a ? is answered by the line of whatever it cured
+  local other_focus_affs = {svo.dict.unknownmental.focus}
 
   for _, aff in pairs(afflist) do
     other_focus_affs[#other_focus_affs+1] = svo.dict[aff].focus
