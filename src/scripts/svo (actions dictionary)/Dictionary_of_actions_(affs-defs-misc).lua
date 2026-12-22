@@ -13,9 +13,12 @@
 -- To add an affliction:
 -- * add it in 'Dictionary of actions (affs-defs-misc)' in the dict table, with the appropriate functions and curing logic.
 --   One that a herb cures needs only herb = { eatcure = {'<herb>', '<mineral>'} } for those,
---   one that a pipe cures only smoke = { smokecure = {'<herb>', '<mineral>'} }, and one
---   that a focus cures only focus = {}: aff_defaults fills in the rest, and leaves alone
---   anything the entry does its own way. With levels, also give it count = 0
+--   one that a pipe cures only smoke = { smokecure = {'<herb>', '<mineral>'} }, one
+--   that a focus cures only focus = {}, and one that a salve cures only
+--   salve = { applycure = {'<salve>'}, actions = {"apply <salve> to <where>", "apply <salve>"} },
+--   and, for a restoration one, a curing<name> entry to wait for it to work: aff_defaults fills in
+--   the rest, and leaves alone anything the entry does its own way. With levels, also
+--   give it count = 0
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's
@@ -547,7 +550,13 @@ local function smoke_cures(entry)
   return smoke and smoke.smokecure and not smoke.def and not smoke.uncurable
 end
 
--- Fills in what an affliction that a herb, a focus or a pipe cures does, where its
+-- A salve that cures an affliction. A salve block marked def = true, as mass's
+-- and caloric's are, puts a defence up instead
+local function salve_cures(entry)
+  return entry.salve and entry.salve.applycure and not entry.salve.def
+end
+
+-- Fills in what an affliction that a herb, a focus, a pipe or a salve cures does, where its
 -- entry doesn't say otherwise. A herb is worth eating for while you have the
 -- affliction, eating it removes it and takes herb balance, and eating for
 -- nothing runs the herb's empty-cure handler. So the entry needs only the herb,
@@ -558,6 +567,12 @@ end
 -- one way at a time. A focus block marked disabled = true is never focused for.
 -- A pipe works as a herb does, and needs only smoke = { smokecure = {<herb>, <mineral>} }.
 -- The herb has to be one svof keeps a pipe for: elm, valerian or skullcap.
+-- A salve works the same way too, where the first of its actions says:
+--   salve = { applycure = {<salve>}, actions = {"apply <salve> to <where>", "apply <salve>"} }
+-- Restoration cures a while after it's applied, so applying it starts the wait in
+-- svo.dict['curing' .. name], which has to have an entry. It shows no line when
+-- applied, so one that will cure nothing can't be told from one that will until
+-- "The salve dissolves into your skin with no effect" (svo.valid.restoration_noeffect).
 -- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
 -- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
 -- an affliction svof didn't know of.
@@ -647,6 +662,41 @@ local function aff_defaults(name, entry)
       empty['smoke_' .. pipe]()
       smoked()
     end)
+  end
+
+  if salve_cures(entry) then
+    local salve = entry.salve.applycure[1]
+    local place = entry.salve.actions[1]:match(" to (%w+)$")
+    default('salve', 'isadvisable', function() return affs[name] or false end)
+    default('salve', 'onstart', function() svo.apply(svo.dict[name].salve, place and " to " .. place) end)
+    if salve == 'restoration' then
+      default('salve', 'oncompleted', function()
+        svo.lostbal_salve()
+        svo.doaction(svo.dict['curing' .. name].waitingfor)
+      end)
+      default('salve', 'empty', function() svo.dict[name].salve.oncompleted() end)
+    else
+      local limb = salve == 'mending' and (place == 'arms' or place == 'legs')
+      local function nothing()
+        svo.lostbal_salve()
+        -- mending to the body has no handler of its own, and caloric none at all
+        local handler = limb and empty['noeffect_mending_' .. place]
+          or empty['apply_' .. salve .. '_' .. (place or '')] or empty['apply_' .. salve]
+        if handler then handler() end
+      end
+      default('salve', 'oncompleted', function()
+        svo.lostbal_salve()
+        svo.rmaff(name)
+      end)
+      default('salve', 'noeffect', nothing)
+      -- an application with no line svof knows still took the balance. On a limb, a late
+      -- restoration is one case, and says nothing about this limb
+      if limb then
+        default('salve', 'empty', function() svo.lostbal_salve() end)
+      else
+        default('salve', 'empty', nothing)
+      end
+    end
   end
 
   local where = has_levels(entry) and entry.sip and entry.sip.actions
@@ -1158,32 +1208,7 @@ if not next(svo.dict) then
     crushedthroat = {
       prompttag = "cru",
       treecures = true,
-      salve = {
-        isadvisable = function()
-          return affs.crushedthroat or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('crushedthroat')
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_mending_head()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_mending_head()
-        end,
-  
-        applycure = {'mending'},
-        actions = {"apply mending to head"},
-        onstart = function()
-          svo.apply(svo.dict.crushedthroat.salve, " to head")
-        end
-      },
+      salve = { applycure = {'mending'}, actions = {"apply mending to head"} },
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.crushedthroat)
@@ -1191,11 +1216,6 @@ if not next(svo.dict) then
           codepaste.badaeon()
         end,
       },
-      gone = {
-        oncompleted = function()
-          svo.rmaff('crushedthroat')
-        end,
-      }
     },
     guilt = {
       prompttag = "gui",
@@ -1770,31 +1790,9 @@ if not next(svo.dict) then
           return (affs.heartseed and not affs.mildtrauma) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingheartseed.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to torso", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.heartseed.salve, " to torso")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.heartseed.salve.oncompleted()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.heartseed)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('heartseed') end,
-      }
     },
     curingheartseed = {
       waitingfor = {
@@ -1818,31 +1816,9 @@ if not next(svo.dict) then
           return (affs.calcifiedskull and not affs.damagedhead) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingcalcifiedskull.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to head", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.calcifiedskull.salve, " to head")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.calcifiedskull.salve.oncompleted()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.calcifiedskull)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('calcifiedskull') end,
-      }
     },
     curingcalcifiedskull = {
       waitingfor = {
@@ -1866,31 +1842,9 @@ if not next(svo.dict) then
           return (affs.calcifiedtorso and not affs.mildtrauma) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingcalcifiedtorso.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to torso", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.calcifiedtorso.salve, " to torso")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.calcifiedtorso.salve.oncompleted()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.calcifiedtorso)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('calcifiedtorso') end,
-      }
     },
     curingcalcifiedtorso = {
       waitingfor = {
@@ -1914,31 +1868,9 @@ if not next(svo.dict) then
           return (affs.hypothermia and not affs.mildtrauma) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curinghypothermia.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to torso", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.hypothermia.salve, " to torso")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.hypothermia.salve.oncompleted()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.hypothermia)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('hypothermia') end,
-      }
     },
     curinghypothermia = {
       waitingfor = {
@@ -1957,36 +1889,7 @@ if not next(svo.dict) then
     },
     tonguetied = {
       prompttag = "ttied",
-      salve = {
-        isadvisable = function()
-          return (affs.tonguetied) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingtonguetied.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to head", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.tonguetied.salve, " to head")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.tonguetied.salve.oncompleted()
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.tonguetied)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('tonguetied') end,
-      }
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to head", "apply restoration"} },
     },
     curingtonguetied = {
       waitingfor = {
@@ -2008,26 +1911,8 @@ if not next(svo.dict) then
       prompttag = "rl3",
       gamename = 'mangledrightleg',
       salve = {
-        isadvisable = function()
-          return (affs.mutilatedrightleg) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmutilatedrightleg.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to legs", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mutilatedrightleg.salve, " to legs")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mutilatedrightleg.salve.oncompleted()
-        end,
   
         -- in blackout, this goes through quietly
         ontimeout = function()
@@ -2045,9 +1930,6 @@ if not next(svo.dict) then
           codepaste.addrestobreakleg('mutilatedrightleg', oldhp, true)
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('mutilatedrightleg') end,
-      }
     },
     curingmutilatedrightleg = {
       waitingfor = {
@@ -2091,35 +1973,9 @@ if not next(svo.dict) then
           return not affs.blackout and 0 or 4 -- can't see applies in blackout
         end,
   
-        isadvisable = function()
-          return (affs.parestolegs) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingparestolegs.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to legs", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.parestolegs.salve, " to legs")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.parestolegs.salve.oncompleted()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.parestolegs)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('parestolegs') end,
-      }
     },
     curingparestolegs = {
       waitingfor = {
@@ -2150,22 +2006,8 @@ if not next(svo.dict) then
           return (affs.mangledrightleg and not (affs.mutilatedrightleg or affs.mutilatedleftleg)) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmangledrightleg.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to legs", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mangledrightleg.salve, " to legs")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mangledrightleg.salve.oncompleted()
-        end,
   
         -- in blackout, this goes through quietly
         ontimeout = function()
@@ -2183,9 +2025,6 @@ if not next(svo.dict) then
           codepaste.addrestobreakleg('mangledrightleg', oldhp, true)
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('mangledrightleg') end,
-      }
     },
     curingmangledrightleg = {
       waitingfor = {
@@ -2245,56 +2084,19 @@ if not next(svo.dict) then
   
         applycure = {'mending'},
         actions = {"apply mending to legs", "apply mending"},
-        onstart = function()
-          svo.apply(svo.dict.crippledrightleg.salve, " to legs")
-        end,
   
         fizzled = function()
           svo.lostbal_salve()
           svo.addaffdict(svo.dict.mangledrightleg)
         end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.noeffect_mending_legs()
-        end,
-  
-        -- an application with no line svof knows still took the balance; a late restoration is one case
-        empty = function() svo.lostbal_salve() end,
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.crippledrightleg)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('crippledrightleg') end,
-      }
     },
     mutilatedleftleg = {
       prompttag = "ll3",
       gamename = 'mangledleftleg',
       salve = {
-        isadvisable = function()
-          return (affs.mutilatedleftleg) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmutilatedleftleg.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to legs", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mutilatedleftleg.salve, " to legs")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mutilatedleftleg.salve.oncompleted()
-        end,
   
         -- in blackout, this goes through quietly
         ontimeout = function()
@@ -2312,9 +2114,6 @@ if not next(svo.dict) then
           codepaste.addrestobreakleg('mutilatedleftleg', oldhp, true)
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('mutilatedleftleg') end,
-      }
     },
     curingmutilatedleftleg = {
       waitingfor = {
@@ -2356,22 +2155,8 @@ if not next(svo.dict) then
           return (affs.mangledleftleg and not (affs.mutilatedrightleg or affs.mutilatedleftleg)) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmangledleftleg.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to legs", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mangledleftleg.salve, " to legs")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mangledleftleg.salve.oncompleted()
-        end,
   
         -- in blackout, this goes through quietly
         ontimeout = function()
@@ -2389,9 +2174,6 @@ if not next(svo.dict) then
           codepaste.addrestobreakleg('mangledleftleg', oldhp, true)
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('mangledleftleg') end,
-      }
     },
     curingmangledleftleg = {
       waitingfor = {
@@ -2451,31 +2233,12 @@ if not next(svo.dict) then
   
         applycure = {'mending'},
         actions = {"apply mending to legs", "apply mending"},
-        onstart = function()
-          svo.apply(svo.dict.crippledleftleg.salve, " to legs")
-        end,
   
         fizzled = function()
           svo.lostbal_salve()
           svo.addaffdict(svo.dict.mangledleftleg)
         end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.noeffect_mending_legs()
-        end,
-  
-        -- an application with no line svof knows still took the balance; a late restoration is one case
-        empty = function() svo.lostbal_salve() end,
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.crippledleftleg)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('crippledleftleg') end,
-      }
     },
     parestoarms = {
       prompttag = "paresA",
@@ -2487,35 +2250,9 @@ if not next(svo.dict) then
           return not affs.blackout and 0 or 4 -- can't see applies in blackout
         end,
   
-        isadvisable = function()
-          return (affs.parestoarms) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingparestoarms.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to arms", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.parestoarms.salve, " to arms")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.parestoarms.salve.oncompleted()
-        end
       },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.parestoarms)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('parestoarms') end,
-      }
     },
     curingparestoarms = {
       waitingfor = {
@@ -2541,28 +2278,7 @@ if not next(svo.dict) then
     mutilatedleftarm = {
       prompttag = "la3",
       gamename = 'mangledleftarm',
-      salve = {
-        isadvisable = function()
-          return (affs.mutilatedleftarm) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmutilatedleftarm.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to arms", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mutilatedleftarm.salve, " to arms")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mutilatedleftarm.salve.oncompleted()
-        end
-      },
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to arms", "apply restoration"} },
       aff = {
         oncompleted = function (oldhp)
           codepaste.addrestobreakarm('mutilatedleftarm', oldhp)
@@ -2571,9 +2287,6 @@ if not next(svo.dict) then
         tekura = function (oldhp)
           codepaste.addrestobreakarm('mutilatedleftarm', oldhp, true)
         end
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('mutilatedleftarm') end,
       },
       onremoved = function() signals.canoutr:emit() end
     },
@@ -2618,22 +2331,8 @@ if not next(svo.dict) then
           return (affs.mangledleftarm and not (affs.mutilatedrightarm or affs.mutilatedleftarm)) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmangledleftarm.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to arms", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mangledleftarm.salve, " to arms")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mangledleftarm.salve.oncompleted()
-        end
       },
       aff = {
         oncompleted = function (oldhp)
@@ -2643,9 +2342,6 @@ if not next(svo.dict) then
         tekura = function (oldhp)
           codepaste.addrestobreakarm('mangledleftarm', oldhp, true)
         end
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('mangledleftarm') end,
       },
       onremoved = function() signals.canoutr:emit() end
     },
@@ -2710,22 +2406,11 @@ if not next(svo.dict) then
   
         applycure = {'mending'},
         actions = {"apply mending to arms", "apply mending"},
-        onstart = function()
-          svo.apply(svo.dict.crippledleftarm.salve, " to arms")
-        end,
   
         fizzled = function()
           svo.lostbal_salve()
           svo.addaffdict(svo.dict.mangledleftarm)
         end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.noeffect_mending_arms()
-        end,
-  
-        -- an application with no line svof knows still took the balance; a late restoration is one case
-        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function()
@@ -2734,36 +2419,12 @@ if not next(svo.dict) then
           signals.canoutr:emit()
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('crippledleftarm') end,
-      },
       onremoved = function() signals.canoutr:emit() end
     },
     mutilatedrightarm = {
       prompttag = "ra3",
       gamename = 'mangledrightarm',
-      salve = {
-        isadvisable = function()
-          return (affs.mutilatedrightarm) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmutilatedrightarm.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to arms", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mutilatedrightarm.salve, " to arms")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mutilatedrightarm.salve.oncompleted()
-        end
-      },
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to arms", "apply restoration"} },
       aff = {
         oncompleted = function (oldhp)
           codepaste.addrestobreakarm('mutilatedrightarm', oldhp)
@@ -2772,9 +2433,6 @@ if not next(svo.dict) then
         tekura = function (oldhp)
           codepaste.addrestobreakarm('mutilatedrightarm', oldhp, true)
         end
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('mutilatedrightarm') end,
       },
       onremoved = function() signals.canoutr:emit() end
     },
@@ -2819,22 +2477,8 @@ if not next(svo.dict) then
           return (affs.mangledrightarm and not (affs.mutilatedrightarm or affs.mutilatedleftarm)) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmangledrightarm.waitingfor)
-        end,
-  
         applycure = {'restoration'},
         actions = {"apply restoration to arms", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mangledrightarm.salve, " to arms")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mangledrightarm.salve.oncompleted()
-        end
       },
       aff = {
         oncompleted = function (oldhp)
@@ -2844,9 +2488,6 @@ if not next(svo.dict) then
         tekura = function (oldhp)
           codepaste.addrestobreakarm('mangledrightarm', oldhp, true)
         end
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('mangledrightarm') end,
       },
       onremoved = function() signals.canoutr:emit() end
     },
@@ -2911,22 +2552,11 @@ if not next(svo.dict) then
   
         applycure = {'mending'},
         actions = {"apply mending to arms", "apply mending"},
-        onstart = function()
-          svo.apply(svo.dict.crippledrightarm.salve, " to arms")
-        end,
   
         fizzled = function()
           svo.lostbal_salve()
           svo.addaffdict(svo.dict.mangledrightarm)
         end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.noeffect_mending_arms()
-        end,
-  
-        -- an application with no line svof knows still took the balance; a late restoration is one case
-        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function()
@@ -2935,35 +2565,11 @@ if not next(svo.dict) then
           signals.canoutr:emit()
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('crippledrightarm') end,
-      },
       onremoved = function() signals.canoutr:emit() end
     },
     laceratedthroat = {
       prompttag = "lac2",
-      salve = {
-        isadvisable = function()
-          return (affs.laceratedthroat) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curinglaceratedthroat.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to head", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.laceratedthroat.salve, " to head")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.laceratedthroat.salve.oncompleted()
-        end
-      },
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to head", "apply restoration"} },
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.laceratedthroat)
@@ -2976,9 +2582,6 @@ if not next(svo.dict) then
           end
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('laceratedthroat') end,
-      }
     },
     curinglaceratedthroat = {
       waitingfor = {
@@ -3000,32 +2603,7 @@ if not next(svo.dict) then
     slashedthroat = {
       prompttag = "lac1",
       treecures = true,
-      salve = {
-        isadvisable = function()
-          return (affs.slashedthroat) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('slashedthroat')
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_head()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_head()
-        end,
-  
-        applycure = {'epidermal'},
-        actions = {"apply epidermal to head", "apply epidermal"},
-        onstart = function()
-          svo.apply(svo.dict.slashedthroat.salve, " to head")
-        end
-      },
+      salve = { applycure = {'epidermal'}, actions = {"apply epidermal to head", "apply epidermal"} },
       aff = {
         oncompleted = function()
           svo.addaffdict(svo.dict.slashedthroat)
@@ -3038,34 +2616,10 @@ if not next(svo.dict) then
           end
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('slashedthroat') end,
-      }
     },
     serioustrauma = {
       prompttag = "t2",
-      salve = {
-        isadvisable = function()
-          return (affs.serioustrauma) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingserioustrauma.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to torso", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.serioustrauma.salve, " to torso")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.serioustrauma.salve.oncompleted()
-        end
-      },
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to torso", "apply restoration"} },
       aff = {
         oncompleted = function (oldhp)
           if not conf.aillusion or not oldhp or oldhp > stats.currenthealth or svo.paragraph_length >= 3 then
@@ -3079,9 +2633,6 @@ if not next(svo.dict) then
           svo.addaffdict(svo.dict.serioustrauma)
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('serioustrauma') end,
-      }
     },
     curingserioustrauma = {
       waitingfor = {
@@ -3109,28 +2660,7 @@ if not next(svo.dict) then
     },
     mildtrauma = {
       prompttag = "t1",
-      salve = {
-        isadvisable = function()
-          return (affs.mildtrauma) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmildtrauma.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to torso", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mildtrauma.salve, " to torso")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mildtrauma.salve.oncompleted()
-        end
-      },
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to torso", "apply restoration"} },
       aff = {
         oncompleted = function (oldhp)
           if not conf.aillusion or not oldhp or oldhp > stats.currenthealth or svo.paragraph_length >= 3 then
@@ -3138,9 +2668,6 @@ if not next(svo.dict) then
           end
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('mildtrauma') end,
-      }
     },
     curingmildtrauma = {
       waitingfor = {
@@ -3157,28 +2684,7 @@ if not next(svo.dict) then
     },
     mangledhead = {
       prompttag = "h2",
-      salve = {
-        isadvisable = function()
-          return (affs.mangledhead) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingmangledhead.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to head", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.mangledhead.salve, " to head")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.mangledhead.salve.oncompleted()
-        end
-      },
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to head", "apply restoration"} },
       aff = {
         oncompleted = function (oldhp)
           if not conf.aillusion or not oldhp or oldhp > stats.currenthealth or svo.paragraph_length >= 3 then
@@ -3192,9 +2698,6 @@ if not next(svo.dict) then
           if affs.damagedhead then svo.rmaff('damagedhead') end
           svo.addaffdict(svo.dict.mangledhead)
         end
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('mangledhead') end,
       },
       onadded = function()
         if affs.prone and affs.mangledhead then
@@ -3228,28 +2731,7 @@ if not next(svo.dict) then
     },
     damagedhead = {
       prompttag = "h1",
-      salve = {
-        isadvisable = function()
-          return (affs.damagedhead) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingdamagedhead.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to head", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.damagedhead.salve, " to head")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.damagedhead.salve.oncompleted()
-        end
-      },
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to head", "apply restoration"} },
       aff = {
         oncompleted = function (oldhp)
           if not conf.aillusion or not oldhp or oldhp > stats.currenthealth or svo.paragraph_length >= 3 then
@@ -3262,9 +2744,6 @@ if not next(svo.dict) then
           svo.addaffdict(svo.dict.damagedhead)
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('damagedhead') end,
-      }
     },
     curingdamagedhead = {
       waitingfor = {
@@ -3285,28 +2764,7 @@ if not next(svo.dict) then
     -- count it as mangledhead.
     concussion = {
       prompttag = "conc",
-      salve = {
-        isadvisable = function()
-          return (affs.concussion) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-  
-          svo.doaction(svo.dict.curingconcussion.waitingfor)
-        end,
-  
-        applycure = {'restoration'},
-        actions = {"apply restoration to head", "apply restoration"},
-        onstart = function()
-          svo.apply(svo.dict.concussion.salve, " to head")
-        end,
-  
-        -- we get no msg from an application of this
-        empty = function()
-          svo.dict.concussion.salve.oncompleted()
-        end
-      },
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to head", "apply restoration"} },
       aff = {
         oncompleted = function (oldhp)
           if not conf.aillusion or not oldhp or oldhp > stats.currenthealth or svo.paragraph_length >= 3 then
@@ -3319,9 +2777,6 @@ if not next(svo.dict) then
           svo.addaffdict(svo.dict.concussion)
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('concussion') end,
-      }
     },
     curingconcussion = {
       waitingfor = {
@@ -3347,26 +2802,8 @@ if not next(svo.dict) then
           return (affs.anorexia and not svo.doingaction'anorexia') or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('anorexia')
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_body()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_body()
-        end,
-  
         applycure = {'epidermal'},
         actions = {"apply epidermal to body", "apply epidermal"},
-        onstart = function()
-          svo.apply(svo.dict.anorexia.salve, " to body")
-        end
       },
       focus = {},
       aff = {
@@ -3412,21 +2849,8 @@ if not next(svo.dict) then
           end
         end,
   
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_mending()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_mending()
-        end,
-  
         applycure = {'mending'},
         actions = {"apply mending to body", "apply mending"},
-        onstart = function()
-          svo.apply(svo.dict.ablaze.salve, " to body")
-        end
       },
       aff = {
         oncompleted = function(level, lines)
@@ -3479,78 +2903,12 @@ if not next(svo.dict) then
     selarnia = {
       prompttag = "sel",
       treecures = true,
-      salve = {
-        isadvisable = function()
-          return (affs.selarnia) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('selarnia')
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_mending()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_mending()
-        end,
-  
-        applycure = {'mending'},
-        actions = {"apply mending to body", "apply mending", "apply mending to torso"},
-        onstart = function()
-          svo.apply(svo.dict.selarnia.salve, " to body")
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.selarnia)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('selarnia') end,
-      }
+      salve = { applycure = {'mending'}, actions = {"apply mending to body", "apply mending", "apply mending to torso"} },
     },
     itching = {
       prompttag = "itch",
       treecures = true,
-      salve = {
-        isadvisable = function()
-          return (affs.itching) or false
-        end,
-  
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('itching')
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_body()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_body()
-        end,
-  
-        applycure = {'epidermal'},
-        actions = {"apply epidermal to body", "apply epidermal"},
-        onstart = function()
-          svo.apply(svo.dict.itching.salve, " to body")
-        end
-      },
-      aff = {
-        oncompleted = function()
-          svo.addaffdict(svo.dict.itching)
-        end,
-      },
-      gone = {
-        oncompleted = function() svo.rmaff('itching') end,
-      }
+      salve = { applycure = {'epidermal'}, actions = {"apply epidermal to body", "apply epidermal"} },
     },
     stuttering = {
       prompttag = "stut",
@@ -3560,26 +2918,8 @@ if not next(svo.dict) then
           return (affs.stuttering and not affs.tonguetied and not svo.doingaction('stuttering')) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('stuttering')
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_head()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_head()
-        end,
-  
         applycure = {'epidermal'},
         actions = {"apply epidermal to head", "apply epidermal"},
-        onstart = function()
-          svo.apply(svo.dict.stuttering.salve, " to head")
-        end
       },
       focus = {
         oncompleted = function()
@@ -3811,21 +3151,8 @@ if not next(svo.dict) then
           if restoredef then defences.got('deaf') end
         end,
   
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_head()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_head()
-        end,
-  
         applycure = {'epidermal'},
         actions = {"apply epidermal to head", "apply epidermal"},
-        onstart = function()
-          svo.apply(svo.dict.blindaff.salve, " to head")
-        end
       },
       aff = {
         oncompleted = function()
@@ -3863,21 +3190,8 @@ if not next(svo.dict) then
           defences.lost('deaf')
         end,
   
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_head()
-        end,
-  
-        empty = function()
-          svo.lostbal_salve()
-          empty.apply_epidermal_head()
-        end,
-  
         applycure = {'epidermal'},
         actions = {"apply epidermal to head", "apply epidermal"},
-        onstart = function()
-          svo.apply(svo.dict.deafaff.salve, " to head")
-        end
       },
       aff = {
         oncompleted = function()
@@ -3904,13 +3218,6 @@ if not next(svo.dict) then
           return (affs.shivering and not affs.frozen and not affs.hypothermia) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('shivering')
-        end,
-  
-        noeffect = function() svo.lostbal_salve() end,
-  
         gotcaloricdef = function (hypothermia)
           if not hypothermia then svo.rmaff({'frozen', 'shivering'}) end
           svo.dict.caloric.salve.oncompleted ()
@@ -3918,14 +3225,11 @@ if not next(svo.dict) then
   
         applycure = {'caloric'},
         actions = {"apply caloric to body", "apply caloric"},
-        onstart = function()
-          svo.apply(svo.dict.shivering.salve, " to body")
-        end,
   
         empty = function()
           svo.lostbal_salve()
           svo.rmaff('shivering')
-        end
+        end,
       },
       aff = {
         oncompleted = function()
@@ -3933,9 +3237,6 @@ if not next(svo.dict) then
           defences.lost('caloric')
         end,
       },
-      gone = {
-        oncompleted = function() svo.rmaff('shivering') end,
-      }
     },
     frozen = {
       prompttag = "frz",
@@ -3951,8 +3252,6 @@ if not next(svo.dict) then
           svo.addaffdict(svo.dict.shivering)
         end,
   
-        noeffect = function() svo.lostbal_salve() end,
-  
         gotcaloricdef = function (hypothermia)
           if not hypothermia then svo.rmaff({'frozen', 'shivering'}) end
           svo.dict.caloric.salve.oncompleted ()
@@ -3960,14 +3259,11 @@ if not next(svo.dict) then
   
         applycure = {'caloric'},
         actions = {"apply caloric to body", "apply caloric"},
-        onstart = function()
-          svo.apply(svo.dict.frozen.salve, " to body")
-        end,
   
         empty = function()
           svo.lostbal_salve()
           svo.rmaff('frozen')
-        end
+        end,
       },
       aff = {
         oncompleted = function()
@@ -3975,9 +3271,6 @@ if not next(svo.dict) then
           defences.lost('caloric')
         end
       },
-      gone = {
-        oncompleted = function() svo.rmaff('frozen') end
-      }
     },
   
   -- purgatives
@@ -5186,21 +4479,8 @@ if not next(svo.dict) then
           return (affs.unknowncrippledlimb and not (affs.mutilatedrightarm or affs.mutilatedleftarm or affs.mangledleftarm or affs.mangledrightarm or affs.parestoarms) and not (affs.mutilatedrightleg or affs.mutilatedleftleg or affs.mangledleftleg or affs.mangledrightleg or affs.parestolegs)) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('unknowncrippledlimb')
-        end,
-  
         applycure = {'mending'},
         actions = {"apply mending"},
-        onstart = function()
-          svo.apply(svo.dict.unknowncrippledlimb.salve)
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.apply_mending()
-        end,
   
         fizzled = function()
           svo.lostbal_salve()
@@ -5250,29 +4530,13 @@ if not next(svo.dict) then
           return (affs.unknowncrippledarm and not (affs.mutilatedrightarm or affs.mutilatedleftarm or affs.mangledleftarm or affs.mangledrightarm or affs.parestoarms)) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('unknowncrippledarm')
-        end,
-  
         actions = {"apply mending to arms", "apply mending"},
         applycure = {'mending'},
-        onstart = function()
-          svo.apply(svo.dict.unknowncrippledarm.salve, " to arms")
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.noeffect_mending_arms()
-        end,
   
         fizzled = function (limb)
           svo.lostbal_salve()
           if limb and svo.dict['mangled'..limb] then svo.addaffdict(svo.dict['mangled'..limb]) end
         end,
-  
-        -- an application with no line svof knows still took the balance; a late restoration is one case
-        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function (amount)
@@ -5309,29 +4573,13 @@ if not next(svo.dict) then
           return (affs.unknowncrippledleg and not (affs.mutilatedrightleg or affs.mutilatedleftleg or affs.mangledleftleg or affs.mangledrightleg or affs.parestolegs)) or false
         end,
   
-        oncompleted = function()
-          svo.lostbal_salve()
-          svo.rmaff('unknowncrippledleg')
-        end,
-  
         actions = {"apply mending to legs", "apply mending"},
         applycure = {'mending'},
-        onstart = function()
-          svo.apply(svo.dict.unknowncrippledleg.salve, " to legs")
-        end,
-  
-        noeffect = function()
-          svo.lostbal_salve()
-          empty.noeffect_mending_legs()
-        end,
   
         fizzled = function (limb)
           svo.lostbal_salve()
           if limb and svo.dict['mangled'..limb] then svo.addaffdict(svo.dict['mangled'..limb]) end
         end,
-  
-        -- an application with no line svof knows still took the balance; a late restoration is one case
-        empty = function() svo.lostbal_salve() end,
       },
       aff = {
         oncompleted = function (amount)
@@ -13095,11 +12343,12 @@ if not next(svo.dict) then
   
   end --end of defs
 
-  -- a focus cures an affliction, and so does a herb or a pipe that doesn't put a
+  -- a focus cures an affliction, and so does a herb, a pipe or a salve that doesn't put a
   -- defence up, and one with levels that a sip or a smoke cures. After the classes' own
   -- entries, and before the names below, which need the aff block
   for name, entry in pairs(svo.dict) do
-    if entry.focus or (entry.herb and not entry.herb.def) or smoke_cures(entry) or has_levels(entry) then
+    if entry.focus or (entry.herb and not entry.herb.def) or smoke_cures(entry) or salve_cures(entry)
+      or has_levels(entry) then
       aff_defaults(name, entry)
     end
   end
