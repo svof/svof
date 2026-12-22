@@ -557,6 +557,7 @@ end
 -- A focus works the same way, and needs only focus = {}. One of these is cured
 -- one way at a time. A focus block marked disabled = true is never focused for.
 -- A pipe works as a herb does, and needs only smoke = { smokecure = {<herb>, <mineral>} }.
+-- The herb has to be one svof keeps a pipe for: elm, valerian or skullcap.
 -- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
 -- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
 -- an affliction svof didn't know of.
