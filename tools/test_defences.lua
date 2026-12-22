@@ -784,10 +784,27 @@ do
   svo.defences.edit_reset("evasion")
   eq(svo.defences.edits.all.evasion, nil, "reset deletes the one in use")
   eq(svo.defences.edits.sentinel.evasion ~= nil, true, "and leaves the old one")
+  -- a change being made goes first, and leaves the old one
+  svo.defences.custom_show("evasion")
+  svo.defences.edit_drafts.evasion.command = "evade now"
+  w.echoes = {}
+  svo.defences.edit_reset("evasion")
+  eq(svo.defences.edit_drafts.evasion, nil, "reset throws away the change being made")
+  eq(echoed(w, "Threw away your change to evasion."), true, "and says so")
+  eq(svo.defences.edits.sentinel.evasion ~= nil, true, "and leaves the old one then too")
   svo.defences.custom_show("evasion") -- which starts a change, with nothing changed yet
   svo.defences.edit_reset("evasion")
   eq(svo.defences.edits.sentinel.evasion, nil, "and with only that one left, deletes it, even from its screen")
   eq(svo.defences.edit_drafts.evasion, nil, "and leaves nothing being changed")
+
+  -- another class's change, from the list: only deleted, with this class's still in use
+  svo.defences.edits.druid = { alertness = { command = "alertness no", was = { command = "alertness on" } } }
+  eq(svo.dict.alertness.physical.action, "alertness up", "the change to alertness is in use")
+  w.echoes = {}
+  svo.defences.edit_reset("alertness", "druid")
+  eq(svo.defences.edits.druid, nil, "a Druid's change is deleted")
+  eq(echoed(w, "Put Svof's own alertness back."), false, "and svof's own isn't put back")
+  eq(svo.dict.alertness.physical.action, "alertness up", "and the one in use stays")
 end
 
 -- GMCP's word on fury, which svof used to ignore

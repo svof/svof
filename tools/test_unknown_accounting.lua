@@ -173,11 +173,13 @@ for _, sent in ipairs({ "stupidity", "unknownmental", "confusion" }) do
   eq(svo.bals.focus, true, case .. ": and focus balance isn't used")
 end
 
-do -- with serverside on, svof doesn't time a focus, even one it sent, and takes the line
+-- with serverside on or anti-illusion off, svof doesn't time a focus, even one it sent,
+-- and takes the line
+for case, on in pairs({ ["with serverside on"] = { true, true }, ["with anti-illusion off"] = { false, false } }) do
   local w, svo = holding("unknownmental", false)
   w.gain("stupidity")
   w.prompt()
-  svo.conf.aillusion, svo.conf.serverside = true, true
+  svo.conf.aillusion, svo.conf.serverside = on[1], on[2]
   svo.killaction(svo.dict.stupidity.focus)
   svo.doaction(svo.dict.stupidity.focus)
   w.env.getStopWatchTime = function() return 0 end
@@ -185,7 +187,7 @@ do -- with serverside on, svof doesn't time a focus, even one it sent, and takes
   svo.valid.focus_cured_stupidity()
   svo.valid.focus2()
   w.prompt()
-  eq(svo.affs.stupidity, nil, "under serverside, a focus cure that comes at once is real")
+  eq(svo.affs.stupidity, nil, case .. ", a focus cure that comes at once is real")
 end
 
 -- a fake cure line and the real one in the same paragraph, both late enough to be
