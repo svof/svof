@@ -2361,16 +2361,22 @@ function defences.edits_start()
   if not conf.customdefinitions then return end
   for name in svo.defs_data:iter() do defences.edit_put(name) end
 
-  -- a change to a defence svof doesn't have any more. An item's defence
-  -- registers later
+  -- a change to a defence svof doesn't have any more, or one saved as this
+  -- class's to a defence that's every class's now. An item's defence registers
+  -- later. One saved for every class can be to a defence that only this class
+  -- has its own of, so that isn't said
   for _, key in ipairs({ 'all', class_key(me.class) }) do
     local names = {}
     for name in pairs(defences.edits[key] or {}) do
-      if not svo.defs_data[name] and not item_defences[name] then names[#names + 1] = name end
+      local rec = svo.defs_data[name]
+      if (not rec and not item_defences[name]) or (rec and key ~= 'all' and edit_key(rec) == 'all') then
+        names[#names + 1] = name
+      end
     end
     table.sort(names)
     for _, name in ipairs(names) do
-      svo.echofn("Svof doesn't have %s any more, so your change to it isn't used. ", name)
+      svo.echofn(svo.defs_data[name] and "Svof's own %s isn't what it was when you changed it, so your change isn't used. "
+        or "Svof doesn't have %s any more, so your change to it isn't used. ", name)
       custom_link("(forget it)", string.format("svo.defences.edit_reset(%q, %q)", name, key),
         "Delete your change to " .. name, 'remove')
       echo("\n")

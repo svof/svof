@@ -2855,8 +2855,9 @@ end
 
 
 -- focus: one for every entry with a focus block. unknownmental stands for
--- any mental affliction and has no cure line of its own. fear's block is
--- disabled, but its line is still watched for
+-- any mental affliction and has no cure line of its own, so a focus sent for it is
+-- answered by the line of whatever it cured. fear's block is disabled, but its line is
+-- still watched for
 do
   local afflist = {}
   for name, entry in pairs(svo.dict) do
@@ -2865,7 +2866,6 @@ do
     end
   end
   table.sort(afflist)
-  -- a focus for a ? is answered by the line of whatever it cured
   local other_focus_affs = {svo.dict.unknownmental.focus}
 
   for _, aff in pairs(afflist) do
@@ -2879,18 +2879,19 @@ do
 
       svo.focus_cure = true
 
+      -- check timers here! should not be less than half of svo.getping(). Check *action*, not affliction timer as well.
+      -- It's the action that was sent, which can be for another affliction or for a ?
+      if conf.aillusion and not conf.serverside then
+        local time, lat = getStopWatchTime(actions[result.name].p.actionwatch), svo.getping()
+
+        if time < (lat/2) then
+          svo.ignore_illusion("This 'cure' looks fake - finished way too quickly, in "..time.."s, while our ping is "..lat)
+          return
+        end
+      end
+
       if result.name == aff..'_focus' then
         lifevision.add(actions[aff..'_focus'].p)
-
-        -- check timers here! should not be less than half of svo.getping(). Check *action*, not affliction timer as well
-        if conf.aillusion and not conf.serverside then
-          local time, lat = getStopWatchTime(actions[aff..'_focus'].p.actionwatch), svo.getping()
-
-          if time < (lat/2) then
-            svo.ignore_illusion("This 'cure' looks fake - finished way too quickly, in "..time.."s, while our ping is "..lat)
-            return
-          end
-        end
       else
         svo.killaction(svo.dict[result.action_name].focus)
         svo.checkaction(svo.dict[aff].focus, true)
@@ -3303,7 +3304,8 @@ function svo.valid.head_feels_stronger()
 end
 
 -- the wait of every affliction that restoration cures, for the line that says it had
--- no effect, which names none of them
+-- no effect, which names none of them. Built from the dictionary when this loader
+-- runs, so an entry added later isn't in it
 local restoration_waits = {}
 do
   local names = {}
@@ -3314,7 +3316,9 @@ do
     end
   end
   table.sort(names)
-  for i, name in ipairs(names) do restoration_waits[i] = svo.dict['curing'..name].waitingfor end
+  for i, name in ipairs(names) do
+    restoration_waits[i] = svo.dict['curing'..name].waitingfor
+  end
 end
 
 function svo.valid.restoration_noeffect()

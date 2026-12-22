@@ -7,9 +7,10 @@ leaves alone anything the entry does its own way. This plants bare entries in
 the dictionary's source and checks, over every state that decides it, when each
 is raised: with nothing more, with a need of its own, and with each of armless,
 paralysed and prone. It checks that basicdef's do the same, and, in every class,
-that each defence is complete. The groups the dictionary writes together are
-checked too: that taking up a stance or a form ends the others, and how svof
-changes morph for a defence.
+that each defence is complete, and what each entry says of itself: the states it
+can be raised in, what it waits for, its command and its name in the game. The
+groups the dictionary writes together are checked too: that taking up a stance or a
+form ends the others, and when and how svof changes morph for a defence.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -75,7 +76,9 @@ do
   local flying = {}
   svo.doingaction = function(which) return flying[which] end
   svo.dict_balanceful_def.testother = { p = {} }
-  local mode = svo.defs.mode
+  -- the other mode says the opposite, and only the one in use counts
+  local mode, other = "combat", "basic"
+  svo.defs.mode = mode
   local function bit(n, i) return math.floor(n / 2 ^ i) % 2 == 1 end
   for name, entry in pairs(ENTRIES) do
     for n = 0, 2 ^ 10 - 1 do
@@ -84,6 +87,7 @@ do
       svo.defc[name] = up or nil
       svo.sys.deffing, svo.defdefup[mode][name] = deffing, defup
       svo.conf.keepup, svo.defkeepup[mode][name] = keep, keepup
+      svo.defdefup[other][name], svo.defkeepup[other][name] = not defup, not keepup
       flying.testother = busy or nil
       svo.sys.canoutr = arms
       svo.affs.paralysis, svo.affs.prone = paralysis or nil, prone or nil
@@ -100,7 +104,7 @@ do
   end
 end
 
--- it sends its command, and the line that confirms it puts it up
+-- starting it sends its command, and completing it puts it up
 local echoed
 local send = w.env.send
 w.env.send = function(command, echo) echoed = echo return send(command, echo) end
@@ -167,7 +171,11 @@ for _, group in ipairs({
       eq(svo.defc[other] and true or false, other == name, name .. " up leaves " .. other)
     end
     if class == "Blademaster" then
-      for other in pairs(group) do eq(advisable(other), false, other .. " waits while in " .. name) end
+      for other in pairs(group) do
+        svo.defkeepup[svo.defs.mode][other] = true
+        eq(advisable(other), false, other .. " waits while in " .. name)
+        svo.defkeepup[svo.defs.mode][other] = nil
+      end
     else
       svo.defc[name] = nil
       svo.defc.riding = true
@@ -242,6 +250,9 @@ for class, own in pairs({ Sentinel = { "basilisk", "jaguar" }, Druid = { "wyvern
     eq(sends(skill, "turtle"), "human", label .. " in a morph without it")
     eq(sends(skill, "turtle", true, true), "relax flame; morph " .. first .. " (waits)", label .. " with transmorph")
   end
+  svo.defc.temperance = true
+  svo.dict.temperance.gone.oncompleted()
+  eq(svo.defc.temperance or false, false, class .. ": temperance can go")
   local night = class == "Druid" and "wyvern" or sk.morphsforskill.nightsight[1]
   for name, command in pairs({ affinity = "embrace spirit", bonding = "bond spirit" }) do
     eq(sends(name, "turtle"), command, class .. ": " .. name .. " in any morph")
@@ -276,9 +287,14 @@ for class, own in pairs({ Sentinel = { "basilisk", "jaguar" }, Druid = { "wyvern
   eq(svo.dict.bonding.physical.isadvisable(), false, class .. ": but not when svof can't morph")
   svo.affs.cantmorph = nil
   svo.defc.turtle, keepup.bonding = nil, nil
-  keepup.squirrel, keepup.stealth = true, true
-  eq(svo.dict.squirrel.physical.isadvisable(), false, class .. ": a morph waits for stealth")
-  keepup.stealth = nil
+  keepup.squirrel = true
+  for _, skill in ipairs({ "flame", "lyre", "rest", "resistance", "stealth", "temperance", "elusiveness" }) do
+    keepup[skill] = true
+    eq(svo.dict.squirrel.physical.isadvisable(), false, class .. ": a morph waits for " .. skill)
+    svo.defc[skill] = true
+    eq(svo.dict.squirrel.physical.isadvisable(), true, class .. ": and not once it's up, " .. skill)
+    svo.defc[skill], keepup[skill] = nil, nil
+  end
   svo.sys.deffing = true
   eq(svo.dict.squirrel.physical.isadvisable(), false, class .. ": keepup's morph waits while deffing")
   local defup = svo.defdefup[svo.defs.mode]
@@ -337,7 +353,8 @@ local FACTS = {
   balanceless_act = set[[block boosting breath deathsight dilation dragonbreath grip kaiboost meditate metawake nightsight]],
 }
 -- and these wait for all of this: a defence, or with a -, one that mustn't be up;
--- doing: is an action under way, bal: a balance, and mana: and kai: the least of each
+-- doing: is an action under way, aff: an affliction, conf: an option, bal: a balance, and
+-- mana: and kai: the least of each
 local NEEDS = {
   deathsight = "conf:deathsight mana:501 -doing:deathsight", breath = "-doing:breath -aff:aeon -aff:asthma",
   dragonform = "-doing:waitingfordragonform", dragonarmour = "dragonform",
@@ -382,12 +399,12 @@ local function check_needs(svo, name, label)
   svo.doingaction = function(which) return doing[which] or false end
   local function put(need, met)
     local without, kind, what = need:match("^(%-?)(%l-):?(%w+)$")
-    if kind == "mana" or kind == "kai" then
-      svo.stats[kind == "mana" and "currentmana" or "kai"] = met and tonumber(what) or tonumber(what) - 1
+    local stat = ({ mana = "currentmana", kai = "kai" })[kind]
+    if stat then
+      svo.stats[stat] = met and tonumber(what) or tonumber(what) - 1
       return
     end
-    local where = kind == "" and svo.defc or kind == "aff" and svo.affs or kind == "bal" and svo.bals
-      or kind == "conf" and svo.conf or kind == "doing" and doing
+    local where = ({ [""] = svo.defc, aff = svo.affs, bal = svo.bals, conf = svo.conf, doing = doing })[kind]
     where[what] = (met == (without == "")) or nil
   end
   local needs, list = svo.dict[name].physical.needs, {}
@@ -557,6 +574,15 @@ do
   eq(needs(), true, "meditate with mana to regain")
   svo.doingaction = function(which) return which == "meditate" end
   eq(needs(), false, "meditate while meditating")
+
+  -- lipread needs sight: mind's eye, or not being blind either as a defence or an affliction
+  svo = world.new({ class = "Serpent" }).svo
+  for n = 0, 7 do
+    local eye, blind, blindaff = n % 2 == 1, math.floor(n / 2) % 2 == 1, n >= 4
+    svo.defc.mindseye, svo.defc.blind, svo.affs.blindaff = eye or nil, blind or nil, blindaff and {} or nil
+    eq(svo.dict.lipread.physical.needs() and true or false, eye or not (blind or blindaff), string.format(
+      "lipread: mind's eye %s, blind %s, blindaff %s", tostring(eye), tostring(blind), tostring(blindaff)))
+  end
 end
 
 if #failures > 0 then
