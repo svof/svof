@@ -520,8 +520,8 @@ function world.new(opts)
   -- A fresh profile in Mudlet has no saved priorities, so systemstart's
   -- prio.import('current') reads default_prios from the installation
   -- folder. The lfs stub has no files, so here that import finds nothing
-  -- and every action gets a place in pairs() order, which differs from run
-  -- to run on Lua 5.4+. opts.priorities serves the file, as Mudlet would.
+  -- and every action gets a place by name, as one that default_prios
+  -- doesn't list does. opts.priorities serves the file, as Mudlet would.
   if opts.priorities then
     local attributes = env.lfs.attributes
     env.lfs.attributes = function(path)

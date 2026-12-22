@@ -12935,46 +12935,41 @@ function svo.dict_setup()
     if not balance.sw then balance.sw = createStopWatch() end
   end -- went through the dict list once at this point
 
-  for balancename, list in pairs(unassigned_actions) do
-    if #list > 0 then
-      -- shift up by # all actions for that balance to make room @ bottom
-      for _,j in pairs(svo.dict) do
-        for balance,l in pairs(j) do
-          if balance == balancename and type(l) == 'table' and l.aspriority and l.aspriority ~= 0 then
-            l.aspriority = l.aspriority + #list
-          end
+  -- what has no place yet goes below everything that has one: defences at the bottom,
+  -- then cures, each by name. Left in the order pairs() gave them, a change to any
+  -- entry of the dictionary could swap others. list is of { <action>, <balance> }
+  local function place(list, field, balancename)
+    if #list == 0 then return end
+    table.sort(list, function(a, b)
+      local a_def, b_def = svo.dict[a[1]][a[2]].def or false, svo.dict[b[1]][b[2]].def or false
+      if a_def ~= b_def then return a_def end
+      if a[1] ~= b[1] then return a[1] < b[1] end
+      return a[2] < b[2]
+    end)
+    -- shift up those with a place, to make room @ bottom
+    for _, entry in pairs(svo.dict) do
+      for balance, act in pairs(entry) do
+        if (not balancename or balance == balancename) and type(act) == 'table' and act[field] and act[field] ~= 0 then
+          act[field] = act[field] + #list
         end
       end
-
-      -- now setup the low id's
-      for i, actionname in ipairs(list) do
-        svo.dict[actionname][balancename].aspriority = i
-      end
     end
+    -- now setup the low id's
+    for i, action in ipairs(list) do svo.dict[action[1]][action[2]][field] = i end
   end
 
-  local totalcount = 0
-  for _, list in pairs(unassigned_sync_actions) do
-    totalcount = totalcount + #list
+  for balancename, names in pairs(unassigned_actions) do
+    local list = {}
+    for i, name in ipairs(names) do list[i] = { name, balancename } end
+    place(list, 'aspriority', balancename)
   end
 
-  for balancename, list in pairs(unassigned_sync_actions) do
-    if totalcount > 0 then
-      -- shift up by # all actions for that balance to make room @ bottom
-      for _,j in pairs(svo.dict) do
-        for _,l in pairs(j) do
-          if type(l) == 'table' and l.spriority and l.spriority ~= 0 then
-            l.spriority = l.spriority + totalcount
-          end
-        end
-      end
-
-      -- now setup the low id's
-      for i, actionname in ipairs(list) do
-        svo.dict[actionname][balancename].spriority = i
-      end
-    end
+  -- slow curing does one thing at a time, so it has one list for every balance
+  local sync = {}
+  for balancename, names in pairs(unassigned_sync_actions) do
+    for _, name in ipairs(names) do sync[#sync+1] = { name, balancename } end
   end
+  place(sync, 'spriority')
 
   -- what each herb with a handler in empty.herb_affs cures, from the
   -- entries' own eatcure, so a new entry needs no second list. Emptied in

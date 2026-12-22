@@ -381,6 +381,12 @@ jobs:
       - name: test free arms
         run: lua tools/test_free_arms.lua
 
+      # Gate 1.999991377. Where an action that default_prios doesn't list goes:
+      # below the listed ones, in an order that stays the same when the dictionary
+      # gets more entries. Runs the real loaders, for every class.
+      - name: test unlisted priorities
+        run: lua tools/test_unlisted_priorities.lua
+
       # Gate 1.9999914. What losing an affliction does to the unknown ones:
       # none comes off for one svof knew of, and one for one it didn't, with
       # GMCP and without. Runs the real loaders.
