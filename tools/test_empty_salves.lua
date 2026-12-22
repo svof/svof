@@ -8,8 +8,8 @@ had no empty, so svof showed the player an error link.
 
 For every salve svof applies, in every class, it applies the salve, shows no cure
 line, and checks that no error link comes up, that the action is over, and that
-salve balance is gone. Mass is the exception: its entry says that a death can leave
-it waiting on a salve that was never applied.
+salve balance is gone. Mass is the exception: its entry says that a salve cure can
+get misdiagnosed on a death, from an earlier application, so it keeps balance.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -49,21 +49,23 @@ for _, class in ipairs(classes) do
     end
   end
   table.sort(names)
+  -- an exact count on purpose: a salve added or lost shows up here
   eq(#names, 41, class .. ": every salve is read")
 
   for _, name in ipairs(names) do
     local label = class .. ": " .. name
+    local entry = svo.dict[name]
     svo.bals.salve = true
     errors = 0
-    if svo.dict[name].aff then svo.addaffdict(svo.dict[name]) end
-    svo.doaction(svo.dict[name].salve)
+    if entry.aff then svo.addaffdict(entry) end
+    svo.doaction(entry.salve)
     svo.valid.apply1()
     svo.valid.apply2()
     svo.lifevision.validate()
     eq(errors, 0, label .. ": an empty application shows no error")
     eq(svo.actions[name .. "_salve"], nil, label .. ": and ends the application")
     eq(svo.bals.salve, name == "mass", label .. ": and salve balance")
-    if svo.dict[name].aff then svo.rmaff(name) end
+    if entry.aff then svo.rmaff(name) end
     if svo.actions["curing" .. name .. "_waitingfor"] then
       svo.killaction(svo.dict["curing" .. name].waitingfor)
     end

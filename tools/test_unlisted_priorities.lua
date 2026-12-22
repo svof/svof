@@ -3,13 +3,14 @@ Test of the priorities svof gives what default_prios doesn't list.
 
 dict_setup puts each of those below everything that has a place: defences at
 the bottom, then cures, each by name. Slow curing has one list for every
-balance. It used to leave them in the order the
-dictionary's table was walked, so adding or removing any entry could swap two
-others, such as a Druid's fitness and rest.
+balance. dict_setup used to leave them in the order the dictionary's table was
+walked, so adding or removing any entry could swap two others, such as a Druid's
+fitness and rest.
 
 In every class, this loads default_prios and checks the order of the unlisted
-ones, in each balance and in slow curing. It also checks that more entries in
-the dictionary don't swap any.
+ones, in each balance and in slow curing, and that they fill the places from 1 up
+with none left out. It also checks that more entries in the dictionary don't swap
+any.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -105,12 +106,19 @@ local function check(svo, label)
     eq(below, true, label .. ", " .. balance .. ": the unlisted are below the listed")
     eq(names(unlisted), names(by_rule(unlisted)), label .. ", " .. balance .. ": their order")
     eq(shared, nil, label .. ", " .. balance .. ": each has a place to itself")
+    if #unlisted > 0 then
+      -- slow curing leaves one empty, for the list of names in lovers.map
+      local last = #unlisted + (balance == "slow curing" and 1 or 0)
+      eq(unlisted[1].at .. " to " .. unlisted[#unlisted].at, "1 to " .. last,
+        label .. ", " .. balance .. ": they fill the bottom places")
+    end
     orders[balance] = names(unlisted)
   end
   return orders
 end
 
--- more entries, as a later version might have, which nothing raises
+-- more entries, as a later version might have. They have no balance that takes a place,
+-- so all they change is the order the dictionary's table is walked in
 local function more(name, source)
   if name ~= "dict" then return end
   local added = {}
