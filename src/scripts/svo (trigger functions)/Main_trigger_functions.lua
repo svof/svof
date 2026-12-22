@@ -3301,9 +3301,26 @@ function svo.valid.head_feels_stronger()
   end
 end
 
+-- the wait of every affliction that restoration cures, for the line that says it had
+-- no effect, which names none of them. Built from the dictionary when this loader
+-- runs, so an entry added later isn't in it
+local restoration_waits = {}
+do
+  local names = {}
+  for name, entry in pairs(svo.dict) do
+    local salve = type(entry) == 'table' and entry.salve
+    if salve and salve.applycure and salve.applycure[1] == 'restoration' and svo.dict['curing'..name] then
+      names[#names+1] = name
+    end
+  end
+  table.sort(names)
+  for i, name in ipairs(names) do
+    restoration_waits[i] = svo.dict['curing'..name].waitingfor
+  end
+end
+
 function svo.valid.restoration_noeffect()
-  local r = svo.checkany(
-  svo.dict.curingheartseed.waitingfor, svo.dict.curingmangledleftleg.waitingfor, svo.dict.curingmangledrightleg.waitingfor, svo.dict.curingmangledrightarm.waitingfor, svo.dict.curingmangledleftarm.waitingfor, svo.dict.curingmutilatedrightarm.waitingfor, svo.dict.curingmutilatedleftarm.waitingfor, svo.dict.curingparestolegs.waitingfor, svo.dict.curingmildtrauma.waitingfor, svo.dict.curingserioustrauma.waitingfor, svo.dict.curingmutilatedrightleg.waitingfor, svo.dict.curingmutilatedleftleg.waitingfor, svo.dict.curingmangledhead.waitingfor, svo.dict.curingdamagedhead.waitingfor, svo.dict.curingconcussion.waitingfor, svo.dict.curinglaceratedthroat.waitingfor)
+  local r = svo.checkany(unpack(restoration_waits))
 
   if not r then return end
 
