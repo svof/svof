@@ -1,14 +1,17 @@
 --[[
-Test of what svof fills in for an affliction that a herb or a focus cures.
+Test of what svof fills in for an affliction that a herb, a focus or a pipe
+cures.
 
-Such an entry needs only herb = { eatcure = {<herb>, <mineral>} }, focus = {}
-or both: the dictionary's aff_defaults gives it the rest, and leaves alone
-anything the entry does its own way. This plants bare entries in the
-dictionary's source, and checks what each default does, that an entry's own
-fields are kept, and, in every class, that each such affliction is complete and
-that a herb-cured one names the mineral that goes with its herb. It also checks
+Such an entry needs only herb = { eatcure = {<herb>, <mineral>} },
+smoke = { smokecure = {<herb>, <mineral>} }, focus = {} or more than one of them:
+the dictionary's aff_defaults gives it the rest, and leaves alone anything the
+entry does its own way. This plants bare entries in the dictionary's source, and
+checks what each default does, that an entry's own fields are kept, and, in every
+class, that each such affliction is complete and that one a herb or a pipe cures
+names the mineral that goes with its herb. It also checks
 the seven that leave part of a focus's default out on purpose, and what an
-affliction with levels gets on top: how it's gained, lost and cured by level.
+affliction with levels gets on top: how it's gained, lost and cured by level,
+and by applying health for a fracture.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -57,6 +60,20 @@ local PLANTED = [[
     testlevels = { count = 0, herb = { eatcure = {'kelp', 'aurum'} } },
     testsiplevels = { count = 0, sip = { oncompleted = function() end } },
     testsmokelevels = { count = 0, smoke = { oncompleted = function() end } },
+    testpipe = { smoke = { smokecure = {'valerian', 'realgar'} } },
+    testpipelevels = { count = 0, smoke = { smokecure = {'elm', 'cinnabar'} } },
+    testownpipe = {
+      smoke = {
+        smokecure = {'elm', 'cinnabar'},
+        isadvisable = function() return 'own advisable' end,
+        oncompleted = function() return 'own smoked' end,
+        onstart = function() return 'own start' end,
+        empty = function() return 'own empty' end,
+      },
+    },
+    testpipedefence = { smoke = { def = true, smokecure = {'skullcap', 'malachite'} } },
+    testpipecheck = { smoke = { uncurable = true, smokecure = {'valerian', 'realgar'} } },
+    testfracture = { count = 0, sip = { actions = {"apply health to torso"} } },
     testdefence = { herb = { def = true, eatcure = {'kelp', 'aurum'} } },
 ]]
 local function plant(name, source)
@@ -291,6 +308,145 @@ do -- and for one with levels
   end
 end
 
+do -- and for one a pipe cures
+  local w = world.new({ patch = plant })
+  local svo = w.svo
+  local did = {}
+  local function spy(t, field, label)
+    local real = t[field]
+    t[field] = function(...) did[#did + 1] = label return real(...) end
+  end
+  local function took() local all = table.concat(did, " ") did = {} return all end
+  spy(svo, "lostbal_smoke", "balance")
+  spy(svo, "updateaffcount", "level")
+  spy(svo.sk, "valerian_smokepuff", "valerian")
+  spy(svo.sk, "elm_smokepuff", "elm")
+  spy(svo.empty, "smoke_valerian", "no-valerian")
+  spy(svo.empty, "smoke_elm", "no-elm")
+  for pipe, id in pairs({ valerian = 5678, elm = 1234 }) do
+    svo.pipes[pipe].id, svo.pipes[pipe].lit, svo.pipes[pipe].puffs = id, true, 5
+  end
+
+  for name, pipe in pairs({ testpipe = "valerian", testpipelevels = "elm" }) do
+    local smoke = svo.dict[name].smoke
+    eq(smoke.isadvisable(), false, name .. ": not worth smoking for without it")
+    svo.dict[name].aff.oncompleted()
+    eq(not not svo.affs[name], true, name .. ": gaining it tracks it")
+    eq(smoke.isadvisable(), true, name .. ": worth smoking for with it")
+    svo.pipes[pipe].puffs = 0
+    eq(smoke.isadvisable(), false, name .. ": not from an empty pipe of its own herb")
+    svo.pipes[pipe].puffs = 5
+    w.sent = {}
+    smoke.onstart()
+    eq(table.concat(w.sent, "; "), "smoke " .. svo.pipes[pipe].id, name .. ": it smokes its pipe")
+    took()
+    smoke.empty()
+    eq(took(), "no-" .. pipe .. " balance " .. pipe, name .. ": smoking for nothing says so, and takes balance and a puff")
+    smoke.oncompleted()
+    eq(took(), (name == "testpipelevels" and "level " or "") .. "balance " .. pipe,
+      name .. ": and so does a smoke that cures, telling scripts the level if it has one")
+  end
+  eq(svo.affs.testpipe, nil, "testpipe: smoking its pipe removes it")
+  eq(svo.affs.testpipelevels ~= nil, true, "testpipelevels: a smoke that leaves some keeps it")
+  svo.dict.testpipelevels.smoke.cured()
+  eq(svo.affs.testpipelevels, nil, "testpipelevels: and one that leaves none removes it")
+  eq(svo.dict.testpipelevels.count, 0, "testpipelevels: down to no level")
+  eq(took(), "balance elm", "testpipelevels: and takes balance and a puff")
+  svo.dict.testpipelevels.aff.oncompleted(2)
+  local refuse = svo.gmcp_refuse_remove
+  svo.gmcp_refuse_remove = function() return true end
+  svo.dict.testpipelevels.smoke.cured()
+  svo.gmcp_refuse_remove = refuse
+  eq(svo.affs.testpipelevels ~= nil and svo.dict.testpipelevels.count, 2,
+    "testpipelevels: but when GMCP still reports it, it keeps it and its level")
+  svo.rmaff("testpipelevels")
+  took()
+  eq(svo.dict.testpipe.smoke.cured, nil, "testpipe: one without levels isn't given cured")
+  svo.dict.testpipe.aff.oncompleted()
+  svo.dict.testpipe.gone.oncompleted()
+  eq(svo.affs.testpipe, nil, "testpipe: losing it removes it")
+  eq(took(), "", "testpipe: and takes nothing")
+
+  local own = svo.dict.testownpipe.smoke
+  eq(own.isadvisable(), "own advisable", "an entry's own smoke.isadvisable is kept")
+  eq(own.oncompleted(), "own smoked", "an entry's own smoke.oncompleted is kept")
+  eq(own.onstart(), "own start", "an entry's own smoke.onstart is kept")
+  eq(own.empty(), "own empty", "an entry's own smoke.empty is kept")
+  for _, name in ipairs({ "testpipedefence", "testpipecheck" }) do
+    eq(svo.dict[name].aff, nil, name .. ": gets no affliction")
+    eq(svo.dict[name].smoke.onstart, nil, name .. ": nor a default")
+  end
+end
+
+do -- two that say themselves when a pipe isn't worth smoking for them
+  local svo = world.new({}).svo
+  svo.pipes.valerian.id, svo.pipes.valerian.lit, svo.pipes.valerian.puffs = 1234, true, 5
+  local hellsight, slickness = svo.dict.hellsight, svo.dict.slickness
+  svo.addaffdict(hellsight)
+  eq(hellsight.smoke.isadvisable(), true, "hellsight: worth smoking for")
+  svo.addaffdict(svo.dict.inquisition)
+  eq(hellsight.smoke.isadvisable(), false, "hellsight: but not during an inquisition")
+  svo.addaffdict(slickness)
+  eq(slickness.smoke.isadvisable(), true, "slickness: worth smoking for")
+  svo.doaction(slickness.herb)
+  eq(slickness.smoke.isadvisable(), false, "slickness: but not with its herb on the way")
+end
+
+do -- and for a fracture
+  local w = world.new({ patch = plant })
+  local svo = w.svo
+  local entry, taken, emptied, told = svo.dict.testfracture, 0, 0, 0
+  local lostbal_sip, torso = svo.lostbal_sip, svo.empty.apply_health_torso
+  local updateaffcount = svo.updateaffcount
+  svo.updateaffcount = function(...) told = told + 1 return updateaffcount(...) end
+  svo.lostbal_sip = function(...) taken = taken + 1 return lostbal_sip(...) end
+  svo.empty.apply_health_torso = function() emptied = emptied + 1 return torso() end
+  svo.stats.hp, svo.conf.healthaffsabove = 70, 70
+  eq(entry.sip.isadvisable(), false, "testfracture: not worth applying health for without it")
+  entry.aff.oncompleted(2)
+  eq(entry.sip.isadvisable(), true, "testfracture: worth applying health for with it")
+  svo.stats.hp = 69
+  eq(entry.sip.isadvisable(), false, "testfracture: but not below healthaffsabove")
+  w.sent = {}
+  entry.sip.onstart()
+  eq(table.concat(w.sent, "; "), "apply health to torso", "testfracture: it applies health where the entry says")
+  told = 0
+  entry.sip.oncompleted()
+  eq(entry.count, 2, "testfracture: an application that leaves some leaves the level to GMCP")
+  eq(told, 1, "testfracture: and tells scripts the level")
+  eq(taken, 1, "testfracture: and takes sip balance")
+  entry.sip.noeffect()
+  eq(taken, 2, "testfracture: so does one with no effect")
+  eq(svo.affs.testfracture ~= nil, true, "testfracture: which keeps it")
+  entry.sip.empty()
+  eq(taken, 2, "testfracture: an unrecognised line takes nothing")
+  entry.sip.fizzled()
+  eq(taken, 3, "testfracture: a fizzled one takes sip balance")
+  eq(emptied, 1, "testfracture: and says the torso has no fracture")
+  entry.sip.cured()
+  eq(svo.affs.testfracture, nil, "testfracture: one that leaves none removes it")
+  eq(entry.count, 0, "testfracture: down to no level")
+  eq(taken, 4, "testfracture: and takes sip balance")
+  entry.aff.oncompleted(2)
+  local refuse = svo.gmcp_refuse_remove
+  svo.gmcp_refuse_remove = function() return true end
+  entry.sip.cured()
+  svo.gmcp_refuse_remove = refuse
+  eq(svo.affs.testfracture ~= nil and entry.count, 2, "testfracture: but when GMCP still reports it, it keeps it and its level")
+
+  for name, where in pairs({ skullfractures = "head", crackedribs = "torso", wristfractures = "arms", torntendons = "legs" }) do
+    local sip, said = svo.dict[name].sip, {}
+    for _, part in ipairs({ "head", "torso", "arms", "legs" }) do
+      svo.empty["apply_health_" .. part] = function() said[#said + 1] = part end
+    end
+    w.sent = {}
+    sip.onstart()
+    eq(table.concat(w.sent, "; "), "apply health to " .. where, name .. ": it applies health to its own place")
+    sip.fizzled()
+    eq(table.concat(said, " "), where, name .. ": and a fizzled one says that place has no fracture")
+  end
+end
+
 -- the counted ones that aren't levels, and the burns, which keep their own
 local NO_LEVELS = {
   ablaze = true, bleeding = true, paradox = true, unknownany = true, unknownmental = true, unknowncure = true,
@@ -300,7 +456,7 @@ local NO_LEVELS = {
 local CURES_ALL_LEVELS = { unweavingbody = true, unweavingmind = true, crescendo = true }
 for _, class in ipairs(classes) do
   local svo = world.new({ class = class }).svo
-  local seen, focuses, levels = 0, 0, 0
+  local seen, focuses, levels, pipes = 0, 0, 0, 0
   for name, entry in pairs(svo.dict) do
     if type(entry) == "table" and entry.aff and entry.count then
       local label = class .. ": " .. name
@@ -319,6 +475,19 @@ for _, class in ipairs(classes) do
           svo.rmaff(name)
         end
       end
+    end
+    local smoke = type(entry) == "table" and entry.smoke
+    if smoke and smoke.smokecure and not smoke.def and not smoke.uncurable then
+      pipes = pipes + 1
+      local label = class .. ": " .. name
+      for _, field in ipairs({ "isadvisable", "oncompleted", "onstart", "empty" }) do
+        eq(type(smoke[field]), "function", label .. "'s smoke." .. field)
+      end
+      eq(type(entry.aff and entry.aff.oncompleted), "function", label .. "'s aff.oncompleted")
+      eq(type(entry.gone and entry.gone.oncompleted), "function", label .. "'s gone.oncompleted")
+      local herb = smoke.smokecure[1]
+      eq(type(svo.empty["smoke_" .. herb]), "function", label .. "'s pipe, " .. herb .. ", has an empty-cure handler")
+      eq(svo.rift.herb_conversions[herb], smoke.smokecure[2], label .. "'s mineral goes with its herb")
     end
     local focus = type(entry) == "table" and entry.focus
     if focus then
@@ -347,6 +516,7 @@ for _, class in ipairs(classes) do
   end
   eq(seen >= 50, true, class .. ": the herb-cured afflictions are read, " .. seen)
   eq(focuses >= 20, true, class .. ": the focus-cured afflictions are read, " .. focuses)
+  eq(pipes, 9, class .. ": the pipe-cured afflictions are read")
   eq(levels, 15, class .. ": the afflictions with levels are read")
 end
 

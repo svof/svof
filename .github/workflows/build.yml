@@ -361,10 +361,11 @@ jobs:
         run: lua tools/test_gmcp_names.lua
 
       # Gate 1.9999913. What the dictionary fills in for an affliction that a
-      # herb or a focus cures: each default, on entries planted in the source,
+      # herb, a focus or a pipe cures: each default, on entries planted in the source,
       # an entry's own fields kept, and every class's entries complete, each
       # with the mineral that goes with its herb. Also what one with levels
-      # that a herb, a sip or a smoke cures gets. Runs the real loaders.
+      # that a herb, a sip or a smoke cures gets, and what a fracture, which
+      # applying health cures, gets. Runs the real loaders.
       - name: test affliction defaults
         run: lua tools/test_aff_defaults.lua
 
