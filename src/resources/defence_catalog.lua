@@ -205,14 +205,14 @@ return {
     rules = { "onenable", "own_code" },
     type = "tekura"
   } },
-  bedevil = { {
+  bedevilaura = { {
     classes = { "priest" },
     def = { "An aura of bedevilment has been established about your person." },
     gmcp = "bedevilaura",
+    nodef = true,
     off = { "The elemental aura surrounding you sputters and dies." },
     on = { "You manipulate the elements to lash at those who would do you harm.", "You are already protected by the bedeviling aura." },
-    rules = { "tracked" },
-    type = "zeal"
+    rules = { "tracked" }
   } },
   bind = { {
     classes = { "blademaster" },
@@ -766,10 +766,11 @@ return {
   evasion = { {
     classes = { "sentinel" },
     def = { "You are flying evasively." },
+    gmcp = "evasion",
+    nodef = true,
     off = { "You cease your aerial acrobatics.", "You are already not attempting to elude the prying eyes below." },
-    on = { "You must be in the air before you can begin evasive flying.", "You begin soaring erratically and frantically, attempting to avoid the eyes gazing up from below.", "You are already attempting to elude the prying eyes below." },
-    rules = { "tracked" },
-    type = "woodlore"
+    on = { "You begin soaring erratically and frantically, attempting to avoid the eyes gazing up from below.", "You are already attempting to elude the prying eyes below." },
+    rules = { "tracked" }
   } },
   extispicy = { {
     classes = { "alchemist" },
@@ -947,6 +948,7 @@ return {
     classes = { "infernal" },
     command = "fury on",
     def = { "Fury rages in your eyes." },
+    gmcp = "fury",
     off = { "You suddenly lose the fury in your eyes.", "You are already calm and not feeling any fury." },
     on = { "Your eyes rage with fury.", "You're already raged with fury!", "Too much fury in a day is unhealthy!" },
     type = "malignity"
@@ -954,6 +956,7 @@ return {
     classes = { "paladin" },
     command = "fury on",
     def = { "Fury rages in your eyes." },
+    gmcp = "fury",
     off = { "You suddenly lose the fury in your eyes.", "You are already calm and not feeling any fury." },
     on = { "Your eyes rage with fury.", "You're already raged with fury!", "Too much fury in a day is unhealthy!" },
     type = "valour"
@@ -961,6 +964,7 @@ return {
     classes = { "runewarden" },
     command = "fury on",
     def = { "Fury rages in your eyes." },
+    gmcp = "fury",
     off = { "You suddenly lose the fury in your eyes.", "You are already calm and not feeling any fury." },
     on = { "Your eyes rage with fury.", "You're already raged with fury!", "Too much fury in a day is unhealthy!" },
     type = "discipline"
@@ -968,6 +972,7 @@ return {
     classes = { "unnamable" },
     command = "fury on",
     def = { "Fury rages in your eyes." },
+    gmcp = "fury",
     off = { "You suddenly lose the fury in your eyes.", "You are already calm and not feeling any fury." },
     on = { "Your eyes rage with fury.", "You're already raged with fury!", "Too much fury in a day is unhealthy!" },
     type = "dominion"

@@ -2353,6 +2353,15 @@ function defences.edit_put(name)
   echo("\n")
 end
 
+-- whether the change saved under key to svof's own name is one svof can't use
+-- any more: it was saved as this class's, and svof has since stopped filing the
+-- defence under a class (edit_key), as it did with evasion. One saved for every
+-- class can be to another class's defence of the same name, so it isn't counted
+local function edit_stale(name, key)
+  local rec = svo.defs_data[name]
+  return rec ~= nil and key == class_key(me.class) and edit_key(rec) == 'all'
+end
+
 -- At systemstart, before anything is made from the records: puts this
 -- class's changes into play
 function defences.edits_start()
@@ -2361,16 +2370,26 @@ function defences.edits_start()
   if not conf.customdefinitions then return end
   for name in svo.defs_data:iter() do defences.edit_put(name) end
 
-  -- a change to a defence svof doesn't have any more. An item's defence
-  -- registers later
+  -- a change to a defence svof doesn't have any more, or a stale one with no
+  -- newer one saved. An item's defence registers later
   for _, key in ipairs({ 'all', class_key(me.class) }) do
     local names = {}
     for name in pairs(defences.edits[key] or {}) do
-      if not svo.defs_data[name] and not item_defences[name] then names[#names + 1] = name end
+      local unused
+      if svo.defs_data[name] then
+        unused = edit_stale(name, key) and not edit_of(name)
+      else
+        unused = not item_defences[name]
+      end
+      if unused then names[#names + 1] = name end
     end
     table.sort(names)
     for _, name in ipairs(names) do
-      svo.echofn("Svof doesn't have %s any more, so your change to it isn't used. ", name)
+      if svo.defs_data[name] then
+        svo.echofn("Svof's own %s isn't what it was when you changed it, so your change isn't used. ", name)
+      else
+        svo.echofn("Svof doesn't have %s any more, so your change to it isn't used. ", name)
+      end
       custom_link("(forget it)", string.format("svo.defences.edit_reset(%q, %q)", name, key),
         "Delete your change to " .. name, 'remove')
       echo("\n")
@@ -2775,7 +2794,16 @@ end
 function defences.edit_reset(name, key)
   if not defences.edits then defences.edits_load() end
   local here = svo.defs_data[name] and edit_key(svo.defs_data[name])
-  key = key or here
+  if not key then
+    key = here
+    -- with none in use or being made, look for a stale one. Showing the defence's
+    -- screen makes a draft, which has no change in it yet
+    local mine, d = class_key(me.class), defences.edit_drafts[name]
+    if edit_stale(name, mine) and not edit_of(name) and not (d and not draft_installed(name, d)) then
+      key = mine
+      defences.edit_drafts[name] = nil
+    end
+  end
   -- a change being made, and not installed, is thrown away
   local draft = key == here and defences.edit_drafts[name]
   local drafted = draft and not draft_installed(name, draft)
@@ -2864,6 +2892,7 @@ function defences.edits_menu()
   for _, c in ipairs(changes) do
     local here = svo.defs_data[c.name] ~= nil and edit_key(svo.defs_data[c.name]) == c.key
     local state = c.draft and "not installed"
+      or edit_stale(c.name, c.key) and "not used any more"
       or not here and "not for this class"
       or defences.edit_drafts[c.name] and not draft_installed(c.name, defences.edit_drafts[c.name]) and "changes not installed"
       or defences.own[c.name] and "in use"
