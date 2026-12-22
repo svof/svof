@@ -710,6 +710,36 @@ do
   eq(not w.svo.defc.evasion, true, "evasion: trying it on the ground doesn't count as having it")
 end
 
+-- which defences defup waits on: one that's down, unless something rules it out
+do
+  local w = world.new({ class = "Priest" })
+  local svo = w.svo
+  local rec = svo.defs_data.inspiration
+  svo.defdefup[svo.defs.mode] = { inspiration = true }
+  local function done(label, expected) eq(svo.sk.have_defup_defs(), expected, "defup, " .. label) end
+  done("a defence that's down: waits", false)
+  svo.dict.inspiration.physical.isadvisable = function() return false end
+  done("and one that can't go up for now", false)
+  svo.defc.inspiration = true
+  done("one that's up: done", true)
+  svo.defc.inspiration = false
+  svo.ignore.inspiration = true
+  done("one vignore has: done", true)
+  svo.ignore.inspiration = nil
+  svo.defc.dragonform = true
+  done("a class's, in dragonform: done", true)
+  svo.defc.dragonform = false
+  rec.nodef = true
+  done("a recognise-only one: done", true)
+  rec.nodef = nil
+  local skip
+  rec.specialskip = function() return skip end
+  skip = true
+  done("while its specialskip is true: done", true)
+  skip = false
+  done("and waits again once it isn't", false)
+end
+
 -- a change a Sentinel saved to evasion, when it was one of the class's defences
 do
   local w = world.new({ class = "Sentinel" })

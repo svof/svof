@@ -4111,10 +4111,9 @@ function svo.show_keepup()
 end
 
 -- whether defup has everything up: true, or false and the defences it still
--- waits on, highest priority first. It doesn't ask isadvisable, which says
--- "not now" and keeps defup waiting; a record's specialskip says "never" and
--- drops the defence from the wait, as do vignore, nodef, and a class defence
--- in dragonform. Called on the prompt, so it doesn't run many times.
+-- waits on. Defup doesn't wait on a defence while its record's specialskip is
+-- true, nor on one that vignore or nodef rules out, nor on a class defence in
+-- dragonform. One that isadvisable only holds back for now is still waited on.
 function sk.have_defup_defs()
   local waitingon = {}
   for def,deft in defs_data:iter() do
