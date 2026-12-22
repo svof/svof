@@ -47,8 +47,10 @@
 -- * check failure conditions and add them, ie salves fizzling off balance
 
 -- To add a defence:
--- * one that a single command raises needs only basicdef('<name>', "<command>") here. One
---   that waits for something more goes in the dict table, as def_defaults describes
+-- * one that a single command raises needs only basicdef('<name>', "<command>") here. svof
+--   raises it standing, with an arm free and not paralysed. One that can be raised
+--   otherwise, or that waits for something more, goes in the dict table, as def_defaults
+--   describes
 -- * add its lines to defs_data in 'Defences'
 
 
@@ -771,8 +773,9 @@ end
 --   needs = function() ... end   what else it has to wait for, such as another defence
 --   armless, paralysed, prone    true when it can be raised without free arms, while
 --                                paralysed, or lying down
---   its own oncompleted or onstart, or its own isadvisable, which then has to check
---   everything itself: that the defence is wanted, and all of the above
+--   its own oncompleted or onstart
+--   its own isadvisable, which then has to check everything itself: that the defence is
+--   wanted, that it can be raised, and what needs and those three would have said
 local function def_defaults(name, entry)
   local block = entry.physical
   if not block.isadvisable then
@@ -8115,7 +8118,6 @@ if not next(svo.dict) then
     cloak = {
       physical = {
         balanceful_act = true, def = true,
-  
         action = "touch cloak",
       },
       gone = {
@@ -9843,7 +9845,6 @@ if not next(svo.dict) then
     svo.dict.astralform = {
       physical = {
         balanceful_act = true, def = true,
-  
         action = 'astralform',
       }
     }
@@ -11714,7 +11715,7 @@ if not next(svo.dict) then
       gamename = 'devour',
       physical = {
         balanceful_act = true, def = true, armless = true,
-        needs = function() return not defc.dragonform and (defc.mouths and defc.tentacles) and bals.anathema end,
+        needs = function() return not defc.dragonform and defc.mouths and defc.tentacles and bals.anathema end,
         action = "unnamable devour",
       }
     }
