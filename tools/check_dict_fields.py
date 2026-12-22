@@ -90,6 +90,7 @@ FIELDS = {
     "serverpriobalance":  "the balance whose place serverside gets, for an affliction on several",
     "prompttag":          "its tag in the @affs prompt tag",
     "treecures":          "a random cure can cure it: AFFLICTION SHOW's NoRandomCure is No",
+    "rage":               "rage cures it, and its herb and focus wait while rage is due",
     "name":               "the entry's own name, usually filled in by dict_setup",
     "count":              "how many of this affliction are stacked",
     "description":        "free text, shown by vaff and friends",

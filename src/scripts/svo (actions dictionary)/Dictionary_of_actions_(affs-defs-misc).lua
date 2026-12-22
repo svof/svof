@@ -39,6 +39,8 @@
 --                         treecures = true, when AFFLICTION SHOW's NoRandomCure is No
 --     a focus             its focus block, unless that's marked disabled = true
 --     a herb              its herb block's eatcure
+--     rage                rage = true, which also makes svof use rage for it, and its
+--                         herb and focus wait while rage is due
 --   only the other cures (ginger, pear, smokes, salves, elixirs and writhing) have
 --   their lists in 'Empty cure handling'
 -- * add losing/curing it in 'Main trigger functions' and the appropriate triggers
@@ -540,15 +542,21 @@ end
 -- that leaves some of it, with GMCP giving the level left, and cured is for one
 -- that leaves none. svo.rmaff starts the count over. One that applying health
 -- cures, a fracture, needs only that and sip = { actions = {"apply health to <where>"} }
+-- One that rage cures too says rage = true. Where your class has rage, svof uses it for
+-- this one, its herb and its focus wait while rage is due, and a rage that cured nothing
+-- takes it off.
 local function aff_defaults(name, entry)
   local function default(block, field, value)
     entry[block] = entry[block] or {}
     if entry[block][field] == nil then entry[block][field] = value end
   end
+  local function rage_due()
+    return entry.rage and svo.dict.rage and svo.dict.rage.misc.isadvisable()
+  end
 
   if entry.focus then
     local function advisable()
-      return (affs[name] and not svo.doingaction(name)) or false
+      return (affs[name] and not svo.doingaction(name) and not rage_due()) or false
     end
     if entry.herb then default('herb', 'isadvisable', advisable) end
     if entry.focus.disabled then default('focus', 'isadvisable', function() return false end) end
@@ -569,7 +577,7 @@ local function aff_defaults(name, entry)
   end
 
   if entry.herb then
-    default('herb', 'isadvisable', function() return affs[name] or false end)
+    default('herb', 'isadvisable', function() return (affs[name] and not rage_due()) or false end)
     if has_levels(entry) then
       default('herb', 'oncompleted', function()
         svo.lostbal_herb()
@@ -1064,36 +1072,17 @@ if not next(svo.dict) then
     pacifism = {
       prompttag = "pac",
       treecures = true,
+      rage = true,
       gamename = 'pacified',
-      herb = {
-        isadvisable = function()
-          return (affs.pacifism and
-            not svo.doingaction('pacifism') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity')or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
-        eatcure = {'bellwort', 'cuprum'},
-      },
-      focus = {
-        isadvisable = function()
-          return (affs.pacifism and
-            not svo.doingaction('pacifism') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity')or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
-      },
+      herb = { eatcure = {'bellwort', 'cuprum'} },
+      focus = {},
     },
     peace = {
       prompttag = "pea",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.peace and
-            not svo.doingaction('peace') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
-        eatcure = {'bellwort', 'cuprum'},
-      },
+      rage = true,
+      herb = { eatcure = {'bellwort', 'cuprum'} },
       focus = {
-        isadvisable = function()
-          return (affs.peace and
-            not svo.doingaction('peace') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
         oncompleted = function()
           svo.rmaff('peace')
           svo.lostbal_focus()
@@ -1103,19 +1092,10 @@ if not next(svo.dict) then
     inlove = {
       prompttag = "love",
       treecures = true,
+      rage = true,
       gamename = 'lovers',
-      herb = {
-        isadvisable = function()
-          return (affs.inlove and
-            not svo.doingaction('inlove') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
-        eatcure = {'bellwort', 'cuprum'},
-      },
+      herb = { eatcure = {'bellwort', 'cuprum'} },
       focus = {
-        isadvisable = function()
-          return (affs.inlove and
-            not svo.doingaction('inlove') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
         oncompleted = function()
           svo.rmaff('inlove')
           svo.lostbal_focus()
@@ -1318,34 +1298,19 @@ if not next(svo.dict) then
     justice = {
       prompttag = "just",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.justice and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
-        eatcure = {'bellwort', 'cuprum'},
-      },
+      rage = true,
+      herb = { eatcure = {'bellwort', 'cuprum'} },
     },
     pyre = {
       prompttag = "pyre",
       count = 0,
-      herb = {
-        isadvisable = function()
-          return (affs.pyre and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity') or 
-          svo.haveskillset('valour') or svo.haveskillset('dominion')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
-        eatcure = {'bellwort', 'cuprum'},
-      },
+      herb = { eatcure = {'bellwort', 'cuprum'} },
     },
     generosity = {
       prompttag = "gen",
       treecures = true,
-      herb = {
-        isadvisable = function()
-          return (affs.generosity and
-            not svo.doingaction('generosity') and (not (svo.haveskillset('discipline') or svo.haveskillset('malignity')or svo.haveskillset('valour')) or not svo.dict.rage.misc.isadvisable())) or false
-        end,
-        eatcure = {'bellwort', 'cuprum'},
-      },
+      rage = true,
+      herb = { eatcure = {'bellwort', 'cuprum'} },
     },
     weakness = {
       prompttag = "wea",
@@ -10183,12 +10148,22 @@ if not next(svo.dict) then
   end
   
   if svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')  then
+    -- read once, as the dictionary is built, so an entry added later isn't in it
+    local rage_cures = {}
+    for name, entry in pairs(svo.dict) do
+      if entry.rage then rage_cures[#rage_cures+1] = name end
+    end
+    local function have_rage_cure()
+      for _, name in ipairs(rage_cures) do
+        if affs[name] then return true end
+      end
+    end
     svo.dict.rage = {
       misc = {
         uncurable = true,
   
         isadvisable = function()
-          if not (conf.rage and bals.rage and (affs.inlove or affs.justice or affs.generosity or affs.pacifism or affs.peace or affs.pyre) and not defc.dragonform and svo.can_usemana()) then return false end
+          if not (conf.rage and bals.rage and have_rage_cure() and not defc.dragonform and svo.can_usemana()) then return false end
   
           for name, func in pairs(svo.rage) do
             if not me.disabledragefunc[name] then
@@ -10201,7 +10176,7 @@ if not next(svo.dict) then
         oncompleted = function() svo.lostbal_rage() end,
   
         empty = function()
-          svo.rmaff{'inlove', 'justice', 'generosity', 'pacifism', 'peace'}
+          svo.rmaff(rage_cures)
           svo.lostbal_rage()
         end,
   
