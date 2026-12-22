@@ -14,7 +14,8 @@ salve's first command is the one it sends, and what svof rules out when it cures
 nothing is for that salve and place. It also checks the afflictions that wait for
 another to be cured before their salve, the seven that leave part of a focus's
 default out on purpose, and what an affliction with levels gets on top: how it's
-gained, lost and cured by level, and by applying health for a fracture.
+gained, lost and cured by level, and by applying health for a fracture. For what
+rage cures, it checks when rage is used, and that the herb and focus wait for it.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -740,11 +741,14 @@ for class, rages in pairs({ Infernal = true, Paladin = true, Runewarden = true, 
     -- nor when it can't fire, and then the herb doesn't wait on it
     svo.addaffdict(svo.dict.peace)
     local can_usemana = svo.can_usemana
-    for _, off in ipairs({ "conf.rage", "bals.rage", "defc.dragonform", "can_usemana" }) do
-      if off == "conf.rage" then svo.conf.rage = false
-      elseif off == "bals.rage" then svo.bals.rage = false
-      elseif off == "defc.dragonform" then svo.defc.dragonform = true
-      else svo.can_usemana = function() return false end end
+    for _, case in ipairs({
+      { "conf.rage", function() svo.conf.rage = false end },
+      { "bals.rage", function() svo.bals.rage = false end },
+      { "defc.dragonform", function() svo.defc.dragonform = true end },
+      { "can_usemana", function() svo.can_usemana = function() return false end end },
+    }) do
+      local off, set = case[1], case[2]
+      set()
       eq(svo.dict.rage.misc.isadvisable(), false, class .. ": no rage with " .. off .. " against it")
       eq(svo.dict.peace.herb.isadvisable(), true, class .. ": bellwort for peace with " .. off .. " against rage")
       svo.conf.rage, svo.bals.rage, svo.defc.dragonform, svo.can_usemana = true, true, false, can_usemana

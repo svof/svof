@@ -39,7 +39,8 @@
 --                         treecures = true, when AFFLICTION SHOW's NoRandomCure is No
 --     a focus             its focus block, unless that's marked disabled = true
 --     a herb              its herb block's eatcure
---     rage                rage = true, which also has its herb and focus wait for rage
+--     rage                rage = true, which also makes svof use rage for it, and its
+--                         herb and focus wait while rage is due
 --   only the other cures (ginger, pear, smokes, salves, elixirs and writhing) have
 --   their lists in 'Empty cure handling'
 -- * add losing/curing it in 'Main trigger functions' and the appropriate triggers
@@ -541,8 +542,9 @@ end
 -- that leaves some of it, with GMCP giving the level left, and cured is for one
 -- that leaves none. svo.rmaff starts the count over. One that applying health
 -- cures, a fracture, needs only that and sip = { actions = {"apply health to <where>"} }
--- One that rage cures too says rage = true. Where your class has rage, its herb
--- and its focus wait while rage is due.
+-- One that rage cures too says rage = true. Where your class has rage, svof uses it for
+-- this one, its herb and its focus wait while rage is due, and a rage that cured nothing
+-- takes it off.
 local function aff_defaults(name, entry)
   local function default(block, field, value)
     entry[block] = entry[block] or {}
@@ -10147,6 +10149,7 @@ if not next(svo.dict) then
   end
   
   if svo.haveskillset('discipline') or svo.haveskillset('malignity') or svo.haveskillset('valour') or svo.haveskillset('dominion')  then
+    -- read once, as the dictionary is built, so an entry added later isn't in it
     local rage_cures = {}
     for name, entry in pairs(svo.dict) do
       if entry.rage then rage_cures[#rage_cures+1] = name end
