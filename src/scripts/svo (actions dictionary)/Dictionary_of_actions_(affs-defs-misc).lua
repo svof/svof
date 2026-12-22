@@ -46,6 +46,13 @@
 --   'Simple aff trigger functions' BELOW the generated loop, which overwrites it
 -- * check failure conditions and add them, ie salves fizzling off balance
 
+-- To add a defence:
+-- * one that a single command raises needs only basicdef('<name>', "<command>") here. svof
+--   raises it standing, with an arm free and not paralysed. One that can be raised
+--   otherwise, or that waits for something more, goes in the dict table, as def_defaults
+--   describes
+-- * add its lines to defs_data in 'Defences'
+
 
 svo = svo or {}; svo.loader = svo.loader or {}
 svo.loader.dict = function()
@@ -757,6 +764,38 @@ local function aff_defaults(name, entry)
 
   default('aff', 'oncompleted', function() svo.addaffdict(svo.dict[name]) end)
   default('gone', 'oncompleted', function() svo.rmaff(name) end)
+end
+
+-- A defence svof raises with a command says no more than that:
+--   physical = { balanceful_act = true, def = true, action = "<command>" }
+-- with balanceless_act when raising it takes no balance. def_defaults fills in the rest
+-- of the block, so an entry writes only what it does differently:
+--   needs = function() ... end   what else it has to wait for, such as another defence
+--   armless, paralysed, prone    true when it can be raised without free arms, while
+--                                paralysed, or lying down
+--   its own oncompleted or onstart
+--   its own isadvisable, which then has to check everything itself: that the defence is
+--   wanted, that it can be raised, and what needs and those three would have said
+local function def_defaults(name, entry)
+  local block = entry.physical
+  if not block.isadvisable then
+    block.isadvisable = function()
+      return (not defc[name]
+        and ((sys.deffing and defdefup[defs.mode][name]) or (conf.keepup and defkeepup[defs.mode][name]))
+        and not codepaste.balanceful_defs_codepaste()
+        and (block.armless or sys.canoutr)
+        and (block.paralysed or not affs.paralysis)
+        and (block.prone or not affs.prone)
+        and (not block.needs or block.needs())) and true or false
+    end
+  end
+  if not block.oncompleted then
+    block.oncompleted = function() defences.got(name) end
+  end
+  if not block.onstart then
+    local command = block.action
+    block.onstart = function() send(command, conf.commandecho) end
+  end
 end
 
 --[[ dict is to NEVER be iterated over fully by prompt checks; so isadvisable functions can
@@ -7349,16 +7388,11 @@ if not next(svo.dict) then
         empty = function() defences.got('deathsight') end
       },
       physical = {
-        balanceless_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.deathsight and conf.deathsight and svo.can_usemana() and not svo.doingaction('deathsight') and ((sys.deffing and defdefup[defs.mode].deathsight) or (conf.keepup and defkeepup[defs.mode].deathsight)) and not codepaste.balanceful_defs_codepaste()) or false
+        balanceless_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function()
+          return conf.deathsight and svo.can_usemana() and not svo.doingaction('deathsight')
         end,
-  
-        oncompleted = function() defences.got('deathsight') end,
-  
         action = 'deathsight',
-        onstart = function() send('deathsight', conf.commandecho) end
       },
     },
     thirdeye = {
@@ -7804,14 +7838,8 @@ if not next(svo.dict) then
     breath = {
       gamename = 'heldbreath',
       physical = {
-        balanceless_act = true, def = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].breath and not defc.breath) or (conf.keepup and defkeepup[defs.mode].breath and not defc.breath)) and not svo.doingaction('breath') and not codepaste.balanceful_defs_codepaste() and not affs.aeon and not affs.asthma) or false
-        end,
-  
-        oncompleted = function() defences.got('breath') end,
-  
+        balanceless_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return not svo.doingaction('breath') and not affs.aeon and not affs.asthma end,
         action = "hold breath",
         onstart = function()
           if conf.gagbreath and not sys.sync then
@@ -7827,11 +7855,8 @@ if not next(svo.dict) then
     dragonform = {
       physical = {
         unpauselater = false,
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].dragonform and not defc.dragonform) or (conf.keepup and defkeepup[defs.mode].dragonform and not defc.dragonform)) and not svo.doingaction('waitingfordragonform') and not codepaste.balanceful_defs_codepaste()) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return not svo.doingaction('waitingfordragonform') end,
   
         oncompleted = function()
           svo.doaction(svo.dict.waitingfordragonform.waitingfor)
@@ -7921,10 +7946,9 @@ if not next(svo.dict) then
     },
     dragonbreath = {
       physical = {
-        balanceless_act = true, def = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].dragonbreath and not defc.dragonbreath) or (conf.keepup and defkeepup[defs.mode].dragonbreath and not defc.dragonbreath)) and not codepaste.balanceful_defs_codepaste() and not svo.doingaction('dragonbreath') and not svo.doingaction('waitingfordragonbreath') and defc.dragonform and not svo.dict.dragonbreath.blocked and not affs.paralysis and not affs.prone) or false
+        balanceless_act = true, def = true, armless = true,
+        needs = function()
+          return not svo.doingaction('dragonbreath') and not svo.doingaction('waitingfordragonbreath') and defc.dragonform and not svo.dict.dragonbreath.blocked
         end,
   
         oncompleted = function (def)
@@ -7962,16 +7986,9 @@ if not next(svo.dict) then
     },
     dragonarmour = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].dragonarmour and not defc.dragonarmour) or (conf.keepup and defkeepup[defs.mode].dragonarmour and not defc.dragonarmour)) and not codepaste.balanceful_defs_codepaste() and defc.dragonform) or false
-        end,
-  
-        oncompleted = function() defences.got('dragonarmour') end,
-  
+        balanceful_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.dragonform end,
         action = "dragonarmour on",
-        onstart = function() send('dragonarmour on', conf.commandecho) end
       },
       gone = {
         oncompleted = function() defences.lost('dragonarmour') end
@@ -8070,14 +8087,10 @@ if not next(svo.dict) then
     },
     meditate = {
       physical = {
-        balanceless_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].meditate and not defc.meditate) or (conf.keepup and defkeepup[defs.mode].meditate and not defc.meditate)) and not codepaste.balanceful_defs_codepaste() and not svo.doingaction'meditate' and (stats.currentwillpower < stats.maxwillpower or stats.currentmana < stats.maxmana)) or false
+        balanceless_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function()
+          return not svo.doingaction('meditate') and (stats.currentwillpower < stats.maxwillpower or stats.currentmana < stats.maxmana)
         end,
-  
-        oncompleted = function() defences.got('meditate') end,
-  
         actions = {'med', 'meditate'},
         onstart = function() send('meditate', conf.commandecho) end
       }
@@ -8085,11 +8098,7 @@ if not next(svo.dict) then
   
     mindseye = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.mindseye and ((sys.deffing and defdefup[defs.mode].mindseye) or (conf.keepup and defkeepup[defs.mode].mindseye)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone) or false
-        end,
+        balanceful_act = true, def = true, armless = true,
   
         oncompleted = function()
           -- reclassifying blindness and deafness is mindseye's ongot, on its record
@@ -8097,35 +8106,19 @@ if not next(svo.dict) then
         end,
   
         action = "touch mindseye",
-        onstart = function() send('touch mindseye', conf.commandecho) end
       }
     },
     metawake = {
       physical = {
-        balanceless_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.metawake and ((sys.deffing and defdefup[defs.mode].metawake) or (conf.keepup and defkeepup[defs.mode].metawake)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not svo.doingaction'metawake' and not affs.lullaby) or false
-        end,
-  
-        oncompleted = function() defences.got('metawake') end,
-  
+        balanceless_act = true, def = true, paralysed = true, prone = true,
+        needs = function() return not svo.doingaction('metawake') and not affs.lullaby end,
         action = "metawake on",
-        onstart = function() send('metawake on', conf.commandecho) end
       }
     },
     cloak = {
       physical = {
         balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.cloak and ((sys.deffing and defdefup[defs.mode].cloak) or (conf.keepup and defkeepup[defs.mode].cloak)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone) or false
-        end,
-  
-        oncompleted = function() defences.got('cloak') end,
-  
         action = "touch cloak",
-        onstart = function() send('touch cloak', conf.commandecho) end
       },
       gone = {
         oncompleted = function()
@@ -8138,36 +8131,19 @@ if not next(svo.dict) then
   
     nightsight = {
       physical = {
-        balanceless_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.nightsight and
-            ((sys.deffing and defdefup[defs.mode].nightsight) or (conf.keepup and defkeepup[defs.mode].nightsight)) and
-            not codepaste.balanceful_defs_codepaste() and
-            sys.canoutr and
-            not affs.prone and
-            not svo.doingaction'nightsight') or false
-        end,
-
-        oncompleted = function() defences.got('nightsight') end,
+        balanceless_act = true, def = true, paralysed = true,
+        needs = function() return not svo.doingaction('nightsight') end,
 
         -- a general defence, not a Metamorphosis one (DEFENCE SHOW,
         -- Profession: No), so no class needs a form for it. svof used to morph
         -- a Metamorphosis class into one first, and wait on a morph that could
         -- fail, so it never sent this
         action = "nightsight on",
-        onstart = function()
-          send("nightsight on", conf.commandecho)
-        end
       },
     },
     shield = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].shield and not defc.shield) or (conf.keepup and defkeepup[defs.mode].shield and not defc.shield)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not (affs.mangledleftarm and affs.mangledrightarm) and not affs.prone) or false
-        end,
+        balanceful_act = true, def = true, paralysed = true,
   
         oncompleted = function()
           defences.got('shield')
@@ -8524,16 +8500,9 @@ if not next(svo.dict) then
   if svo.haveskillset('necromancy') then
     svo.dict.lifevision = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.lifevision and ((sys.deffing and defdefup[defs.mode].lifevision) or (conf.keepup and defkeepup[defs.mode].lifevision)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.prone and stats.currentmana >= 600) or false
-        end,
-  
-        oncompleted = function() defences.got('lifevision') end,
-  
+        balanceful_act = true, def = true, paralysed = true,
+        needs = function() return stats.currentmana >= 600 end,
         action = 'lifevision',
-        onstart = function() send('lifevision', conf.commandecho) end
       }
     }
   end
@@ -8542,11 +8511,8 @@ if not next(svo.dict) then
   if svo.haveskillset('zeal') then
     svo.dict.frostblessing = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.frostblessing and ((sys.deffing and defdefup[defs.mode].frostblessing) or (conf.keepup and defkeepup[defs.mode].frostblessing)) and not codepaste.balanceful_defs_codepaste() and not affs.prone and bals.prayer == true and stats.currentmana >= 750) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true,
+        needs = function() return bals.prayer == true and stats.currentmana >= 750 end,
   
         oncompleted = function() 
           if conf.benediction then 
@@ -8569,11 +8535,8 @@ if not next(svo.dict) then
     }
     svo.dict.willpowerblessing = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.willpowerblessing and ((sys.deffing and defdefup[defs.mode].willpowerblessing) or (conf.keepup and defkeepup[defs.mode].willpowerblessing)) and not codepaste.balanceful_defs_codepaste() and not affs.prone and bals.prayer == true and stats.currentmana >= 750) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true,
+        needs = function() return bals.prayer == true and stats.currentmana >= 750 end,
   
         oncompleted = function() 
           if conf.benediction then 
@@ -8596,11 +8559,8 @@ if not next(svo.dict) then
     }
     svo.dict.thermalblessing = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.thermalblessing and ((sys.deffing and defdefup[defs.mode].thermalblessing) or (conf.keepup and defkeepup[defs.mode].thermalblessing)) and not codepaste.balanceful_defs_codepaste() and not affs.prone and bals.prayer == true and stats.currentmana >= 750) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true,
+        needs = function() return bals.prayer == true and stats.currentmana >= 750 end,
   
         oncompleted = function() 
           if conf.benediction then 
@@ -8623,11 +8583,8 @@ if not next(svo.dict) then
     }
     svo.dict.earthblessing = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.earthblessing and ((sys.deffing and defdefup[defs.mode].earthblessing) or (conf.keepup and defkeepup[defs.mode].earthblessing)) and not codepaste.balanceful_defs_codepaste() and not affs.prone and bals.prayer == true and stats.currentmana >= 750) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true,
+        needs = function() return bals.prayer == true and stats.currentmana >= 750 end,
   
         oncompleted = function() 
           if conf.benediction then 
@@ -8650,11 +8607,8 @@ if not next(svo.dict) then
     }
     svo.dict.enduranceblessing = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.enduranceblessing and ((sys.deffing and defdefup[defs.mode].enduranceblessing) or (conf.keepup and defkeepup[defs.mode].enduranceblessing)) and not codepaste.balanceful_defs_codepaste() and not affs.prone and bals.prayer == true and stats.currentmana >= 750) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true,
+        needs = function() return bals.prayer == true and stats.currentmana >= 750 end,
   
         oncompleted = function() 
           if conf.benediction then 
@@ -8681,12 +8635,9 @@ if not next(svo.dict) then
       physical = {
         unpauselater = false,
         balanceful_act = true, -- it is balanceless, but this causes it to be bundled with a balanceful action - not desired
-        def = true,
+        def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return not svo.doingaction('waitingformace') end,
         undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].mace and not defc.mace) or (conf.keepup and defkeepup[defs.mode].mace and not defc.mace)) and not svo.doingaction('waitingformace') and not codepaste.balanceful_defs_codepaste()) or false
-        end,
   
         oncompleted = function()
           svo.doaction(svo.dict.waitingformace.waitingfor)
@@ -8767,58 +8718,29 @@ if not next(svo.dict) then
     }
     svo.dict.summon = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.summon and ((sys.deffing and defdefup[defs.mode].summon) or (conf.keepup and defkeepup[defs.mode].summon)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone) or false
-        end,
-  
-        oncompleted = function() defences.got('summon') end,
-  
+        balanceful_act = true, def = true, undeffable = true, armless = true,
         action = "angel summon",
-        onstart = function() send('angel summon', conf.commandecho) end
       }
     }
     svo.dict.empathy = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.empathy and ((sys.deffing and defdefup[defs.mode].empathy) or (conf.keepup and defkeepup[defs.mode].empathy)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and defc.summon) or false
-        end,
-  
-        oncompleted = function() defences.got('empathy') end,
-  
+        balanceful_act = true, def = true, undeffable = true, armless = true,
+        needs = function() return defc.summon end,
         action = "angel empathy on",
-        onstart = function() send('angel empathy on', conf.commandecho) end
       }
     }
     svo.dict.watch = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.watch and ((sys.deffing and defdefup[defs.mode].watch) or (conf.keepup and defkeepup[defs.mode].watch)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and defc.summon) or false
-        end,
-  
-        oncompleted = function() defences.got('watch') end,
-  
+        balanceful_act = true, def = true, undeffable = true, armless = true,
+        needs = function() return defc.summon end,
         action = "angel watch on",
-        onstart = function() send('angel watch on', conf.commandecho) end
       }
     }
     svo.dict.care = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.care and ((sys.deffing and defdefup[defs.mode].care) or (conf.keepup and defkeepup[defs.mode].care)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and defc.summon) or false
-        end,
-  
-        oncompleted = function() defences.got('care') end,
-  
+        balanceful_act = true, def = true, undeffable = true, armless = true,
+        needs = function() return defc.summon end,
         action = "angel care on",
-        onstart = function() send('angel care on', conf.commandecho) end
       }
     }
   end
@@ -9923,17 +9845,7 @@ if not next(svo.dict) then
     svo.dict.astralform = {
       physical = {
         balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.astralform and ((sys.deffing and defdefup[defs.mode].astralform) or (conf.keepup and defkeepup[defs.mode].astralform)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone) or false
-        end,
-  
-        oncompleted = function()
-          defences.got('astralform')
-        end,
-  
         action = 'astralform',
-        onstart = function() send('astralform', conf.commandecho) end
       }
     }
   end
@@ -10065,11 +9977,8 @@ if not next(svo.dict) then
     }
     svo.dict.boundair = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((((sys.deffing and defdefup[defs.mode].boundair and not defc.boundair) or (conf.keepup and defkeepup[defs.mode].boundair and not defc.boundair))) or (conf.keepup and defkeepup[defs.mode].boundair and not defc.boundair)) and not codepaste.balanceful_defs_codepaste() and defc.air) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.air end,
   
         oncompleted = function()
           defences.got('boundair')
@@ -10079,7 +9988,6 @@ if not next(svo.dict) then
         end,
   
         action = "bind air",
-        onstart = function() send('bind air', conf.commandecho) end
       },
       gone = {
         oncompleted = function()
@@ -10090,11 +9998,8 @@ if not next(svo.dict) then
     }
     svo.dict.boundwater = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((((sys.deffing and defdefup[defs.mode].boundwater and not defc.boundwater) or (conf.keepup and defkeepup[defs.mode].boundwater and not defc.boundwater))) or (conf.keepup and defkeepup[defs.mode].boundwater and not defc.boundwater)) and not codepaste.balanceful_defs_codepaste() and defc.water) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.water end,
   
         oncompleted = function()
           defences.got('boundwater')
@@ -10104,7 +10009,6 @@ if not next(svo.dict) then
         end,
   
         action = "bind water",
-        onstart = function() send('bind water', conf.commandecho) end
       },
       gone = {
         oncompleted = function()
@@ -10116,11 +10020,8 @@ if not next(svo.dict) then
     if not svo.haveskillset('weatherweaving') then
       svo.dict.boundfire = {
         physical = {
-          balanceful_act = true, def = true, undeffable = true,
-  
-          isadvisable = function()
-            return (((((sys.deffing and defdefup[defs.mode].boundfire and not defc.boundfire) or (conf.keepup and defkeepup[defs.mode].boundfire and not defc.boundfire))) or (conf.keepup and defkeepup[defs.mode].boundfire and not defc.boundfire)) and not codepaste.balanceful_defs_codepaste() and defc.fire) or false
-          end,
+          balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+          needs = function() return defc.fire end,
   
           oncompleted = function()
             defences.got('boundfire')
@@ -10130,9 +10031,6 @@ if not next(svo.dict) then
           end,
   
           action = "bind fire",
-          onstart = function()
-            send("bind fire", conf.commandecho)
-          end
         },
         gone = {
           oncompleted = function()
@@ -10144,11 +10042,8 @@ if not next(svo.dict) then
     end
     svo.dict.boundearth = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((((sys.deffing and defdefup[defs.mode].boundearth and not defc.boundearth) or (conf.keepup and defkeepup[defs.mode].boundearth and not defc.boundearth))) or (conf.keepup and defkeepup[defs.mode].boundearth and not defc.boundearth)) and not codepaste.balanceful_defs_codepaste() and defc.earth) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.earth end,
   
         oncompleted = function()
           defences.got('boundearth')
@@ -10158,7 +10053,6 @@ if not next(svo.dict) then
         end,
   
         action = "bind earth",
-        onstart = function() send('bind earth', conf.commandecho) end
       },
       gone = {
         oncompleted = function()
@@ -10169,25 +10063,17 @@ if not next(svo.dict) then
     }
     svo.dict.fortifyall = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((((sys.deffing and defdefup[defs.mode].fortifyall and not defc.fortifyall) or (conf.keepup and defkeepup[defs.mode].fortifyall and not defc.fortifyall))) or (conf.keepup and defkeepup[defs.mode].fortifyall and not defc.fortifyall)) and not codepaste.balanceful_defs_codepaste() and stats.currentmana >= 600 and defc.air and defc.earth and defc.water and (svo.haveskillset('weatherweaving') or defc.fire)) or false
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function()
+          return stats.currentmana >= 600 and defc.air and defc.earth and defc.water and (svo.haveskillset('weatherweaving') or defc.fire)
         end,
-  
-        oncompleted = function() defences.got('fortifyall') end,
-  
         action = "fortify all",
-        onstart = function() send('fortify all', conf.commandecho) end
       }
     }
     svo.dict.fortifiedair = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((((sys.deffing and defdefup[defs.mode].fortifiedair and not defc.fortifiedair) or (conf.keepup and defkeepup[defs.mode].fortifiedair and not defc.fortifiedair))) or (conf.keepup and defkeepup[defs.mode].fortifiedair and not defc.fortifiedair)) and not codepaste.balanceful_defs_codepaste() and defc.air) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.air end,
   
         oncompleted = function()
           defences.got('fortifiedair')
@@ -10197,7 +10083,6 @@ if not next(svo.dict) then
         end,
   
         action = "fortify air",
-        onstart = function() send('fortify air', conf.commandecho) end
       },
       gone = {
         oncompleted = function()
@@ -10208,11 +10093,8 @@ if not next(svo.dict) then
     }
     svo.dict.fortifiedwater = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((((sys.deffing and defdefup[defs.mode].fortifiedwater and not defc.fortifiedwater) or (conf.keepup and defkeepup[defs.mode].fortifiedwater and not defc.fortifiedwater))) or (conf.keepup and defkeepup[defs.mode].fortifiedwater and not defc.fortifiedwater)) and not codepaste.balanceful_defs_codepaste() and defc.water) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.water end,
   
         oncompleted = function()
           defences.got('fortifiedwater')
@@ -10222,7 +10104,6 @@ if not next(svo.dict) then
         end,
   
         action = "fortify water",
-        onstart = function() send('fortify water', conf.commandecho) end
       },
       gone = {
         oncompleted = function()
@@ -10234,11 +10115,8 @@ if not next(svo.dict) then
     if not svo.haveskillset('weatherweaving') then
       svo.dict.fortifiedfire = {
         physical = {
-          balanceful_act = true, def = true, undeffable = true,
-  
-          isadvisable = function()
-            return (((((sys.deffing and defdefup[defs.mode].fortifiedfire and not defc.fortifiedfire) or (conf.keepup and defkeepup[defs.mode].fortifiedfire and not defc.fortifiedfire))) or (conf.keepup and defkeepup[defs.mode].fortifiedfire and not defc.fortifiedfire)) and not codepaste.balanceful_defs_codepaste() and defc.fire) or false
-          end,
+          balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+          needs = function() return defc.fire end,
   
           oncompleted = function()
             defences.got('fortifiedfire')
@@ -10248,9 +10126,6 @@ if not next(svo.dict) then
           end,
   
           action = "fortify fire",
-          onstart = function()
-            send("fortify fire", conf.commandecho)
-          end
         },
         gone = {
           oncompleted = function()
@@ -10262,11 +10137,8 @@ if not next(svo.dict) then
     end
     svo.dict.fortifiedearth = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((((sys.deffing and defdefup[defs.mode].fortifiedearth and not defc.fortifiedearth) or (conf.keepup and defkeepup[defs.mode].fortifiedearth and not defc.fortifiedearth))) or (conf.keepup and defkeepup[defs.mode].fortifiedearth and not defc.fortifiedearth)) and not codepaste.balanceful_defs_codepaste() and defc.earth) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.earth end,
   
         oncompleted = function()
           defences.got('fortifiedearth')
@@ -10276,7 +10148,6 @@ if not next(svo.dict) then
         end,
   
         action = "fortify earth",
-        onstart = function() send('fortify earth', conf.commandecho) end
       },
       gone = {
         oncompleted = function()
@@ -10290,72 +10161,37 @@ if not next(svo.dict) then
   if svo.haveskillset('elementalism') then
     svo.dict.waterweird = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-         return (not defc.waterweird and ((sys.deffing and defdefup[defs.mode].waterweird) or (conf.keepup and defkeepup[defs.mode].waterweird)) and not codepaste.balanceful_defs_codepaste() and defc.water) or false
-        end,
-  
-        oncompleted = function() defences.got('waterweird') end,
-  
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.water end,
         action = "cast waterweird at me",
-        onstart = function() send('cast waterweird at me', conf.commandecho) end
       }
     }
     svo.dict.chargeshield = {
       physical = {
         balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.chargeshield and ((sys.deffing and defdefup[defs.mode].chargeshield) or (conf.keepup and defkeepup[defs.mode].chargeshield)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone and defc.air) or false
-        end,
-  
-        oncompleted = function() defences.got('chargeshield') end,
-  
+        needs = function() return defc.air end,
         action = "cast chargeshield at me",
-        onstart = function() send('cast chargeshield at me', conf.commandecho) end
       }
     }
     svo.dict.stonefist = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-         return (not defc.stonefist and ((sys.deffing and defdefup[defs.mode].stonefist) or (conf.keepup and defkeepup[defs.mode].stonefist)) and not codepaste.balanceful_defs_codepaste() and defc.earth) or false
-        end,
-  
-        oncompleted = function() defences.got('stonefist') end,
-  
+        balanceful_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.earth end,
         action = "cast stonefist",
-        onstart = function() send('cast stonefist', conf.commandecho) end
       }
     }
     svo.dict.stoneskin = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-         return (not defc.stoneskin and ((sys.deffing and defdefup[defs.mode].stoneskin) or (conf.keepup and defkeepup[defs.mode].stoneskin)) and not codepaste.balanceful_defs_codepaste() and defc.earth) or false
-        end,
-  
-        oncompleted = function() defences.got('stoneskin') end,
-  
+        balanceful_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.earth end,
         action = "cast stoneskin",
-        onstart = function() send('cast stoneskin', conf.commandecho) end
       }
     }
     svo.dict.diamondskin = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-         return (not defc.diamondskin and ((sys.deffing and defdefup[defs.mode].diamondskin) or (conf.keepup and defkeepup[defs.mode].diamondskin)) and not codepaste.balanceful_defs_codepaste() and defc.earth and defc.water and defc.fire) or false
-        end,
-  
-        oncompleted = function() defences.got('diamondskin') end,
-  
+        balanceful_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.earth and defc.water and defc.fire end,
         action = "cast diamondskin",
-        onstart = function() send('cast diamondskin', conf.commandecho) end
       }
     }
   end
@@ -10363,16 +10199,9 @@ if not next(svo.dict) then
     svo.dict.reflection = {
       gamename = 'reflections',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-         return (not defc.reflection and ((sys.deffing and defdefup[defs.mode].reflection) or (conf.keepup and defkeepup[defs.mode].reflection)) and not codepaste.balanceful_defs_codepaste() and defc.air and not affs.prone) or false
-        end,
-  
-        oncompleted = function() defences.got('reflection') end,
-  
+        balanceful_act = true, def = true, armless = true, paralysed = true,
+        needs = function() return defc.air end,
         action = "cast reflection at me",
-        onstart = function() send('cast reflection at me', conf.commandecho) end
       }
     }
   end
@@ -10381,58 +10210,28 @@ if not next(svo.dict) then
     svo.dict.baalzadeen = {
       physical = {
         balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.baalzadeen and ((sys.deffing and defdefup[defs.mode].baalzadeen) or (conf.keepup and defkeepup[defs.mode].baalzadeen)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone) or false
-  
-        end,
-  
-        oncompleted = function() defences.got('baalzadeen') end,
-  
         action = "summon baalzadeen",
-        onstart = function() send('summon baalzadeen', conf.commandecho) end
       }
     }
     svo.dict.armour = {
       physical = {
         balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.armour and ((sys.deffing and defdefup[defs.mode].armour) or (conf.keepup and defkeepup[defs.mode].armour)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone and defc.baalzadeen) or false
-        end,
-  
-        oncompleted = function() defences.got('armour') end,
-  
+        needs = function() return defc.baalzadeen end,
         action = "demon armour",
-        onstart = function() send('demon armour', conf.commandecho) end
       }
     }
     svo.dict.syphon = {
       physical = {
         balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.syphon and ((sys.deffing and defdefup[defs.mode].syphon) or (conf.keepup and defkeepup[defs.mode].syphon)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone and defc.baalzadeen) or false
-        end,
-  
-        oncompleted = function() defences.got('syphon') end,
-  
+        needs = function() return defc.baalzadeen end,
         action = "demon syphon",
-        onstart = function() send('demon syphon', conf.commandecho) end
       }
     }
     svo.dict.mask = {
       physical = {
         balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.mask and ((sys.deffing and defdefup[defs.mode].mask) or (conf.keepup and defkeepup[defs.mode].mask)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone and defc.baalzadeen) or false
-        end,
-  
-        oncompleted = function() defences.got('mask') end,
-  
+        needs = function() return defc.baalzadeen end,
         action = 'mask',
-        onstart = function() send('mask', conf.commandecho) end
       }
     }
   end
@@ -10440,16 +10239,9 @@ if not next(svo.dict) then
   if svo.haveskillset('weatherweaving') then
     svo.dict.circulate = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-         return (not defc.circulate and ((sys.deffing and defdefup[defs.mode].circulate) or (conf.keepup and defkeepup[defs.mode].circulate)) and not codepaste.balanceful_defs_codepaste() and defc.air and defc.earth) or false
-        end,
-  
-        oncompleted = function() defences.got('circulate') end,
-  
+        balanceful_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.air and defc.earth end,
         action = "cast circulate",
-        onstart = function() send('cast circulate', conf.commandecho) end
       }
     }
   end
@@ -10463,30 +10255,16 @@ if not next(svo.dict) then
     svo.dict.boosting = {
       gamename = 'boostedregeneration',
       physical = {
-        balanceless_act = true, def = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].boosting and not defc.boosting) or (conf.keepup and defkeepup[defs.mode].boosting and not defc.boosting)) and not codepaste.balanceful_defs_codepaste() and defc.regeneration) or false
-        end,
-  
-        oncompleted = function() defences.got('boosting') end,
-  
+        balanceless_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.regeneration end,
         action = "boost regeneration",
-        onstart = function() send('boost regeneration', conf.commandecho) end
       }
     }
     svo.dict.kaiboost = {
       physical = {
-        balanceless_act = true, def = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].kaiboost and not defc.kaiboost) or (conf.keepup and defkeepup[defs.mode].kaiboost and not defc.kaiboost)) and not codepaste.balanceful_defs_codepaste() and stats.kai >= 11 and not svo.doingaction'kaiboost') or false
-        end,
-  
-        oncompleted = function() defences.got('kaiboost') end,
-  
+        balanceless_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return stats.kai >= 11 and not svo.doingaction('kaiboost') end,
         action = "kai boost",
-        onstart = function() send('kai boost', conf.commandecho) end
       }
     }
     svo.dict.vitality = {
@@ -10525,13 +10303,6 @@ if not next(svo.dict) then
     svo.dict.devil = {
       physical = {
         balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.devil and ((sys.deffing and defdefup[defs.mode].devil) or (conf.keepup and defkeepup[defs.mode].devil)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone) or false
-        end,
-  
-        oncompleted = function() defences.got('devil') end,
-  
         action = "fling devil at ground",
         onstart = function()
           sendAll("outd 1 devil","fling devil at ground","ind 1 devil", conf.commandecho)
@@ -10784,12 +10555,6 @@ if not next(svo.dict) then
       physical = {
         balanceful_act = true, def = true, undeffable = true,
   
-        isadvisable = function()
-          return (not defc.extispicy and ((sys.deffing and defdefup[defs.mode].extispicy) or (conf.keepup and defkeepup[defs.mode].extispicy)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone) or false
-        end,
-  
-        oncompleted = function() defences.got('extispicy') end,
-  
         norat = function()
           if svo.ignore.extispicy then return end
   
@@ -10807,7 +10572,6 @@ if not next(svo.dict) then
         end,
   
         action = "dissect rat",
-        onstart = function() send('dissect rat', conf.commandecho) end
       }
     }
   end
@@ -10815,14 +10579,7 @@ if not next(svo.dict) then
   if svo.haveskillset('skirmishing') then
     svo.dict.spinning = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].spinning and not defc.spinning) or (conf.keepup and defkeepup[defs.mode].spinning and not defc.spinning)) and not codepaste.balanceful_defs_codepaste()) or false
-        end,
-  
-        oncompleted = function() defences.got('spinning') end,
-  
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
         actions = {"spin trident", "spin spear"},
   
         onstart = function()
@@ -10835,26 +10592,16 @@ if not next(svo.dict) then
   if svo.haveskillset('propagation') then
     svo.dict.barkskin = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-         return (not defc.barkskin and ((sys.deffing and defdefup[defs.mode].barkskin) or (conf.keepup and defkeepup[defs.mode].barkskin)) and not codepaste.balanceful_defs_codepaste() and defc.earth) or false
-        end,
-  
-        oncompleted = function() defences.got('barkskin') end,
-  
+        balanceful_act = true, def = true, armless = true, paralysed = true, prone = true,
+        needs = function() return defc.earth end,
         action = 'barkskin',
-        onstart = function() send('barkskin', conf.commandecho) end
       }
     }
     svo.dict.viridian = {
       physical = {
         unpauselater = false,
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].viridian and not defc.viridian) or (conf.keepup and defkeepup[defs.mode].viridian and not defc.viridian)) and not svo.doingaction('waitingforviridian') and not codepaste.balanceful_defs_codepaste()) or false
-        end,
+        balanceful_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function() return not svo.doingaction('waitingforviridian') end,
   
         oncompleted = function (def)
           if def and not defc.viridian then defences.got('viridian')
@@ -10940,12 +10687,6 @@ if not next(svo.dict) then
     svo.dict.flail = {
       physical = {
         balanceful_act = true, def = true, undeffable = true,
-        isadvisable = function()
-          return (((sys.deffing and defdefup[defs.mode].flail and not defc.flail) or (conf.keepup and defkeepup[defs.mode].flail and not defc.flail)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone) or false
-        end,
-  
-        oncompleted = function() defences.got('flail') end,
-  
         action = "flail quarterstaff",
   
         onstart = function()
@@ -11222,16 +10963,9 @@ if not next(svo.dict) then
   if svo.haveskillset('domination') then
     svo.dict.arctar = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.arctar and ((sys.deffing and defdefup[defs.mode].arctar) or (conf.keepup and defkeepup[defs.mode].arctar)) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and bals.entities) or false
-        end,
-  
-        oncompleted = function() defences.got('arctar') end,
-  
+        balanceful_act = true, def = true, undeffable = true, prone = true,
+        needs = function() return bals.entities end,
         action = "command orb",
-        onstart = function() send('command orb', conf.commandecho) end
       }
     }
   end
@@ -11285,44 +11019,23 @@ if not next(svo.dict) then
     }
     svo.dict.disperse = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return not defc.dragonform and not defc.disperse and defc.shadowcloak and ((sys.deffing and defdefup[defs.mode].disperse) or (conf.keepup and defkeepup[defs.mode].disperse)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone
-        end,
-  
-        oncompleted = function() defences.got('disperse') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and defc.shadowcloak end,
         action = "shadow disperse",
-        onstart = function() send('shadow disperse', conf.commandecho) end
       }
     }
     svo.dict.shadowveil = {
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return not defc.dragonform and not defc.shadowveil and defc.shadowcloak and ((sys.deffing and defdefup[defs.mode].shadowveil) or (conf.keepup and defkeepup[defs.mode].shadowveil)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone
-        end,
-  
-        oncompleted = function() defences.got('shadowveil') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and defc.shadowcloak end,
         action = "shadow veil",
-        onstart = function() send('shadow veil', conf.commandecho) end
       }
     }
     svo.dict.hiding = {
       physical = {
-        balanceful_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return not defc.dragonform and not defc.hiding and defc.shadowcloak and ((sys.deffing and defdefup[defs.mode].hiding) or (conf.keepup and defkeepup[defs.mode].hiding)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone
-        end,
-  
-        oncompleted = function() defences.got('hiding') end,
-  
+        balanceful_act = true, def = true, undeffable = true, armless = true,
+        needs = function() return not defc.dragonform and defc.shadowcloak end,
         action = "shadow veil",
-        onstart = function() send('shadow veil', conf.commandecho) end
       }
     }
   end
@@ -11330,14 +11043,10 @@ if not next(svo.dict) then
     svo.dict.dilation = {
       physical = {
         age = 200, 
-        balanceless_act = true, def = true, undeffable = true,
-  
-        isadvisable = function()
-          return (not defc.dilation and ((sys.deffing and defdefup[defs.mode].dilation) or (conf.keepup and defkeepup[defs.mode].dilation)) and not codepaste.balanceful_defs_codepaste() and not svo.doingaction'dilation' and (stats.age and (stats.age > 0 and stats.age <= 800))) or false
+        balanceless_act = true, def = true, undeffable = true, armless = true, paralysed = true, prone = true,
+        needs = function()
+          return not svo.doingaction('dilation') and stats.age and stats.age > 0 and stats.age <= 800
         end,
-  
-        oncompleted = function() defences.got('dilation') end,
-  
         actions = {"chrono dilation", "chrono dilation boost"},
         onstart = function() send('chrono dilation boost', conf.commandecho) end
       }
@@ -11368,16 +11077,8 @@ if not next(svo.dict) then
       physical = {
         age = 180,
         balanceful_act = true,
-        def = true,
-        
-        isadvisable = function ()
-          return (not defc.blur and ((sys.deffing and defdefup[defs.mode].blur) or (conf.keepup and defkeepup[defs.mode].blur)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and (not stats.age or stats.age <= 820)) or false
-        end,
-  
-        oncompleted = function ()
-          defences.got('blur')
-        end,
-  
+        def = true, armless = true,
+        needs = function() return not stats.age or stats.age <= 820 end,
         actions = {"chrono blur", "chrono blur boost"},
         onstart = function ()
           send('chrono blur boost', conf.commandecho)
@@ -11389,91 +11090,49 @@ if not next(svo.dict) then
     svo.dict.trusad = {
       gamename = 'precision',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.trusad and ((sys.deffing and defdefup[defs.mode].trusad) or (conf.keepup and defkeepup[defs.mode].trusad)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.word) or false
-        end,
-  
-        oncompleted = function() defences.got('trusad') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.word end,
         action = "intone trusad",
-        onstart = function() send('intone trusad', conf.commandecho) end
       }
     }
     svo.dict.tsuura = {
       gamename = 'durability',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.tsuura and ((sys.deffing and defdefup[defs.mode].tsuura) or (conf.keepup and defkeepup[defs.mode].tsuura)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.word) or false
-        end,
-  
-        oncompleted = function() defences.got('tsuura') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.word end,
         action = "intone tsuura",
-        onstart = function() send('intone tsuura', conf.commandecho) end
       }
     }
     svo.dict.ukhia = {
       gamename = 'bloodquell',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.ukhia and ((sys.deffing and defdefup[defs.mode].ukhia) or (conf.keepup and defkeepup[defs.mode].ukhia)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.word) or false
-        end,
-  
-        oncompleted = function() defences.got('ukhia') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.word end,
         action = "intone ukhia",
-        onstart = function() send('intone ukhia', conf.commandecho) end
       }
     }
     svo.dict.qamad = {
       gamename = 'ironwill',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.qamad and ((sys.deffing and defdefup[defs.mode].qamad) or (conf.keepup and defkeepup[defs.mode].qamad)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.word) or false
-        end,
-  
-        oncompleted = function() defences.got('qamad') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.word end,
         action = "intone qamad",
-        onstart = function() send('intone qamad', conf.commandecho) end
       }
     }
     svo.dict.mainaas = {
       gamename = 'bodyaugment',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.mainaas and ((sys.deffing and defdefup[defs.mode].mainaas) or (conf.keepup and defkeepup[defs.mode].mainaas)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.word) or false
-        end,
-  
-        oncompleted = function() defences.got('mainaas') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.word end,
         action = "intone mainaas",
-        onstart = function() send('intone mainaas', conf.commandecho) end
       }
     }
     svo.dict.gaiartha = {
       gamename = 'antiforce',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.gaiartha and ((sys.deffing and defdefup[defs.mode].gaiartha) or (conf.keepup and defkeepup[defs.mode].gaiartha)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.word) or false
-        end,
-  
-        oncompleted = function() defences.got('gaiartha') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.word end,
         action = "intone gaiartha",
-        onstart = function() send('intone gaiartha', conf.commandecho) end
       }
     }
     svo.dict.lyre = {
@@ -11908,12 +11567,8 @@ if not next(svo.dict) then
     svo.dict.torch = {
       physical = {
         balanceful_act = true,
-        def = true,
+        def = true, armless = true,
         undeffable = true,
-        
-          isadvisable = function ()
-          return (not defc.torch and ((sys.deffing and defdefup[defs.mode].torch) or (conf.keepup and defkeepup[defs.mode].torch)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone) or false
-        end,
         
           oncompleted = function ()
             svo.rmaff('ablaze')
@@ -11933,16 +11588,8 @@ if not next(svo.dict) then
     gamename = 'shieldlogograph',
       physical = {
         balanceful_act = true,
-        def = true,
-        
-          isadvisable = function ()
-          return (defc.bloodiedknife and not defc.traceshield and ((sys.deffing and defdefup[defs.mode].traceshield) or (conf.keepup and defkeepup[defs.mode].traceshield)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone) or false
-        end,
-        
-          oncompleted = function ()
-            defences.got('traceshield')
-          end,
-          
+        def = true, armless = true,
+        needs = function() return defc.bloodiedknife end,
         actions = {"trace shield me"},
         onstart = function ()
           send('trace shield me', conf.commandecho)
@@ -11974,16 +11621,8 @@ if not next(svo.dict) then
     svo.dict.bloodiedknife = {
       physical = {
         balanceful_act = true,
-        def = true,
+        def = true, armless = true,
         undeffable = true,
-        
-          isadvisable = function ()
-          return (not defc.bloodiedknife and ((sys.deffing and defdefup[defs.mode].bloodiedknife) or (conf.keepup and defkeepup[defs.mode].bloodiedknife)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone) or false
-        end,
-        
-          oncompleted = function ()
-            defences.got('bloodiedknife')
-          end,
           
         actions = {"crux let me"},
         onstart = function ()
@@ -11997,16 +11636,7 @@ if not next(svo.dict) then
     svo.dict.accursedresolve = {
       physical = {
         balanceful_act = true,
-        def = true,
-        
-          isadvisable = function ()
-          return (not defc.accursedresolve and ((sys.deffing and defdefup[defs.mode].accursedresolve) or (conf.keepup and defkeepup[defs.mode].accursedresolve)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone) or false
-        end,
-        
-          oncompleted = function ()
-            defences.got('accursedresolve')
-          end,
-          
+        def = true, armless = true,
         actions = {"accursed resolve"},
         onstart = function ()
           send('accursed resolve', conf.commandecho)
@@ -12018,13 +11648,11 @@ if not next(svo.dict) then
     svo.dict.lipread  = {
       gamename = 'lipreading',
       physical = {
-        balanceful_act = true, def = true,
-        isadvisable = function()
-          return (not defc.dragonform and not defc.lipread and ((sys.deffing and defdefup[defs.mode].lipread) or (conf.keepup and defkeepup[defs.mode].lipread)) and (defc.mindseye or (not defc.blind and not affs.blindaff)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone) or false
+        balanceful_act = true, def = true, armless = true,
+        needs = function()
+          return not defc.dragonform and (defc.mindseye or (not defc.blind and not affs.blindaff))
         end,
-        oncompleted = function () defences.got('lipread') end,
         action = 'lipread',
-        onstart = function () send('lipread', conf.commandecho) end
       }
     }
   end
@@ -12032,125 +11660,63 @@ if not next(svo.dict) then
     svo.dict.mouths = {
       gamename = 'mouths',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.mouths and ((sys.deffing and defdefup[defs.mode].mouths) or (conf.keepup and defkeepup[defs.mode].mouths)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.anathema) or false
-        end,
-  
-        oncompleted = function() defences.got('mouths') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.anathema end,
         action = "mutate mouths",
-        onstart = function() send('mutate mouths', conf.commandecho) 
-  	  end
       }
     }
     
     svo.dict.bulk = {
       gamename = 'bulk',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.bulk and ((sys.deffing and defdefup[defs.mode].bulk) or (conf.keepup and defkeepup[defs.mode].bulk)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.anathema) or false
-        end,
-  
-        oncompleted = function() defences.got('bulk') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.anathema end,
         action = "mutate bulk",
-        onstart = function()
-          send('mutate bulk', conf.commandecho) 
-  	    end
       }
     }
     
     svo.dict.eyes = {
       gamename = 'eyes',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.eyes and ((sys.deffing and defdefup[defs.mode].eyes) or (conf.keepup and defkeepup[defs.mode].eyes)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.anathema) or false
-        end,
-  
-        oncompleted = function() defences.got('eyes') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.anathema end,
         action = "mutate eyes",
-        onstart = function()
-          send('mutate eyes', conf.commandecho) 
-  	    end
       }
     }  
   
     svo.dict.joints = {
       gamename = 'joints',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.joints and ((sys.deffing and defdefup[defs.mode].joints) or (conf.keepup and defkeepup[defs.mode].joints)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.anathema) or false
-        end,
-  
-        oncompleted = function() defences.got('joints') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.anathema end,
         action = "mutate joints",
-        onstart = function()
-          send('mutate joints', conf.commandecho) 
-  	    end
       }
     }
   
     svo.dict.tentacles = {
       gamename = 'tentacles',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.tentacles and ((sys.deffing and defdefup[defs.mode].tentacles) or (conf.keepup and defkeepup[defs.mode].tentacles)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.anathema) or false
-        end,
-  
-        oncompleted = function() defences.got('tentacles') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.anathema end,
         action = "mutate tentacles",
-        onstart = function()
-          send('mutate tentacles', conf.commandecho) 
-  	    end
       }
     }
     
     svo.dict.unnamablepresence = {
       gamename = 'unnamablepresence',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.unnamablepresence and ((sys.deffing and defdefup[defs.mode].unnamablepresence) or (conf.keepup and defkeepup[defs.mode].unnamablepresence)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and bals.anathema) or false
-        end,
-  
-        oncompleted = function() defences.got('unnamablepresence') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and bals.anathema end,
         action = "unnamable presence",
-        onstart = function()
-          send('unnamable presence', conf.commandecho) 
-  	    end
       }
     }
   
     svo.dict.devour = {
       gamename = 'devour',
       physical = {
-        balanceful_act = true, def = true,
-  
-        isadvisable = function()
-          return (not defc.dragonform and not defc.devour and ((sys.deffing and defdefup[defs.mode].devour) or (conf.keepup and defkeepup[defs.mode].devour)) and not codepaste.balanceful_defs_codepaste() and not affs.paralysis and not affs.prone and (defc.mouths and defc.tentacles) and bals.anathema) or false
-        end,
-  
-        oncompleted = function() defences.got('devour') end,
-  
+        balanceful_act = true, def = true, armless = true,
+        needs = function() return not defc.dragonform and defc.mouths and defc.tentacles and bals.anathema end,
         action = "unnamable devour",
-        onstart = function()
-          send('unnamable devour', conf.commandecho) 
-  	    end
       }
     }
     
@@ -12228,6 +11794,9 @@ if not next(svo.dict) then
     end
   end
   for name, entry in pairs(afflictions) do aff_defaults(name, entry) end
+  for name, entry in pairs(svo.dict) do
+    if entry.physical and entry.physical.def then def_defaults(name, entry) end
+  end
 
   -- GMCP knows an affliction by gmcp, else by the gamename serverside takes,
   -- else by svof's own name; svof takes none marked gmcp = false from it. Here,
@@ -12247,38 +11816,21 @@ end
 -- 'gamename' is serversside's name for the defence
 -- 'undeffable' is a boolean: can serverside put this defence up or should Svof?
 function svo.basicdef(which, command, balanceless, gamename, undeffable)
-  svo.dict[which] = {
+  local entry = {
+    gamename = gamename or nil,
     physical = {
       def = true,
+      balanceful_act = not balanceless or nil,
+      balanceless_act = balanceless and true or nil,
+      undeffable = undeffable and true or nil,
+      action = command,
       -- onstart sends action and nothing else, so a player's change to the
       -- command (vcustomdef) can replace the two together
       sendsaction = true,
-
-      isadvisable = function()
-        return (not defc[which] and ((sys.deffing and defdefup[defs.mode][which]) or (conf.keepup and defkeepup[defs.mode][which])) and not codepaste.balanceful_defs_codepaste() and sys.canoutr and not affs.paralysis and not affs.prone and (balanceless or not svo.doingaction(which))) or false
-      end,
-
-      oncompleted = function()
-        defences.got(which)
-      end,
-
-      action = command,
-      onstart = function()
-        send(command, conf.commandecho)
-      end
     }
   }
-  if gamename then
-    svo.dict[which].gamename = gamename
-  end
-  if balanceless then
-    svo.dict[which].physical.balanceless_act = true
-  else
-    svo.dict[which].physical.balanceful_act = true
-  end
-  if undeffable then
-    svo.dict[which].physical.undeffable = true
-  end
+  def_defaults(which, entry)
+  svo.dict[which] = entry
 end
 local basicdef = svo.basicdef
 

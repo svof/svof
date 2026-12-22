@@ -387,6 +387,13 @@ jobs:
       - name: test unlisted priorities
         run: lua tools/test_unlisted_priorities.lua
 
+      # Gate 1.99999138. What the dictionary fills in for a defence raised with
+      # a command: when it's raised, over every state that decides it, what it
+      # sends, an entry's own fields kept, and every class's defences complete.
+      # Runs the real loaders.
+      - name: test defence defaults
+        run: lua tools/test_def_defaults.lua
+
       # Gate 1.9999914. What losing an affliction does to the unknown ones:
       # none comes off for one svof knew of, and one for one it didn't, with
       # GMCP and without. Runs the real loaders.
