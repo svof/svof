@@ -16,7 +16,7 @@
 --   one that a pipe cures only smoke = { smokecure = {'<herb>', '<mineral>'} }, one
 --   that a focus cures only focus = {}, and one that a salve cures only
 --   salve = { applycure = {'<salve>'}, actions = {"apply <salve> to <where>", "apply <salve>"} },
---   with a curing<name> entry to wait for restoration to work: aff_defaults fills in
+--   and, for a restoration one, a curing<name> entry to wait for it to work: aff_defaults fills in
 --   the rest, and leaves alone anything the entry does its own way. With levels, also
 --   give it count = 0
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
@@ -550,7 +550,8 @@ local function smoke_cures(entry)
   return smoke and smoke.smokecure and not smoke.def and not smoke.uncurable
 end
 
--- A salve that cures an affliction. Mass and caloric put a defence up
+-- A salve that cures an affliction. A salve block marked def = true, as mass's
+-- and caloric's are, puts a defence up instead
 local function salve_cures(entry)
   return entry.salve and entry.salve.applycure and not entry.salve.def
 end
@@ -569,8 +570,9 @@ end
 -- A salve works the same way too, where the first of its actions says:
 --   salve = { applycure = {<salve>}, actions = {"apply <salve> to <where>", "apply <salve>"} }
 -- Restoration cures a while after it's applied, so applying it starts the wait in
--- svo.dict['curing' .. name], which has to have an entry. It shows no line then, so
--- one that cured nothing can't be told from one that will.
+-- svo.dict['curing' .. name], which has to have an entry. It shows no line when
+-- applied, so one that will cure nothing can't be told from one that will until
+-- "The salve dissolves into your skin with no effect" (svo.valid.restoration_noeffect).
 -- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
 -- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
 -- an affliction svof didn't know of.
@@ -687,8 +689,13 @@ local function aff_defaults(name, entry)
         svo.rmaff(name)
       end)
       default('salve', 'noeffect', nothing)
-      -- on a limb, a late restoration can land here: it took the balance, but says nothing about this limb
-      default('salve', 'empty', limb and function() svo.lostbal_salve() end or nothing)
+      -- an application with no line svof knows still took the balance. On a limb, a late
+      -- restoration is one case, and says nothing about this limb
+      if limb then
+        default('salve', 'empty', function() svo.lostbal_salve() end)
+      else
+        default('salve', 'empty', nothing)
+      end
     end
   end
 

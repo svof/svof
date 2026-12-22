@@ -571,6 +571,13 @@ for _, class in ipairs(classes) do
   local w = world.new({ class = class })
   local svo = w.svo
   local seen, focuses, levels, pipes, salves = 0, 0, 0, 0, 0
+  local said, lost = {}, 0
+  for handler, real in pairs(svo.empty) do
+    if type(real) == "function" and (handler:find("^apply_") or handler:find("^noeffect_")) then
+      svo.empty[handler] = function() said[#said + 1] = handler end
+    end
+  end
+  svo.lostbal_salve = function() lost = lost + 1 end
   for name, entry in pairs(svo.dict) do
     if type(entry) == "table" and entry.aff and entry.count then
       local label = class .. ": " .. name
@@ -621,14 +628,22 @@ for _, class in ipairs(classes) do
         eq(type((svo.dict["curing" .. name] or {}).waitingfor), "table", label .. " has a wait for restoration to work")
       else
         eq(type(salve.noeffect), "function", label .. "'s salve.noeffect")
-        local said = {}
-        for handler, real in pairs(svo.empty) do
-          if type(real) == "function" and (handler:find("^apply_") or handler:find("^noeffect_")) then
-            svo.empty[handler] = function() said[#said + 1] = handler end
-          end
-        end
+        said = {}
         salve.noeffect()
         eq(table.concat(said, " "), RULED_OUT[salve.actions[1]], label .. ": one with no effect rules out what it could cure")
+        -- one with no line took the balance; off a limb it rules out what it could cure too
+        said, lost = {}, 0
+        salve.empty()
+        eq(lost, 1, label .. ": one with no line takes salve balance")
+        -- unknowncrippledlimb's is its own: no line doesn't say which limb was cured
+        local limb = what == "mending" and (where == "arms" or where == "legs") or name == "unknowncrippledlimb"
+        eq(table.concat(said, " "), limb and "" or RULED_OUT[salve.actions[1]], label .. ": and rules out what it could cure, off a limb")
+        svo.addaffdict(entry)
+        lost = 0
+        salve.oncompleted()
+        eq(lost, 1, label .. ": a cure takes salve balance")
+        eq(svo.affs[name], nil, label .. ": and removes it")
+        svo.rmaff(name)
       end
     end
     local focus = type(entry) == "table" and entry.focus
