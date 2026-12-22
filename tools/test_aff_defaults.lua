@@ -661,6 +661,7 @@ for _, class in ipairs(classes) do
         svo.reset.affs()
         svo.addaffdict(entry)
         svo.doaction(svo.dict["curing" .. name].waitingfor)
+        eq(type(svo.actions["curing" .. name .. "_waitingfor"]), "table", label .. ": waiting")
         svo.valid.restoration_noeffect()
         svo.lifevision.validate()
         eq(svo.actions["curing" .. name .. "_waitingfor"], nil, label .. ": restoration with no effect ends the wait")
