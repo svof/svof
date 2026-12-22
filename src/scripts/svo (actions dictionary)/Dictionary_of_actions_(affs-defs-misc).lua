@@ -19,7 +19,7 @@
 --   aff_defaults fills in the rest, and leaves alone anything the entry does its own
 --   way. Restoration that leaves something else behind, or takes a different time, also
 --   needs a curing<name> entry, whole: aff_defaults fills in nothing in one you write,
---   so copy another's. A restoration one also needs its name in the restoration
+--   so copy curingmutilatedrightleg's. A restoration one also needs its name in the restoration
 --   cure-line lists in 'Main trigger functions' (or a <name>_cured of its own, as
 --   hypothermia has), or no cure line ends its wait, only the timeout or the no-effect
 --   line. With levels, also give it count = 0

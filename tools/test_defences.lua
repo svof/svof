@@ -778,7 +778,10 @@ do
   w.echoes = {}
   svo.defences.edits_start()
   eq(echoed(w, UNUSED), false, "with a newer change in use, it says nothing")
+  local other = svo.defences.edits.all.alertness -- its row would read the same
+  svo.defences.edits.all.alertness = nil
   svo.defences.edits_menu()
+  svo.defences.edits.all.alertness = other
   eq(echoed(w, ": every class, in use"), true, "the list says the newer one is in use")
   eq(echoed(w, ": Sentinel, not used any more"), true, "and that the old one isn't")
   svo.defences.edit_reset("evasion")
@@ -796,8 +799,19 @@ do
   svo.defences.edit_reset("evasion")
   eq(svo.defences.edits.sentinel.evasion, nil, "and with only that one left, deletes it, even from its screen")
   eq(svo.defences.edit_drafts.evasion, nil, "and leaves nothing being changed")
+  svo.defences.edits.sentinel.evasion = { command = "evade", was = { command = "evasion" } }
+  svo.defences.edit_reset("evasion")
+  eq(svo.defences.edits.sentinel.evasion, nil, "and without its screen shown first")
 
-  -- another class's change, from the list: only deleted, with this class's still in use
+end
+
+-- another class's change, deleted from the list: the one in use here stays
+do
+  local w = world.new({ class = "Sentinel" })
+  local svo = w.svo
+  svo.conf.customdefinitions = true
+  svo.defences.edits = { all = { alertness = { command = "alertness up", was = { command = "alertness on" } } } }
+  svo.defences.edits_start()
   svo.defences.edits.druid = { alertness = { command = "alertness no", was = { command = "alertness on" } } }
   eq(svo.dict.alertness.physical.action, "alertness up", "the change to alertness is in use")
   w.echoes = {}
@@ -805,6 +819,7 @@ do
   eq(svo.defences.edits.druid, nil, "a Druid's change is deleted")
   eq(echoed(w, "Put Svof's own alertness back."), false, "and svof's own isn't put back")
   eq(svo.dict.alertness.physical.action, "alertness up", "and the one in use stays")
+  eq(svo.defences.own.alertness ~= nil, true, "and is still known to be in use")
 end
 
 -- GMCP's word on fury, which svof used to ignore

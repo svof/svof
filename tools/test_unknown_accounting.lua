@@ -175,11 +175,14 @@ end
 
 -- with serverside on or anti-illusion off, svof doesn't time a focus, even one it sent,
 -- and takes the line
-for case, on in pairs({ ["with serverside on"] = { true, true }, ["with anti-illusion off"] = { false, false } }) do
+for case, set in pairs({
+  ["with serverside on"] = { aillusion = true, serverside = true },
+  ["with anti-illusion off"] = { aillusion = false, serverside = false },
+}) do
   local w, svo = holding("unknownmental", false)
   w.gain("stupidity")
   w.prompt()
-  svo.conf.aillusion, svo.conf.serverside = on[1], on[2]
+  svo.conf.aillusion, svo.conf.serverside = set.aillusion, set.serverside
   svo.killaction(svo.dict.stupidity.focus)
   svo.doaction(svo.dict.stupidity.focus)
   w.env.getStopWatchTime = function() return 0 end
