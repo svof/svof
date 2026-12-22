@@ -369,6 +369,12 @@ jobs:
       - name: test affliction defaults
         run: lua tools/test_aff_defaults.lua
 
+      # Gate 1.99999135. Every salve that shows no cure line, in every class:
+      # it shows the player no error, and takes salve balance, but for mass.
+      # Runs the real loaders.
+      - name: test empty salves
+        run: lua tools/test_empty_salves.lua
+
       # Gate 1.9999914. What losing an affliction does to the unknown ones:
       # none comes off for one svof knew of, and one for one it didn't, with
       # GMCP and without. Runs the real loaders.
