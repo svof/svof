@@ -93,7 +93,8 @@ local function got_only(name, group)
 end
 
 -- defences that can't be up together, one entry each: needs says when any of them can be
--- raised, command_of gives the command that raises each
+-- raised, command_of gives the command that raises each. All of them can be raised without
+-- free arms, paralysed or prone, and serverside raises none
 local function exclusive_defs(group, needs, command_of)
   for _, name in ipairs(group) do
     svo.dict[name] = {
@@ -8715,12 +8716,13 @@ if not next(svo.dict) then
   if svo.haveskillset('twoarts') then
     local stances = {'doya', 'thyr', 'mir', 'arash', 'sanya'}
     -- neither defup nor keepup changes a stance you're already in
-    local function in_a_stance()
+    local function not_in_a_stance()
       for _, stance in ipairs(stances) do
-        if defc[stance] then return true end
+        if defc[stance] then return false end
       end
+      return true
     end
-    exclusive_defs(stances, function() return not in_a_stance() end, function(stance) return stance end)
+    exclusive_defs(stances, not_in_a_stance, function(stance) return stance end)
   end
   
   if svo.haveskillset('metamorphosis') then
@@ -8769,7 +8771,9 @@ if not next(svo.dict) then
         },
       }
     end
-    svo.dict.flame.physical.action, svo.dict.flame.physical.actions = nil, {"summon flame", "summon fire", "ignite"}
+    -- the game takes any of these three
+    svo.dict.flame.physical.action = nil
+    svo.dict.flame.physical.actions = {"summon flame", "summon fire", "ignite"}
     svo.dict.temperance.gone = {
       oncompleted = function() defences.lost('temperance') end
     }
@@ -8901,9 +8905,11 @@ if not next(svo.dict) then
     local morphs = {'squirrel', 'wildcat', 'wolf', 'turtle', 'jackdaw', 'cheetah', 'owl', 'hyena', 'condor',
       'gopher', 'sloth', 'bear', 'nightingale', 'elephant', 'wolverine', 'eagle', 'gorilla', 'icewyrm'}
     if svo.me.class == 'Sentinel' then
-      morphs[#morphs+1], morphs[#morphs+2] = 'basilisk', 'jaguar'
+      table.insert(morphs, 'basilisk')
+      table.insert(morphs, 'jaguar')
     elseif svo.me.class == 'Druid' then
-      morphs[#morphs+1], morphs[#morphs+2] = 'wyvern', 'hydra'
+      table.insert(morphs, 'wyvern')
+      table.insert(morphs, 'hydra')
     end
     for _, morph in ipairs(morphs) do
       svo.dict[morph] = {
@@ -8911,9 +8917,13 @@ if not next(svo.dict) then
           balanceful_act = true, def = true, undeffable = true,
 
           -- while deffing only defup raises a morph, keepup waits; either way it waits
-          -- for the defences that need a morph of their own (nonmorphdefs)
+          -- for the defences codepaste.nonmorphdefs lists
           isadvisable = function()
-            return (not defc[morph] and ((sys.deffing and defdefup[defs.mode][morph]) or (not sys.deffing and conf.keepup and defkeepup[defs.mode][morph])) and not codepaste.balanceful_defs_codepaste() and not affs.cantmorph and not svo.doingaction('waitingformorph') and codepaste.nonmorphdefs()) or false
+            return (not defc[morph]
+              and ((sys.deffing and defdefup[defs.mode][morph]) or (not sys.deffing and conf.keepup and defkeepup[defs.mode][morph]))
+              and not codepaste.balanceful_defs_codepaste()
+              and can_morph()
+              and codepaste.nonmorphdefs()) or false
           end,
 
           oncompleted = function()
@@ -8923,7 +8933,11 @@ if not next(svo.dict) then
 
           action = "morph "..morph,
           onstart = function()
-            change_form((conf.transmorph or not sk.inamorph()) and "morph "..morph or 'human')
+            if not conf.transmorph and sk.inamorph() then
+              change_form('human')
+            else
+              change_form("morph "..morph)
+            end
             wait_for_morph()
           end
         },
