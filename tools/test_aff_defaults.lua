@@ -345,8 +345,8 @@ do -- and for one a pipe cures
   spy(svo.sk, "elm_smokepuff", "elm")
   spy(svo.empty, "smoke_valerian", "no-valerian")
   spy(svo.empty, "smoke_elm", "no-elm")
-  for _, pipe in ipairs({ "valerian", "elm" }) do
-    svo.pipes[pipe].id, svo.pipes[pipe].lit, svo.pipes[pipe].puffs = pipe == "elm" and 1234 or 5678, true, 5
+  for pipe, id in pairs({ valerian = 5678, elm = 1234 }) do
+    svo.pipes[pipe].id, svo.pipes[pipe].lit, svo.pipes[pipe].puffs = id, true, 5
   end
 
   for name, pipe in pairs({ testpipe = "valerian", testpipelevels = "elm" }) do
@@ -372,7 +372,17 @@ do -- and for one a pipe cures
   eq(svo.affs.testpipelevels ~= nil, true, "testpipelevels: a smoke that leaves some keeps it")
   svo.dict.testpipelevels.smoke.cured()
   eq(svo.affs.testpipelevels, nil, "testpipelevels: and one that leaves none removes it")
+  eq(svo.dict.testpipelevels.count, 0, "testpipelevels: down to no level")
   eq(took(), "balance elm", "testpipelevels: and takes balance and a puff")
+  svo.dict.testpipelevels.aff.oncompleted(2)
+  local refuse = svo.gmcp_refuse_remove
+  svo.gmcp_refuse_remove = function() return true end
+  svo.dict.testpipelevels.smoke.cured()
+  svo.gmcp_refuse_remove = refuse
+  eq(svo.affs.testpipelevels ~= nil and svo.dict.testpipelevels.count, 2,
+    "testpipelevels: but when GMCP still reports it, it keeps it and its level")
+  svo.rmaff("testpipelevels")
+  took()
   eq(svo.dict.testpipe.smoke.cured, nil, "testpipe: one without levels isn't given cured")
   svo.dict.testpipe.aff.oncompleted()
   svo.dict.testpipe.gone.oncompleted()
@@ -437,7 +447,14 @@ do -- and for a fracture
   eq(emptied, 1, "testfracture: and says the torso has no fracture")
   entry.sip.cured()
   eq(svo.affs.testfracture, nil, "testfracture: one that leaves none removes it")
+  eq(entry.count, 0, "testfracture: down to no level")
   eq(taken, 4, "testfracture: and takes sip balance")
+  entry.aff.oncompleted(2)
+  local refuse = svo.gmcp_refuse_remove
+  svo.gmcp_refuse_remove = function() return true end
+  entry.sip.cured()
+  svo.gmcp_refuse_remove = refuse
+  eq(svo.affs.testfracture ~= nil and entry.count, 2, "testfracture: but when GMCP still reports it, it keeps it and its level")
 
   for name, where in pairs({ skullfractures = "head", crackedribs = "torso", wristfractures = "arms", torntendons = "legs" }) do
     local sip, said = svo.dict[name].sip, {}

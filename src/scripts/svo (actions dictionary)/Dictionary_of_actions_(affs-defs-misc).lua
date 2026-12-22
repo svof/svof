@@ -565,6 +565,7 @@ end
 -- A focus works the same way, and needs only focus = {}. One of these is cured
 -- one way at a time. A focus block marked disabled = true is never focused for.
 -- A pipe works as a herb does, and needs only smoke = { smokecure = {<herb>, <mineral>} }.
+-- The herb has to be one svof keeps a pipe for: elm, valerian or skullcap.
 -- A salve works the same way too, where the first of its actions says:
 --   salve = { applycure = {<salve>}, actions = {"apply <salve> to <where>", "apply <salve>"} }
 -- Restoration cures a while after it's applied, so applying it starts the wait in
@@ -4484,7 +4485,7 @@ if not next(svo.dict) then
           tempTimer(0, function() svo.show_info("some limb broken?", "It would seem an arm or a leg of yours is broken (the salve fizzled), not just crippled - going to work out which is it and fix it") end)
         end,
   
-        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        -- an application with no line svof knows still took the balance; a late restoration is one case
         empty = function() svo.lostbal_salve() end,
       },
       aff = {
