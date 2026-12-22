@@ -75,7 +75,9 @@ do
   local flying = {}
   svo.doingaction = function(which) return flying[which] end
   svo.dict_balanceful_def.testother = { p = {} }
-  local mode = svo.defs.mode
+  -- the other mode says the opposite, and only the one in use counts
+  local mode, other = "combat", "basic"
+  svo.defs.mode = mode
   local function bit(n, i) return math.floor(n / 2 ^ i) % 2 == 1 end
   for name, entry in pairs(ENTRIES) do
     for n = 0, 2 ^ 10 - 1 do
@@ -84,6 +86,7 @@ do
       svo.defc[name] = up or nil
       svo.sys.deffing, svo.defdefup[mode][name] = deffing, defup
       svo.conf.keepup, svo.defkeepup[mode][name] = keep, keepup
+      svo.defdefup[other][name], svo.defkeepup[other][name] = not defup, not keepup
       flying.testother = busy or nil
       svo.sys.canoutr = arms
       svo.affs.paralysis, svo.affs.prone = paralysis or nil, prone or nil
@@ -100,7 +103,7 @@ do
   end
 end
 
--- it sends its command, and the line that confirms it puts it up
+-- starting it sends its command, and completing it puts it up
 local echoed
 local send = w.env.send
 w.env.send = function(command, echo) echoed = echo return send(command, echo) end
@@ -337,7 +340,8 @@ local FACTS = {
   balanceless_act = set[[block boosting breath deathsight dilation dragonbreath grip kaiboost meditate metawake nightsight]],
 }
 -- and these wait for all of this: a defence, or with a -, one that mustn't be up;
--- doing: is an action under way, bal: a balance, and mana: and kai: the least of each
+-- doing: is an action under way, aff: an affliction, conf: an option, bal: a balance, and
+-- mana: and kai: the least of each
 local NEEDS = {
   deathsight = "conf:deathsight mana:501 -doing:deathsight", breath = "-doing:breath -aff:aeon -aff:asthma",
   dragonform = "-doing:waitingfordragonform", dragonarmour = "dragonform",
@@ -382,12 +386,12 @@ local function check_needs(svo, name, label)
   svo.doingaction = function(which) return doing[which] or false end
   local function put(need, met)
     local without, kind, what = need:match("^(%-?)(%l-):?(%w+)$")
-    if kind == "mana" or kind == "kai" then
-      svo.stats[kind == "mana" and "currentmana" or "kai"] = met and tonumber(what) or tonumber(what) - 1
+    local stat = ({ mana = "currentmana", kai = "kai" })[kind]
+    if stat then
+      svo.stats[stat] = met and tonumber(what) or tonumber(what) - 1
       return
     end
-    local where = kind == "" and svo.defc or kind == "aff" and svo.affs or kind == "bal" and svo.bals
-      or kind == "conf" and svo.conf or kind == "doing" and doing
+    local where = ({ [""] = svo.defc, aff = svo.affs, bal = svo.bals, conf = svo.conf, doing = doing })[kind]
     where[what] = (met == (without == "")) or nil
   end
   local needs, list = svo.dict[name].physical.needs, {}
@@ -557,6 +561,15 @@ do
   eq(needs(), true, "meditate with mana to regain")
   svo.doingaction = function(which) return which == "meditate" end
   eq(needs(), false, "meditate while meditating")
+
+  -- lipread needs sight: mind's eye, or not being blind either as a defence or an affliction
+  svo = world.new({ class = "Serpent" }).svo
+  for n = 0, 7 do
+    local eye, blind, blindaff = n % 2 == 1, math.floor(n / 2) % 2 == 1, n >= 4
+    svo.defc.mindseye, svo.defc.blind, svo.affs.blindaff = eye or nil, blind or nil, blindaff and {} or nil
+    eq(svo.dict.lipread.physical.needs() and true or false, eye or not (blind or blindaff), string.format(
+      "lipread: mind's eye %s, blind %s, blindaff %s", tostring(eye), tostring(blind), tostring(blindaff)))
+  end
 end
 
 if #failures > 0 then
