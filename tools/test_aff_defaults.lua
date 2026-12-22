@@ -533,7 +533,8 @@ do -- and for one a salve cures
   eq(wait.customwait, 6, "testrestoration: which lasts six seconds")
   for _, way in ipairs({ "oncompleted", "ontimeout", "noeffect" }) do
     svo.addaffdict(svo.dict.testrestoration)
-    wait[way]()
+    eq(type(wait[way]), "function", "testrestoration: its wait has " .. way)
+    if type(wait[way]) == "function" then wait[way]() end
     eq(svo.affs.testrestoration, nil, "testrestoration: its wait's " .. way .. " removes it")
   end
   eq(svo.dict.curingtestownwait.waitingfor.oncompleted(), "own wait", "an entry's own wait is kept")
