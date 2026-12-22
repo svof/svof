@@ -762,6 +762,11 @@ for class, rages in pairs({ Infernal = true, Paladin = true, Runewarden = true, 
     end
     svo.rmaff("peace")
   end
+  due = false
+  svo.addaffdict(svo.dict.pyre)
+  eq(svo.dict.pyre.herb.isadvisable() and true or false, true, class .. ": bellwort for pyre")
+  svo.rmaff("pyre")
+  eq(svo.dict.pyre.herb.isadvisable(), false, class .. ": no bellwort for pyre without it")
   for name in pairs(RAGE) do
     local entry = svo.dict[name]
     svo.addaffdict(entry)
