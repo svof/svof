@@ -173,8 +173,28 @@ for _, sent in ipairs({ "stupidity", "unknownmental", "confusion" }) do
   eq(svo.bals.focus, true, case .. ": and focus balance isn't used")
 end
 
+-- with serverside on or anti-illusion off, svof doesn't time a focus, even one it sent,
+-- and takes the line
+for case, set in pairs({
+  ["with serverside on"] = { aillusion = true, serverside = true },
+  ["with anti-illusion off"] = { aillusion = false, serverside = false },
+}) do
+  local w, svo = holding("unknownmental", false)
+  w.gain("stupidity")
+  w.prompt()
+  svo.conf.aillusion, svo.conf.serverside = set.aillusion, set.serverside
+  svo.killaction(svo.dict.stupidity.focus)
+  svo.doaction(svo.dict.stupidity.focus)
+  w.env.getStopWatchTime = function() return 0 end
+  svo.valid.focus1()
+  svo.valid.focus_cured_stupidity()
+  svo.valid.focus2()
+  w.prompt()
+  eq(svo.affs.stupidity, nil, case .. ", a focus cure that comes at once is real")
+end
+
 -- a fake cure line and the real one in the same paragraph, both late enough to be
--- real. The fake one leaves an action svof never sent, which has no stopwatch, and
+-- real. The fake one leaves an action svof hasn't sent, which has no stopwatch, and
 -- Mudlet's getStopWatchTime wants one
 for _, sent in ipairs({ "stupidity", "unknownmental" }) do
   local w, svo = holding("unknownmental", false)

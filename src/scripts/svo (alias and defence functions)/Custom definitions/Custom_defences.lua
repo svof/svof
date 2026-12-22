@@ -2796,10 +2796,10 @@ function defences.edit_reset(name, key)
   local here = svo.defs_data[name] and edit_key(svo.defs_data[name])
   if not key then
     key = here
-    -- with none in use or being made, look for a stale one. Showing the defence's
-    -- screen makes a draft, which has no change in it yet
+    -- with none being made, and none saved but a stale one, take that. Showing the
+    -- defence's screen makes a draft, which has no change in it yet
     local mine, d = class_key(me.class), defences.edit_drafts[name]
-    if edit_stale(name, mine) and not edit_of(name) and not (d and not draft_installed(name, d)) then
+    if edit_stale(name, mine) and not edit_of(name) and (not d or draft_installed(name, d)) then
       key = mine
       defences.edit_drafts[name] = nil
     end

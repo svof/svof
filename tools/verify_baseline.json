@@ -24,7 +24,7 @@
     },
     {
       "id": "added|Script|svo (alias and defence functions)|Custom definitions/Custom defences",
-      "digest": "546e1b882e21467e",
+      "digest": "6a2a0d0613b9ef38",
       "text": "Script   svo (alias and defence functions) Custom definitions/Custom defences [only in the package]"
     },
     {
@@ -1144,7 +1144,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "0ec6fb3ccccb1c6a",
+      "digest": "83b1517880a6e107",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1154,7 +1154,7 @@
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Defences|script",
-      "digest": "df205bc16e6545b3",
+      "digest": "dcdf5fb000d3f316",
       "text": "Script   svo (alias and defence functions) Defences [script]"
     },
     {
@@ -1469,7 +1469,7 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "5b7aabe09253bf6c",
+      "digest": "0e8239a0c2b3053e",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {

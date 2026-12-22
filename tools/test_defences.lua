@@ -720,36 +720,105 @@ do
   eq(not w.svo.defc.evasion, true, "evasion: trying it on the ground doesn't count as having it")
 end
 
+-- which defences defup waits on: one that's down, unless something rules it out
+do
+  local w = world.new({ class = "Priest" })
+  local svo = w.svo
+  local rec = svo.defs_data.inspiration
+  svo.defdefup[svo.defs.mode] = { inspiration = true }
+  local function done(label, expected) eq(svo.sk.have_defup_defs(), expected, "defup, " .. label) end
+  done("a defence that's down: waits", false)
+  svo.dict.inspiration.physical.isadvisable = function() return false end
+  done("and one that can't go up for now", false)
+  svo.defc.inspiration = true
+  done("one that's up: done", true)
+  svo.defc.inspiration = false
+  svo.ignore.inspiration = true
+  done("one vignore has: done", true)
+  svo.ignore.inspiration = nil
+  svo.defc.dragonform = true
+  done("a class's, in dragonform: done", true)
+  local was = rec.type
+  for _, group in ipairs({ "general", "dragoncraft" }) do
+    rec.type = group
+    done("a " .. group .. " one, in dragonform: waits", false)
+  end
+  rec.type = was
+  svo.defc.dragonform = false
+  rec.nodef = true
+  done("a recognise-only one: done", true)
+  rec.nodef = nil
+  local skip = true
+  rec.specialskip = function() return skip end
+  done("while its specialskip is true: done", true)
+  skip = false
+  done("and waits again once it isn't", false)
+end
+
 -- a change a Sentinel saved to evasion, when it was one of the class's defences
 do
   local w = world.new({ class = "Sentinel" })
   local svo = w.svo
   svo.conf.customdefinitions = true
-  svo.defences.edits = { sentinel = { evasion = { command = "evade", was = { command = "evasion" } } },
+  svo.defences.edits = { sentinel = { evasion = { command = "evade", was = { command = "evasion" } },
+      fleetness = { command = "fleetness now", was = { command = "fleetness" } } },
     all = { alertness = { command = "alertness up", was = { command = "alertness on" } } } }
   local UNUSED = "Svof's own evasion isn't what it was when you changed it, so your change isn't used."
   svo.defences.edits_start()
   eq(echoed(w, UNUSED), true, "a change saved for evasion as a Sentinel's: svof says it isn't used")
   eq(echoed(w, "alertness isn't what"), false, "and nothing of one that is")
+  eq(echoed(w, "fleetness isn't what"), false, "nor of one to a defence that's still the class's")
   w.echoes = {}
   svo.defences.edits_menu()
   eq(echoed(w, ": Sentinel, not used any more"), true, "and the list of changes says so")
+  eq(echoed(w, ": Sentinel, in use"), true, "and that the one to the class's own is in use")
 
   -- changed again since, which is saved for every class and in use
   svo.defences.edits.all.evasion = { command = "evade", was = { command = "evasion" } }
   w.echoes = {}
   svo.defences.edits_start()
   eq(echoed(w, UNUSED), false, "with a newer change in use, it says nothing")
+  local other = svo.defences.edits.all.alertness -- its row would read the same
+  svo.defences.edits.all.alertness = nil
   svo.defences.edits_menu()
+  svo.defences.edits.all.alertness = other
   eq(echoed(w, ": every class, in use"), true, "the list says the newer one is in use")
   eq(echoed(w, ": Sentinel, not used any more"), true, "and that the old one isn't")
   svo.defences.edit_reset("evasion")
   eq(svo.defences.edits.all.evasion, nil, "reset deletes the one in use")
-  eq(svo.defences.edits.sentinel ~= nil, true, "and leaves the old one")
+  eq(svo.defences.edits.sentinel.evasion ~= nil, true, "and leaves the old one")
+  -- a change being made goes first, and leaves the old one
+  svo.defences.custom_show("evasion")
+  svo.defences.edit_drafts.evasion.command = "evade now"
+  w.echoes = {}
+  svo.defences.edit_reset("evasion")
+  eq(svo.defences.edit_drafts.evasion, nil, "reset throws away the change being made")
+  eq(echoed(w, "Threw away your change to evasion."), true, "and says so")
+  eq(svo.defences.edits.sentinel.evasion ~= nil, true, "and leaves the old one then too")
   svo.defences.custom_show("evasion") -- which starts a change, with nothing changed yet
   svo.defences.edit_reset("evasion")
-  eq(svo.defences.edits.sentinel, nil, "and with only that one left, deletes it, even from its screen")
+  eq(svo.defences.edits.sentinel.evasion, nil, "and with only that one left, deletes it, even from its screen")
   eq(svo.defences.edit_drafts.evasion, nil, "and leaves nothing being changed")
+  svo.defences.edits.sentinel.evasion = { command = "evade", was = { command = "evasion" } }
+  svo.defences.edit_reset("evasion")
+  eq(svo.defences.edits.sentinel.evasion, nil, "and without its screen shown first")
+end
+
+-- another class's change, deleted from the list: the one in use here stays
+do
+  local w = world.new({ class = "Sentinel" })
+  local svo = w.svo
+  svo.conf.customdefinitions = true
+  svo.defences.edits = { all = { alertness = { command = "alertness up", was = { command = "alertness on" } } } }
+  svo.defences.edits_start()
+  svo.defences.edits.druid = { alertness = { command = "alertness no", was = { command = "alertness on" } } }
+  eq(svo.dict.alertness.physical.action, "alertness up", "the change to alertness is in use")
+  w.echoes = {}
+  svo.defences.edit_reset("alertness", "druid")
+  eq(svo.defences.edits.druid, nil, "a Druid's change is deleted")
+  eq(echoed(w, "Put Svof's own alertness back."), false, "and svof's own isn't put back")
+  eq(svo.dict.alertness.physical.action, "alertness up", "and the one in use stays")
+  eq(svo.defences.own.alertness ~= nil, true, "and is still known to be in use")
 end
 
 -- GMCP's word on fury, which svof used to ignore

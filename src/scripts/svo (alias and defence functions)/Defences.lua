@@ -262,7 +262,6 @@ end
 
       return "("..matches[2]..")"
     end,
-    tooltip = "Completely blocks health and wound damage on a limb if you aren't hindered.",
     defr = [[^You will attempt to parry attacks to your (.+)\.$]]
   })
 
@@ -290,7 +289,6 @@ end
     })
   defs_data:set('targetting', { nodef = true,
     ondef = function () return "("..matches[2]..")" end,
-    tooltip = "Focuses hits on the targetted limb.",
     defr = [[^You are aiming your attacks to the (.+)\.$]]
   })
   defs_data:set('breath', { type = 'general',
@@ -1962,7 +1960,6 @@ if svo.haveskillset('tekura') then
 
       return "("..matches[2]..")"
     end,
-    tooltip = "Completely blocks health and wound damage on a limb if you aren't hindered.",
     defr = [[^You will attempt to throw those who attack your (.+)\.$]]
   })
   defs_data:set('bodyblock', { type = 'tekura',
@@ -2230,12 +2227,10 @@ if svo.haveskillset('alchemy') then
   defs_data:set('sulphur', { type = 'alchemy',
     on = {"Directing the energy of sulphur, you surround yourself with an aura of primal energies, bolstering your healing capacity.", "You are already drawing upon the power of sulphur."},
     off = "The symbol of sulphur inscribed about you fades away.",
-    tooltip = "Bolsters your healing capacity.",
     def = "You are bolstered by the energy of sulphur."})
   defs_data:set('mercury', { type = 'alchemy',
     on = {"Directing the energy of mercury, you surround yourself with an aura of primal energies, boosting your mental regeneration.", "You are already drawing upon the power of mercury."},
     off = "The symbol of mercury inscribed about you fades away.",
-    tooltip = "Boosts your mental regeneration.",
     def = "You are bolstered by the energy of mercury."})
   defs_data:set('extispicy', { type = 'alchemy',
     on = {"As you poke through the entrails, a pink and shiny intestine foretells good fortune.", "You've already divined the future, Alchemist.", "As you poke through the entrails, a bleeding ulcer predicts great victories."},
@@ -2859,17 +2854,6 @@ defences.urlify = function (self)
   return table.concat(t, '_')
 end
 
-
-defences.complete_def = function(tbl)
-  local name, def, defr, tooltip = tbl.name, tbl.def, tbl.defr, tbl.tooltip
-  name = name:lower()
-
-  if not defs_data[name] then return end
-
-  defs_data[name].def = def or defs_data[name].def
-  defs_data[name].defr = defr or defs_data[name].defr
-  defs_data[name].tooltip = tooltip
-end
 
 sk.showwaitingdefup = function()
   return svo.concatand(select(2, sk.have_defup_defs()))
@@ -4126,9 +4110,10 @@ function svo.show_keepup()
   svo.showprompt()
 end
 
--- can't just check if we need and don't have, because some might have conflicts.
--- hence, just check isadvisable; this checks it for us and skips conflicts.
--- check have defup on prompt so it's not called many times.
+-- whether defup has everything up: true, or false and the defences it still
+-- waits on. Defup doesn't wait on a defence while its record's specialskip is
+-- true, nor on one that vignore or nodef rules out, nor on a class defence in
+-- dragonform. One that isadvisable only holds back for now is still waited on.
 function sk.have_defup_defs()
   local waitingon = {}
   for def,deft in defs_data:iter() do
