@@ -16,9 +16,11 @@
 --   one that a pipe cures only smoke = { smokecure = {'<herb>', '<mineral>'} }, one
 --   that a focus cures only focus = {}, and one that a salve cures only
 --   salve = { applycure = {'<salve>'}, actions = {"apply <salve> to <where>", "apply <salve>"} },
---   and, for a restoration one, a curing<name> entry to wait for it to work: aff_defaults fills in
---   the rest, and leaves alone anything the entry does its own way. With levels, also
---   give it count = 0
+--   and for restoration that leaves something else behind, a curing<name> entry that
+--   says so: aff_defaults fills in the rest, and leaves alone anything the entry does
+--   its own way. A restoration one also needs its name in the restoration cure-line
+--   lists in 'Main trigger functions', or only the timeout ends its wait. With levels,
+--   also give it count = 0
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's
@@ -569,10 +571,13 @@ end
 -- The herb has to be one svof keeps a pipe for: elm, valerian or skullcap.
 -- A salve works the same way too, where the first of its actions says:
 --   salve = { applycure = {<salve>}, actions = {"apply <salve> to <where>", "apply <salve>"} }
--- Restoration cures a while after it's applied, so applying it starts the wait in
--- svo.dict['curing' .. name], which has to have an entry. It shows no line when
--- applied, so one that will cure nothing can't be told from one that will until
--- "The salve dissolves into your skin with no effect" (svo.valid.restoration_noeffect).
+-- Restoration cures 4s after it's applied, so applying it starts the wait in
+-- svo.dict['curing' .. name]. It shows no line when applied, so one that will cure
+-- nothing can't be told from one that will until "The salve dissolves into your skin
+-- with no effect" (svo.valid.restoration_noeffect). One that cures it outright needs
+-- no such entry: the default one removes the affliction when its cure line is seen
+-- (the restoration lists in 'Main trigger functions', and <name>_cured for heartseed
+-- and hypothermia), or after 6s.
 -- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
 -- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
 -- an affliction svof didn't know of.
@@ -670,6 +675,18 @@ local function aff_defaults(name, entry)
     default('salve', 'isadvisable', function() return affs[name] or false end)
     default('salve', 'onstart', function() svo.apply(svo.dict[name].salve, place and " to " .. place) end)
     if salve == 'restoration' then
+      if not entry.salve.oncompleted and not svo.dict['curing' .. name] then
+        local function cured() svo.rmaff(name) end
+        svo.dict['curing' .. name] = {
+          waitingfor = {
+            customwait = 6,
+            onstart = function() end,
+            oncompleted = cured,
+            ontimeout = cured,
+            noeffect = cured,
+          },
+        }
+      end
       default('salve', 'oncompleted', function()
         svo.lostbal_salve()
         svo.doaction(svo.dict['curing' .. name].waitingfor)
@@ -1794,21 +1811,6 @@ if not next(svo.dict) then
         actions = {"apply restoration to torso", "apply restoration"},
       },
     },
-    curingheartseed = {
-      waitingfor = {
-        customwait = 6, -- 4 to cure
-  
-        oncompleted = function() svo.rmaff('heartseed') end,
-  
-        ontimeout = function() svo.rmaff('heartseed') end,
-  
-        noeffect = function() svo.rmaff('heartseed') end,
-  
-        onstart = function()
-          -- add blocking of the cure coming too early if it'll become necessary.
-        end,
-      }
-    },
     calcifiedskull = {
       prompttag = "calh",
       salve = {
@@ -1819,21 +1821,6 @@ if not next(svo.dict) then
         applycure = {'restoration'},
         actions = {"apply restoration to head", "apply restoration"},
       },
-    },
-    curingcalcifiedskull = {
-      waitingfor = {
-        customwait = 6, -- 4 to cure
-  
-        oncompleted = function() svo.rmaff('calcifiedskull') end,
-  
-        ontimeout = function() svo.rmaff('calcifiedskull') end,
-  
-        noeffect = function() svo.rmaff('calcifiedskull') end,
-  
-        onstart = function()
-          -- add blocking of the cure coming too early if it'll become necessary.
-        end,
-      }
     },
     calcifiedtorso = {
       prompttag = "calt",
@@ -1846,21 +1833,6 @@ if not next(svo.dict) then
         actions = {"apply restoration to torso", "apply restoration"},
       },
     },
-    curingcalcifiedtorso = {
-      waitingfor = {
-        customwait = 6, -- 4 to cure
-  
-        oncompleted = function() svo.rmaff('calcifiedtorso') end,
-  
-        ontimeout = function() svo.rmaff('calcifiedtorso') end,
-  
-        noeffect = function() svo.rmaff('calcifiedtorso') end,
-  
-        onstart = function()
-          -- add blocking of the cure coming too early if it'll become necessary.
-        end,
-      }
-    },
     hypothermia = {
       prompttag = "hypoth",
       salve = {
@@ -1872,39 +1844,9 @@ if not next(svo.dict) then
         actions = {"apply restoration to torso", "apply restoration"},
       },
     },
-    curinghypothermia = {
-      waitingfor = {
-        customwait = 6, -- 4 to cure
-  
-        oncompleted = function() svo.rmaff('hypothermia') end,
-  
-        ontimeout = function() svo.rmaff('hypothermia') end,
-  
-        noeffect = function() svo.rmaff('hypothermia') end,
-  
-        onstart = function()
-          -- add blocking of the cure coming too early if it'll become necessary.
-        end,
-      }
-    },
     tonguetied = {
       prompttag = "ttied",
       salve = { applycure = {'restoration'}, actions = {"apply restoration to head", "apply restoration"} },
-    },
-    curingtonguetied = {
-      waitingfor = {
-        customwait = 6, -- 4 to cure
-  
-        oncompleted = function() svo.rmaff('tonguetied') end,
-  
-        ontimeout = function() svo.rmaff('tonguetied') end,
-  
-        noeffect = function() svo.rmaff('tonguetied') end,
-  
-        onstart = function()
-          -- add blocking of the cure coming too early if it'll become necessary.
-        end,
-      }
     },
   
     mutilatedrightleg = {
@@ -1954,11 +1896,6 @@ if not next(svo.dict) then
         end,
   
         onstart = function() end,
-  
-        oncuredleft = function()
-          svo.rmaff('mutilatedrightleg')
-          svo.addaffdict(svo.dict.mangledrightleg)
-        end,
   
         noeffect = function() svo.rmaff('mutilatedrightleg') end
       }
@@ -2051,11 +1988,6 @@ if not next(svo.dict) then
   
         onstart = function() end,
   
-        oncuredleft = function()
-          svo.rmaff('mangledrightleg')
-          svo.addaffdict(svo.dict.crippledrightleg)
-        end,
-  
         noeffect = function() svo.rmaff('mangledrightleg') end
       }
     },
@@ -2139,11 +2071,6 @@ if not next(svo.dict) then
   
         onstart = function() end,
   
-        oncuredleft = function()
-          svo.rmaff('mutilatedleftleg')
-          svo.addaffdict(svo.dict.mangledleftleg)
-        end,
-  
         noeffect = function() svo.rmaff('mutilatedleftleg') end
       }
     },
@@ -2199,11 +2126,6 @@ if not next(svo.dict) then
         end,
   
         onstart = function() end,
-  
-        oncuredleft = function()
-          svo.rmaff('mangledleftleg')
-          svo.addaffdict(svo.dict.crippledleftleg)
-        end,
   
         noeffect = function() svo.rmaff('mangledleftleg') end
       }
@@ -2315,11 +2237,6 @@ if not next(svo.dict) then
   
         onstart = function() end,
   
-        oncuredleft = function()
-          svo.rmaff('mutilatedleftarm')
-          svo.addaffdict(svo.dict.mangledleftarm)
-        end,
-  
         noeffect = function() svo.rmaff('mutilatedleftarm') end
       }
     },
@@ -2371,12 +2288,6 @@ if not next(svo.dict) then
         end,
   
         onstart = function() end,
-  
-        oncuredleft = function()
-          svo.rmaff('mangledleftarm')
-          svo.addaffdict(svo.dict.crippledleftarm)
-          signals.after_lifevision_processing:unblock(cnrl.checkwarning)
-        end,
   
         noeffect = function() svo.rmaff('mangledleftarm') end
       }
@@ -2461,11 +2372,6 @@ if not next(svo.dict) then
   
         onstart = function() end,
   
-        oncuredleft = function()
-          svo.rmaff('mutilatedleftarm')
-          svo.addaffdict(svo.dict.mangledleftarm)
-        end,
-  
         noeffect = function() svo.rmaff('mutilatedrightarm') end
       }
     },
@@ -2517,12 +2423,6 @@ if not next(svo.dict) then
         end,
   
         onstart = function() end,
-  
-        oncuredleft = function()
-          svo.rmaff('mangledleftarm')
-          svo.addaffdict(svo.dict.crippledleftarm)
-          signals.after_lifevision_processing:unblock(cnrl.checkwarning)
-        end,
   
         noeffect = function() svo.rmaff('mangledrightarm') end
       }
@@ -2669,19 +2569,6 @@ if not next(svo.dict) then
         end
       },
     },
-    curingmildtrauma = {
-      waitingfor = {
-        customwait = 6,
-  
-        oncompleted = function() svo.rmaff('mildtrauma') end,
-  
-        ontimeout = function() svo.rmaff('mildtrauma') end,
-  
-        onstart = function() end,
-  
-        noeffect = function() svo.rmaff('mildtrauma') end
-      }
-    },
     mangledhead = {
       prompttag = "h2",
       salve = { applycure = {'restoration'}, actions = {"apply restoration to head", "apply restoration"} },
@@ -2745,19 +2632,6 @@ if not next(svo.dict) then
         end
       },
     },
-    curingdamagedhead = {
-      waitingfor = {
-        customwait = 6,
-  
-        oncompleted = function() svo.rmaff('damagedhead') end,
-  
-        ontimeout = function() svo.rmaff('damagedhead') end,
-  
-        onstart = function() end,
-  
-        noeffect = function() svo.rmaff('damagedhead') end
-      }
-    },
     -- The game's third head affliction, beside damagedhead and mangledhead:
     -- restoration to the head cures it outright, and its cure line is
     -- damagedhead's (AFFLICTION SHOW, captured 2026-10-20). svof used to
@@ -2777,19 +2651,6 @@ if not next(svo.dict) then
           svo.addaffdict(svo.dict.concussion)
         end
       },
-    },
-    curingconcussion = {
-      waitingfor = {
-        customwait = 6,
-  
-        oncompleted = function() svo.rmaff('concussion') end,
-  
-        ontimeout = function() svo.rmaff('concussion') end,
-  
-        onstart = function() end,
-  
-        noeffect = function() svo.rmaff('concussion') end
-      }
     },
   
   
@@ -12345,13 +12206,16 @@ if not next(svo.dict) then
 
   -- a focus cures an affliction, and so does a herb, a pipe or a salve that doesn't put a
   -- defence up, and one with levels that a sip or a smoke cures. After the classes' own
-  -- entries, and before the names below, which need the aff block
+  -- entries, and before the names below, which need the aff block. Collected first,
+  -- as one that restoration cures can add an entry for its wait
+  local afflictions = {}
   for name, entry in pairs(svo.dict) do
     if entry.focus or (entry.herb and not entry.herb.def) or smoke_cures(entry) or salve_cures(entry)
       or has_levels(entry) then
-      aff_defaults(name, entry)
+      afflictions[name] = entry
     end
   end
+  for name, entry in pairs(afflictions) do aff_defaults(name, entry) end
 
   -- GMCP knows an affliction by gmcp, else by the gamename serverside takes,
   -- else by svof's own name; svof takes none marked gmcp = false from it. Here,

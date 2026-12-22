@@ -83,7 +83,11 @@ local PLANTED = [[
     testnowhere = { salve = { applycure = {'mending'}, actions = {"apply mending"} } },
     testcaloric = { salve = { applycure = {'caloric'}, actions = {"apply caloric to body"} } },
     testrestoration = { salve = { applycure = {'restoration'}, actions = {"apply restoration to legs"} } },
-    curingtestrestoration = { waitingfor = { customwait = 4, isadvisable = function() return false end, onstart = function() end } },
+    testownwait = { salve = { applycure = {'restoration'}, actions = {"apply restoration to legs"} } },
+    curingtestownwait = { waitingfor = { customwait = 4, onstart = function() end, oncompleted = function() return 'own wait' end } },
+    testownrestoration = {
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to legs"}, oncompleted = function() return 'own applied' end },
+    },
     testownsalve = {
       salve = {
         applycure = {'epidermal'},
@@ -524,6 +528,21 @@ do -- and for one a salve cures
   end
   eq(svo.actions.curingtestrestoration_waitingfor ~= nil, true, "testrestoration: applying it starts its own wait")
 
+  -- its wait cures it outright, however it ends
+  local wait = svo.dict.curingtestrestoration.waitingfor
+  eq(wait.customwait, 6, "testrestoration: which lasts six seconds")
+  for _, way in ipairs({ "oncompleted", "ontimeout", "noeffect" }) do
+    svo.addaffdict(svo.dict.testrestoration)
+    eq(type(wait[way]), "function", "testrestoration: its wait has " .. way)
+    if type(wait[way]) == "function" then wait[way]() end
+    eq(svo.affs.testrestoration, nil, "testrestoration: its wait's " .. way .. " removes it")
+  end
+  eq(svo.dict.curingtestownwait.waitingfor.oncompleted(), "own wait", "an entry's own wait is kept")
+  eq(svo.dict.curingtestownwait.waitingfor.customwait, 4, "and how long it lasts")
+  eq(svo.dict.curingtestownwait.waitingfor.ontimeout, nil, "and gets nothing it doesn't say")
+  eq(svo.dict.curingtestownrestoration, nil, "one that says what applying it does gets no wait")
+  eq(svo.dict.curingtesthead, nil, "nor does one another salve cures")
+
   local own = svo.dict.testownsalve.salve
   for field, said in pairs({ isadvisable = "own advisable", oncompleted = "own applied", onstart = "own start",
       noeffect = "own noeffect", empty = "own empty" }) do
@@ -551,6 +570,12 @@ do -- these say themselves when a salve isn't worth it, so the default would was
     eq(svo.dict[name].salve.isadvisable(), false, name .. ": but not with " .. other)
     svo.rmaff({ name, other })
   end
+end
+
+-- what restoration leaves behind, and nothing for the ones it cures outright
+local LEAVES = { mangledhead = "damagedhead", serioustrauma = "mildtrauma", laceratedthroat = "slashedthroat" }
+for _, limb in ipairs({ "leftarm", "rightarm", "leftleg", "rightleg" }) do
+  LEAVES["mutilated" .. limb], LEAVES["mangled" .. limb] = "mangled" .. limb, "crippled" .. limb
 end
 
 -- the counted ones that aren't levels, and the burns, which keep their own
@@ -626,6 +651,13 @@ for _, class in ipairs(classes) do
       eq(table.concat(w.sent, "; "), salve.actions[1], label .. ": it sends its command")
       if what == "restoration" then
         eq(type((svo.dict["curing" .. name] or {}).waitingfor), "table", label .. " has a wait for restoration to work")
+        eq(svo.dict["curing" .. name].waitingfor.customwait, name:find("^paresto") and 4 or 6, label .. ": how long it waits")
+        svo.reset.affs()
+        svo.addaffdict(entry)
+        svo.dict["curing" .. name].waitingfor.oncompleted()
+        local left = {}
+        for aff in pairs(svo.affs) do left[#left + 1] = aff end
+        eq(table.concat(left, " "), LEAVES[name] or "", label .. ": what restoration leaves")
       else
         eq(type(salve.noeffect), "function", label .. "'s salve.noeffect")
         said = {}
