@@ -1294,7 +1294,6 @@ if not next(svo.dict) then
     pyre = {
       prompttag = "pyre",
       count = 0,
-      rage = true,
       herb = { eatcure = {'bellwort', 'cuprum'} },
     },
     generosity = {
