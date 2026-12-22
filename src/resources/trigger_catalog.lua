@@ -2740,7 +2740,7 @@ return {
     { "Person came", { "regex", "^(\\w+) has entered the area\\.$" } },
   },
   { "svo (namedb) / Data Capture / Honors on a person",
-    { "Honors", { "regex", "^\\w+ is \\d+ years old," }, { "regex", "^\\w+ date of birth is hidden by the sand of Aeon.$" }, { "regex", "^\\w+ was born before the fall of the Seleucarian Empire.$" } },
+    { "Honors", { "regex", "^\\w+ is \\d+ years old\\.$" }, { "regex", "^\\w+ date of birth is hidden by the sand of Aeon.$" }, { "regex", "^\\w+ was born before the fall of the Seleucarian Empire.$" } },
     { "No Honours", { "exact", "There is no such person, I'm afraid." } },
     { "Immortal", { "regex", "^\\w+ was born before time was counted.$" }, { "exact", "His birth was foretold in legend." }, { "exact", "He was born from the Spiral Ribbons of Creation." }, { "exact", "He is the last of the line of Nicator." } },
   },

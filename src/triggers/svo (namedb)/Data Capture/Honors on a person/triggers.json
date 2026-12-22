@@ -12,7 +12,7 @@
     "highlightBG": "#ffff00",
     "patterns": [
       {
-        "pattern": "^\\w+ is \\d+ years old,",
+        "pattern": "^\\w+ is \\d+ years old\\.$",
         "type": "regex"
       },
       {
@@ -56,7 +56,7 @@
         "highlightBG": "#ffff00",
         "patterns": [
           {
-            "pattern": "^\\w+ is (\\d+) years old, having been born on the (\\d+)(?:st|nd|rd|th) of (Sarapin|Daedalan|Aeguary|Miraman|Scarlatan|Ero|Valnuary|Lupar|Phaestian|Chronos|Glacian|Mayan), (\\d+) years after the fall of the Seleucarian Empire\\.$",
+            "pattern": "^\\w+ was born on the (\\d+)(?:st|nd|rd|th) of (Sarapin|Daedalan|Aeguary|Miraman|Scarlatan|Ero|Valnuary|Lupar|Phaestian|Chronos|Glacian|Mayan), (\\d+) years after",
             "type": "regex"
           }
         ]
