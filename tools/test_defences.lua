@@ -666,6 +666,16 @@ for _, case in ipairs({
     end
   end
 
+  for _, listed in ipairs({ true, false }) do
+    svo.doaction(svo.dict.defcheck.physical)
+    svo.defs.defstart()
+    if listed then w.line(case.def) end
+    svo.defs.defline()
+    w.prompt()
+    w.run_timers() -- svof shows the list, and clears it for the next DEF
+    eq(svo.defc[name] or false, listed, name .. (listed and ": DEF with its line shows it's up" or ": and one without that it's gone"))
+  end
+
   w.gmcp_defence_add(name)
   eq(svo.defc[name], true, name .. ": GMCP's Add shows it's up")
   w.gmcp_defence_remove(name)
@@ -717,13 +727,24 @@ do
   svo.conf.customdefinitions = true
   svo.defences.edits = { sentinel = { evasion = { command = "evade", was = { command = "evasion" } } },
     all = { alertness = { command = "alertness up", was = { command = "alertness on" } } } }
+  local UNUSED = "Svof's own evasion isn't what it was when you changed it, so your change isn't used."
   svo.defences.edits_start()
-  local text = table.concat(w.echoes)
-  eq(text:find("Svof's own evasion isn't what it was when you changed it, so your change isn't used.", 1, true) ~= nil, true,
-    "a change saved for evasion as a Sentinel's: svof says it isn't used")
-  eq(text:find("alertness isn't what", 1, true), nil, "and nothing of one that is")
-  svo.defences.edit_reset("evasion", "sentinel")
-  eq(svo.defences.edits.sentinel, nil, "and it can be deleted")
+  eq(echoed(w, UNUSED), true, "a change saved for evasion as a Sentinel's: svof says it isn't used")
+  eq(echoed(w, "alertness isn't what"), false, "and nothing of one that is")
+  w.echoes = {}
+  svo.defences.edits_menu()
+  eq(echoed(w, ": Sentinel, not used any more"), true, "and the list of changes says so")
+
+  -- changed again since, which is saved for every class and in use
+  svo.defences.edits.all.evasion = { command = "evade", was = { command = "evasion" } }
+  w.echoes = {}
+  svo.defences.edits_start()
+  eq(echoed(w, UNUSED), false, "with a newer change in use, it says nothing")
+  svo.defences.edit_reset("evasion")
+  eq(svo.defences.edits.all.evasion, nil, "reset deletes the one in use")
+  eq(svo.defences.edits.sentinel ~= nil, true, "and leaves the old one")
+  svo.defences.edit_reset("evasion")
+  eq(svo.defences.edits.sentinel, nil, "and with only that one left, deletes it")
 end
 
 -- GMCP's word on fury, which svof used to ignore
@@ -743,7 +764,9 @@ for _, class in ipairs({ "Infernal", "Paladin", "Runewarden", "Unnamable" }) do
   w.gmcp_defence_add("fury")
   for _ = 1, 3 do w.prompt() w.run_timers() end
   local times = 0
-  for _, command in ipairs(w.sent) do if tostring(command):find("fury on", 1, true) then times = times + 1 end end
+  for _, command in ipairs(w.sent) do
+    if tostring(command):find("fury on", 1, true) then times = times + 1 end
+  end
   eq(times, 1, class .. ": keepup sends fury on once")
   eq(svo.defc.fury, true, class .. ": and has it up")
   eq(svo.doingaction("fury"), false, class .. ": and isn't still raising it")
