@@ -3302,7 +3302,8 @@ function svo.valid.head_feels_stronger()
 end
 
 -- the wait of every affliction that restoration cures, for the line that says it had
--- no effect, which names none of them
+-- no effect, which names none of them. Built from the dictionary when this loader
+-- runs, so an entry added later isn't in it
 local restoration_waits = {}
 do
   local names = {}
@@ -3313,7 +3314,9 @@ do
     end
   end
   table.sort(names)
-  for i, name in ipairs(names) do restoration_waits[i] = svo.dict['curing'..name].waitingfor end
+  for i, name in ipairs(names) do
+    restoration_waits[i] = svo.dict['curing'..name].waitingfor
+  end
 end
 
 function svo.valid.restoration_noeffect()
