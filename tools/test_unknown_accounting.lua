@@ -13,7 +13,12 @@ leaves every ? on. svof got this wrong in three ways:
    was already out of the count, and looked like an unknown one. For one svof
    didn't know of, GMCP's handler had taken an unknownany off already, and a
    second went.
-3. A focus cure's line always took an unknown mental one off.
+3. A focus cure's line always took an unknown mental one off. And a focus sent for
+   a ? ignored that line, and was taken for one that cured nothing, which took
+   every unknown mental one off.
+
+It also checks that a focus's cure line that comes too soon after the command, as
+an illusion's would, changes nothing.
 
 This runs svof's real subsystems (tools/svof_world.lua). It proves nothing
 about the game's own lines, or the triggers that call these functions.
@@ -144,6 +149,28 @@ for _, live in ipairs({ false, true }) do
       end
     end end
   end
+end
+
+-- a cure line too soon after the command to be real, whatever the focus was sent for
+for _, sent in ipairs({ "stupidity", "unknownmental", "confusion" }) do
+  local w, svo = holding("unknownmental", false)
+  local case = "a fake cure of stupidity, focus sent for " .. sent
+  w.gain("stupidity")
+  w.gain("confusion")
+  w.prompt()
+  svo.conf.aillusion, svo.conf.serverside = true, false
+  for _, entry in pairs(svo.dict) do
+    if type(entry) == "table" and type(entry.focus) == "table" then svo.killaction(entry.focus) end
+  end
+  svo.doaction(svo.dict[sent].focus)
+  w.env.getStopWatchTime = function() return 0 end
+  svo.valid.focus1()
+  svo.valid.focus_cured_stupidity()
+  svo.valid.focus2()
+  w.prompt()
+  eq(svo.affs.stupidity ~= nil, true, case .. ": it stays")
+  eq(w.unknowns(), 2, case .. ": both ?s stay")
+  eq(svo.bals.focus, true, case .. ": and focus balance isn't used")
 end
 
 -- one cure taking off an affliction svof knows of and one it doesn't, GMCP's

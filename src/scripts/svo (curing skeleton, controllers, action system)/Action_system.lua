@@ -113,7 +113,7 @@ svo.doaction = function(arg1, arg2)
       if not (act[other_action or 'oncompleted']) then
         debugf("[error] %s does not exist for %s!", tostring(other_action or 'oncompleted'), tostring(act.name))
       end
-      local known = affs[act.action_name] ~= nil -- before it's cured
+      local known = affs[act.action_name] ~= nil -- before this cures it. GMCP may have already (sk.gmcp_accounted)
       act[other_action or 'oncompleted'](arg)
       debugf("actions: %s%s completed (killed %s)", act.name, arg and (' ('..tostring(arg)..')') or "",
         tostring(timerid))
@@ -168,7 +168,7 @@ svo.checkaction = function (act, input)
         if not (act[other_action or 'oncompleted']) then
           debugf("[error] %s does not exist for %s!", tostring(other_action or 'oncompleted'), tostring(act.name))
         end
-        local known = affs[act.action_name] ~= nil -- before it's cured
+        local known = affs[act.action_name] ~= nil -- before this cures it. GMCP may have already (sk.gmcp_accounted)
         act[other_action or 'oncompleted'](arg)
       debugf("actions: %s%s completed", act.name, arg and tostring(arg) or "")
         if act.balance == 'focus' then signals.curedwith_focus:emit(other_action or 'oncompleted', act.action_name, known) end

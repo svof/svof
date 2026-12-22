@@ -1144,7 +1144,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "90820a294da7b3f2",
+      "digest": "edc28683e19f8b21",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1169,7 +1169,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Action system|script",
-      "digest": "e177ced7219de46e",
+      "digest": "7e070c660944cb94",
       "text": "Script   svo (curing skeleton, controllers, action system) Action system [script]"
     },
     {
@@ -1469,7 +1469,7 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "89f90f5580124906",
+      "digest": "efa1706487c966c6",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {
