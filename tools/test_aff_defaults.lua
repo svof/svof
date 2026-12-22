@@ -720,8 +720,9 @@ for _, class in ipairs(classes) do
 end
 
 -- what rage cures: no bellwort and no focus for it while rage is due, in a class
--- with rage, and a rage that cured nothing shows that you have none of them
-local RAGE = { generosity = true, inlove = true, justice = true, pacifism = true, peace = true, pyre = true }
+-- with rage, and a rage that cured nothing shows that you have none of them. Not
+-- pyre: AFFLICTION SHOW gives it NoRandomCure
+local RAGE = { generosity = true, inlove = true, justice = true, pacifism = true, peace = true }
 for class, rages in pairs({ Infernal = true, Paladin = true, Runewarden = true, Unnamable = true, Occultist = false }) do
   local w = world.new({ class = class })
   local svo = w.svo
@@ -738,6 +739,12 @@ for class, rages in pairs({ Infernal = true, Paladin = true, Runewarden = true, 
     svo.addaffdict(svo.dict.paralysis)
     eq(svo.dict.rage.misc.isadvisable(), false, class .. ": nor for what it doesn't cure")
     svo.rmaff("paralysis")
+    svo.addaffdict(svo.dict.pyre)
+    eq(svo.dict.rage.misc.isadvisable(), false, class .. ": nor for pyre")
+    svo.addaffdict(svo.dict.peace)
+    eq(svo.dict.rage.misc.isadvisable(), true, class .. ": but for peace beside it")
+    eq(svo.dict.pyre.herb.isadvisable(), true, class .. ": and pyre's bellwort doesn't wait")
+    svo.rmaff({ "pyre", "peace" })
     -- nor when it can't fire, and then the herb doesn't wait on it
     svo.addaffdict(svo.dict.peace)
     local can_usemana = svo.can_usemana
@@ -774,9 +781,11 @@ for class, rages in pairs({ Infernal = true, Paladin = true, Runewarden = true, 
   if rages then
     for name in pairs(RAGE) do svo.addaffdict(svo.dict[name]) end
     svo.addaffdict(svo.dict.paralysis)
+    svo.addaffdict(svo.dict.pyre)
     svo.dict.rage.misc.empty()
     for name in pairs(RAGE) do eq(svo.affs[name], nil, class .. ": " .. name .. " is gone once rage cures nothing") end
     eq(svo.affs.paralysis ~= nil, true, class .. ": and paralysis stays")
+    eq(svo.affs.pyre ~= nil, true, class .. ": and so does pyre")
     eq(svo.bals.rage, false, class .. ": which takes rage balance")
   end
 end
