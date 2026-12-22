@@ -2426,7 +2426,7 @@ if not next(svo.dict) then
             svo.rmaff('mangledrightarm')
             svo.addaffdict(svo.dict.crippledrightarm)
             signals.canoutr:emit()
-          signals.after_lifevision_processing:unblock(cnrl.checkwarning)
+            signals.after_lifevision_processing:unblock(cnrl.checkwarning)
           end
         end,
   
@@ -4404,7 +4404,11 @@ if not next(svo.dict) then
   
         fizzled = function (limb)
           svo.lostbal_salve()
-          if limb and svo.dict['mangled'..limb] then svo.addaffdict(svo.dict['mangled'..limb]) end
+          if limb and svo.dict['mangled'..limb] then
+            svo.addaffdict(svo.dict['mangled'..limb])
+            -- a mangled arm isn't free
+            signals.canoutr:emit()
+          end
         end,
       },
       aff = {
