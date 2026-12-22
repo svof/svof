@@ -538,7 +538,13 @@ function ndb.showhelp(entry)
   svo.showprompt() echo'\n'
 end
 
-function ndb.honors(name, type)
+-- how many times one HONORS is sent before giving up on its reply. A reply
+-- is known by the Honors trigger's patterns, so without a limit, wording
+-- they don't match would have HONORS sent forever
+local honors_tries = 3
+
+function ndb.honors(name, type, try)
+  try = try or 1
   if ndb.honorsid then svo.echof("ndb.honors() for %s called, when already honours'ing %s - not going to do this.", name:title(), ndb.honorsname:title()) return end
   name = string.title(name)
 
@@ -547,9 +553,16 @@ function ndb.honors(name, type)
   if ndb.honorsid then killTimer(ndb.honorsid) end
   ndb.honorsid = tempTimer(2+getNetworkLatency(), function()
     disableTrigger('Honors')
-    svo.echof("Honors on %s didn't happen - re-checking...", name)
     ndb.honorsid, ndb.gaghonours = nil, nil
-    ndb.honors(name, type)
+
+    if try >= honors_tries then
+      svo.echof("Honors on %s didn't happen after %d tries - giving up on it.", name, try)
+      raiseEvent("NameDB finished honors", name, type)
+      return
+    end
+
+    svo.echof("Honors on %s didn't happen - re-checking...", name)
+    ndb.honors(name, type, try + 1)
   end)
 
   ndb.honorsname = name

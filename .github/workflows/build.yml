@@ -559,6 +559,14 @@ jobs:
       - name: test namedb classes
         run: python3 tools/test_ndb_classes.py
 
+      # Gate 1.999931. NameDB's reading of HONOURS, as the game prints it since
+      # 2026-12-11 with the age and the birth date on lines of their own.
+      # Matches the patterns in triggers.json and runs their real scripts on
+      # captured replies, and checks that a reply that never comes is asked
+      # for only honors_tries times.
+      - name: test honours lines
+        run: lua tools/test_honours_lines.lua
+
       # Gate 1.99999. The serverside sync sends the game's lovers priority
       # only the lover's curse's number in each curingset, never lust's,
       # which the game cures with CURING REJECTION. Runs the real loaders

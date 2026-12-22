@@ -1369,7 +1369,7 @@
     },
     {
       "id": "item|Script|svo (namedb)|NameDB/ndb main code|script",
-      "digest": "4034dda23f165b2b",
+      "digest": "3d1f87bd168598bd",
       "text": "Script   svo (namedb) NameDB/ndb main code [script]"
     },
     {
@@ -3458,9 +3458,24 @@
       "text": "Trigger  svo (fishdist) svo Fishing Distance by Trilliana/fish! [highlightFg]"
     },
     {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/Age|patterns",
+      "digest": "9d6d764d0a841ebb",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Age [patterns]"
+    },
+    {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/Age|script",
+      "digest": "ed33b0e465a5048b",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Age [script]"
+    },
+    {
       "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/City soldier|script",
       "digest": "12d8740a0891fc5c",
       "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/City soldier [script]"
+    },
+    {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors|patterns",
+      "digest": "998e8a6ccac22ac7",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors [patterns]"
     },
     {
       "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors|script",
