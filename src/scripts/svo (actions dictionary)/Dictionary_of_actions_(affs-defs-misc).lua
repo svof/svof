@@ -18,7 +18,9 @@
 --   salve = { applycure = {'<salve>'}, actions = {"apply <salve> to <where>", "apply <salve>"} },
 --   and for restoration that leaves something else behind, a curing<name> entry that
 --   says so: aff_defaults fills in the rest, and leaves alone anything the entry does
---   its own way. With levels, also give it count = 0
+--   its own way. A restoration one also needs its name in the restoration cure-line
+--   lists in 'Main trigger functions', or only the timeout ends its wait. With levels,
+--   also give it count = 0
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's
@@ -550,7 +552,8 @@ local function smoke_cures(entry)
   return smoke and smoke.smokecure and not smoke.def and not smoke.uncurable
 end
 
--- A salve that cures an affliction. Mass and caloric put a defence up
+-- A salve that cures an affliction. A salve block marked def = true, as mass's
+-- and caloric's are, puts a defence up instead
 local function salve_cures(entry)
   return entry.salve and entry.salve.applycure and not entry.salve.def
 end
@@ -565,13 +568,16 @@ end
 -- A focus works the same way, and needs only focus = {}. One of these is cured
 -- one way at a time. A focus block marked disabled = true is never focused for.
 -- A pipe works as a herb does, and needs only smoke = { smokecure = {<herb>, <mineral>} }.
+-- The herb has to be one svof keeps a pipe for: elm, valerian or skullcap.
 -- A salve works the same way too, where the first of its actions says:
 --   salve = { applycure = {<salve>}, actions = {"apply <salve> to <where>", "apply <salve>"} }
 -- Restoration cures 4s after it's applied, so applying it starts the wait in
--- svo.dict['curing' .. name]. It shows no line then, so one that cured nothing can't
--- be told from one that will. One that cures it outright needs no such entry: the
--- default one removes the affliction when svo.valid.curing<name> sees its cure line
--- (see restorationlegs and the others in 'Main trigger functions'), or after 6s.
+-- svo.dict['curing' .. name]. It shows no line when applied, so one that will cure
+-- nothing can't be told from one that will until "The salve dissolves into your skin
+-- with no effect" (svo.valid.restoration_noeffect). One that cures it outright needs
+-- no such entry: the default one removes the affliction when its cure line is seen
+-- (the restoration lists in 'Main trigger functions', and <name>_cured for heartseed
+-- and hypothermia), or after 6s.
 -- Losing an affliction leaves the unknown ones alone: it was known, so it wasn't
 -- one of them. svo.valid.passive_cure and GMCP's Remove handler take a ? off for
 -- an affliction svof didn't know of.
@@ -700,8 +706,13 @@ local function aff_defaults(name, entry)
         svo.rmaff(name)
       end)
       default('salve', 'noeffect', nothing)
-      -- on a limb, a late restoration can land here: it took the balance, but says nothing about this limb
-      default('salve', 'empty', limb and function() svo.lostbal_salve() end or nothing)
+      -- an application with no line svof knows still took the balance. On a limb, a late
+      -- restoration is one case, and says nothing about this limb
+      if limb then
+        default('salve', 'empty', function() svo.lostbal_salve() end)
+      else
+        default('salve', 'empty', nothing)
+      end
     end
   end
 
@@ -2415,7 +2426,7 @@ if not next(svo.dict) then
             svo.rmaff('mangledrightarm')
             svo.addaffdict(svo.dict.crippledrightarm)
             signals.canoutr:emit()
-          signals.after_lifevision_processing:unblock(cnrl.checkwarning)
+            signals.after_lifevision_processing:unblock(cnrl.checkwarning)
           end
         end,
   
@@ -4350,7 +4361,7 @@ if not next(svo.dict) then
           tempTimer(0, function() svo.show_info("some limb broken?", "It would seem an arm or a leg of yours is broken (the salve fizzled), not just crippled - going to work out which is it and fix it") end)
         end,
   
-        -- a late restoration can land here: it took the balance, but says nothing about this limb
+        -- an application with no line svof knows still took the balance; a late restoration is one case
         empty = function() svo.lostbal_salve() end,
       },
       aff = {
@@ -4393,7 +4404,11 @@ if not next(svo.dict) then
   
         fizzled = function (limb)
           svo.lostbal_salve()
-          if limb and svo.dict['mangled'..limb] then svo.addaffdict(svo.dict['mangled'..limb]) end
+          if limb and svo.dict['mangled'..limb] then
+            svo.addaffdict(svo.dict['mangled'..limb])
+            -- a mangled arm isn't free
+            signals.canoutr:emit()
+          end
         end,
       },
       aff = {
