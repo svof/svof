@@ -802,7 +802,6 @@ do
   svo.defences.edits.sentinel.evasion = { command = "evade", was = { command = "evasion" } }
   svo.defences.edit_reset("evasion")
   eq(svo.defences.edits.sentinel.evasion, nil, "and without its screen shown first")
-
 end
 
 -- another class's change, deleted from the list: the one in use here stays
