@@ -2881,7 +2881,8 @@ do
 
       -- check timers here! should not be less than half of svo.getping(). Check *action*, not affliction timer as well.
       -- It's the action that was sent, which can be for another affliction or for a ?. One that
-      -- another cure line in this paragraph put in its place was never sent, so has no stopwatch
+      -- another cure line in this paragraph put in its place wasn't sent: it has no stopwatch, or
+      -- an old one, from an earlier focus for that affliction
       local watch = actions[result.name].p.actionwatch
       if watch and conf.aillusion and not conf.serverside then
         local time, lat = getStopWatchTime(watch), svo.getping()

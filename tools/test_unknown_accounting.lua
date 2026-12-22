@@ -173,7 +173,7 @@ for _, sent in ipairs({ "stupidity", "unknownmental", "confusion" }) do
   eq(svo.bals.focus, true, case .. ": and focus balance isn't used")
 end
 
-do -- under serverside the game sends the focus, so svof can't time it, and takes the line
+do -- with serverside on, svof doesn't time a focus, even one it sent, and takes the line
   local w, svo = holding("unknownmental", false)
   w.gain("stupidity")
   w.prompt()
@@ -189,7 +189,7 @@ do -- under serverside the game sends the focus, so svof can't time it, and take
 end
 
 -- a fake cure line and the real one in the same paragraph, both late enough to be
--- real. The fake one leaves an action svof never sent, which has no stopwatch, and
+-- real. The fake one leaves an action svof hasn't sent, which has no stopwatch, and
 -- Mudlet's getStopWatchTime wants one
 for _, sent in ipairs({ "stupidity", "unknownmental" }) do
   local w, svo = holding("unknownmental", false)

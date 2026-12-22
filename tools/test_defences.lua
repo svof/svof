@@ -783,7 +783,7 @@ do
   eq(echoed(w, ": Sentinel, not used any more"), true, "and that the old one isn't")
   svo.defences.edit_reset("evasion")
   eq(svo.defences.edits.all.evasion, nil, "reset deletes the one in use")
-  eq(svo.defences.edits.sentinel ~= nil, true, "and leaves the old one")
+  eq(svo.defences.edits.sentinel.evasion ~= nil, true, "and leaves the old one")
   svo.defences.custom_show("evasion") -- which starts a change, with nothing changed yet
   svo.defences.edit_reset("evasion")
   eq(svo.defences.edits.sentinel.evasion, nil, "and with only that one left, deletes it, even from its screen")

@@ -15,12 +15,14 @@
 --   One that a herb cures needs only herb = { eatcure = {'<herb>', '<mineral>'} } for those,
 --   one that a pipe cures only smoke = { smokecure = {'<herb>', '<mineral>'} }, one
 --   that a focus cures only focus = {}, and one that a salve cures only
---   salve = { applycure = {'<salve>'}, actions = {"apply <salve> to <where>", "apply <salve>"} },
---   and for restoration that leaves something else behind, or takes a different time,
---   a curing<name> entry that says so: aff_defaults fills in the rest, and leaves alone
---   anything the entry does its own way. A restoration one also needs its name in the
---   restoration cure-line lists in 'Main trigger functions', or no cure line ends its
---   wait, only the timeout or the no-effect line. With levels, also give it count = 0
+--   salve = { applycure = {'<salve>'}, actions = {"apply <salve> to <where>", "apply <salve>"} }:
+--   aff_defaults fills in the rest, and leaves alone anything the entry does its own
+--   way. Restoration that leaves something else behind, or takes a different time, also
+--   needs a curing<name> entry, whole: aff_defaults fills in nothing in one you write,
+--   so copy another's. A restoration one also needs its name in the restoration
+--   cure-line lists in 'Main trigger functions' (or a <name>_cured of its own, as
+--   hypothermia has), or no cure line ends its wait, only the timeout or the no-effect
+--   line. With levels, also give it count = 0
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's

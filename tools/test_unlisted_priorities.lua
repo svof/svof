@@ -9,8 +9,8 @@ fitness and rest.
 
 In every class, this loads default_prios and checks the order of the unlisted
 ones, in each balance and in slow curing, and that they fill the places from 1 up
-with none left out, except the one slow curing leaves for lovers.map. It also checks that more entries in the dictionary don't swap
-any.
+with none left out, except the one slow curing leaves for lovers.map. It also
+checks that more entries in the dictionary don't swap any.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
