@@ -203,8 +203,8 @@ do
   eq(falses, 38, "sstosvod: 38 game names svof leaves alone")
   eq(svo.dict.sstosvod.shroud, "shroud", "shroud is shroud outside Subterfuge")
   eq(worlds.Serpent.svo.dict.sstosvod.shroud, "cloaking", "and Subterfuge's cloaking")
-  -- every class's: what an entry says the game calls it is what GMCP's name
-  -- for it leads to
+  -- every class's: what an entry says the game calls it, or its own name when it
+  -- doesn't say, is what GMCP's name for it leads to
   for _, class in ipairs(CLASSES) do
     local svo = worlds[class].svo
     local dict = svo.dict
@@ -360,6 +360,32 @@ do -- the five Zeal blessings
   w.svo.conf.benediction = true
   w.gmcp_defence_add("frostshield")
   eq(w.svo.defc.earthblessing, nil, "with benediction, GMCP frostshield sets only frostblessing")
+end
+
+-- the class's own defences, by the game's name for each, spelled out here so that a
+-- wrong name in the dictionary shows: GMCP puts each up, and takes it down either way
+for class, names in pairs({
+  Psion = { psibreakthrough = "breakthrough", psicomprehend = "comprehend", guidedstrike = "guidedstrike",
+    indomitability = "indomitability", mentalclarity = "mentalclarity", rupturesight = "rupture",
+    secondskin = "secondskin", psitranscend = "transcend", psivanish = "vanish" },
+  Paladin = { faith = "faith" },
+  ["Earth Elemental Lord"] = { extrusion = "extrusion", strata = "strata", tremorsense = "tremorsense" },
+  ["Fire Elemental Lord"] = { fireshroud = "fireshroud" },
+  ["Air Elemental Lord"] = { skysight = "skysight" },
+  ["Water Elemental Lord"] = { cohesion = "cohesion" },
+}) do
+  local w = world.new({ class = class })
+  for gmcpname, def in pairs(names) do
+    local label = class .. ": GMCP " .. gmcpname
+    w.gmcp_defence_add(gmcpname)
+    eq(w.svo.defc[def], true, label .. " sets " .. def)
+    w.gmcp_defence_remove(gmcpname)
+    eq(w.svo.defc[def] or false, false, label .. " removed clears it")
+    w.gmcp_defence_list({ gmcpname })
+    eq(w.svo.defc[def], true, label .. " in the list sets it")
+    w.gmcp_defence_list({})
+    eq(w.svo.defc[def] or false, false, label .. " missing from the list clears it")
+  end
 end
 
 for _, def in ipairs({ "tune", "aria" }) do -- Bard's, neither on voice balance any more
@@ -4349,9 +4375,9 @@ do -- what the player does in another class leaves the last class's places
   local svo = w.svo
   local file = prio_file(w)
   relaunch(w)
-  -- kaiboost has no place in default_prios, so dict_setup puts it near
-  -- the bottom, by name. At the top, everything an Infernal has is below it to
-  -- move
+  -- kaiboost has no place in default_prios, so dict_setup puts it near the
+  -- bottom, by name. Move it to the top, so that everything an Infernal has is
+  -- below it
   svo.prio.insert("kaiboost", "physical", svo.prio.gethighest("physical"))
   -- two empty numbers below kaiboost, which vcleargaps closes as well
   local kat = svo.dict.kaiboost.physical.aspriority
