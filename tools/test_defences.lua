@@ -738,6 +738,12 @@ do
   svo.ignore.inspiration = nil
   svo.defc.dragonform = true
   done("a class's, in dragonform: done", true)
+  local was = rec.type
+  for _, group in ipairs({ "general", "dragoncraft" }) do
+    rec.type = group
+    done("a " .. group .. " one, in dragonform: waits", false)
+  end
+  rec.type = was
   svo.defc.dragonform = false
   rec.nodef = true
   done("a recognise-only one: done", true)
@@ -754,15 +760,18 @@ do
   local w = world.new({ class = "Sentinel" })
   local svo = w.svo
   svo.conf.customdefinitions = true
-  svo.defences.edits = { sentinel = { evasion = { command = "evade", was = { command = "evasion" } } },
+  svo.defences.edits = { sentinel = { evasion = { command = "evade", was = { command = "evasion" } },
+      fleetness = { command = "fleetness now", was = { command = "fleetness" } } },
     all = { alertness = { command = "alertness up", was = { command = "alertness on" } } } }
   local UNUSED = "Svof's own evasion isn't what it was when you changed it, so your change isn't used."
   svo.defences.edits_start()
   eq(echoed(w, UNUSED), true, "a change saved for evasion as a Sentinel's: svof says it isn't used")
   eq(echoed(w, "alertness isn't what"), false, "and nothing of one that is")
+  eq(echoed(w, "fleetness isn't what"), false, "nor of one to a defence that's still the class's")
   w.echoes = {}
   svo.defences.edits_menu()
   eq(echoed(w, ": Sentinel, not used any more"), true, "and the list of changes says so")
+  eq(echoed(w, ": Sentinel, in use"), true, "and that the one to the class's own is in use")
 
   -- changed again since, which is saved for every class and in use
   svo.defences.edits.all.evasion = { command = "evade", was = { command = "evasion" } }
@@ -773,7 +782,7 @@ do
   eq(svo.defences.edits.all.evasion, nil, "reset deletes the one in use")
   eq(svo.defences.edits.sentinel ~= nil, true, "and leaves the old one")
   svo.defences.edit_reset("evasion")
-  eq(svo.defences.edits.sentinel, nil, "and with only that one left, deletes it")
+  eq(svo.defences.edits.sentinel.evasion, nil, "and with only that one left, deletes it")
 end
 
 -- GMCP's word on fury, which svof used to ignore
