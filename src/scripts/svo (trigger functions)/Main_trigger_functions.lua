@@ -2855,8 +2855,9 @@ end
 
 
 -- focus: one for every entry with a focus block. unknownmental stands for
--- any mental affliction and has no cure line of its own. fear's block is
--- disabled, but its line is still watched for
+-- any mental affliction and has no cure line of its own, so a focus sent for it is
+-- answered by the line of whatever it cured. fear's block is disabled, but its line is
+-- still watched for
 do
   local afflist = {}
   for name, entry in pairs(svo.dict) do
@@ -2865,7 +2866,7 @@ do
     end
   end
   table.sort(afflist)
-  local other_focus_affs = {}
+  local other_focus_affs = {svo.dict.unknownmental.focus}
 
   for _, aff in pairs(afflist) do
     other_focus_affs[#other_focus_affs+1] = svo.dict[aff].focus
@@ -2878,18 +2879,21 @@ do
 
       svo.focus_cure = true
 
+      -- check timers here! should not be less than half of svo.getping(). Check *action*, not affliction timer as well.
+      -- It's the action that was sent, which can be for another affliction or for a ?. One that
+      -- another cure line in this paragraph put in its place was never sent, so has no stopwatch
+      local watch = actions[result.name].p.actionwatch
+      if watch and conf.aillusion and not conf.serverside then
+        local time, lat = getStopWatchTime(watch), svo.getping()
+
+        if time < (lat/2) then
+          svo.ignore_illusion("This 'cure' looks fake - finished way too quickly, in "..time.."s, while our ping is "..lat)
+          return
+        end
+      end
+
       if result.name == aff..'_focus' then
         lifevision.add(actions[aff..'_focus'].p)
-
-        -- check timers here! should not be less than half of svo.getping(). Check *action*, not affliction timer as well
-        if conf.aillusion and not conf.serverside then
-          local time, lat = getStopWatchTime(actions[aff..'_focus'].p.actionwatch), svo.getping()
-
-          if time < (lat/2) then
-            svo.ignore_illusion("This 'cure' looks fake - finished way too quickly, in "..time.."s, while our ping is "..lat)
-            return
-          end
-        end
       else
         svo.killaction(svo.dict[result.action_name].focus)
         svo.checkaction(svo.dict[aff].focus, true)

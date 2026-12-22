@@ -240,15 +240,22 @@ do -- and for one a focus cures
   svo.addaffdict(svo.dict.fear)
   eq(svo.dict.fear.focus.isadvisable(), false, "so svof never focuses for fear")
 
-  -- these leave part of the default out, so shortening them further would
-  -- change what they do: they don't say what the focus cured, which whispering
-  -- madness makes svof wait longer for
-  for _, name in ipairs({ "peace", "inlove", "stuttering" }) do
-    svo.addaffdict(svo.dict[name])
-    lost = {}
-    svo.dict[name].focus.oncompleted()
-    eq(table.concat(lost, " "), "unnamed", name .. ": a focus for it doesn't say what it cured")
+  -- what a focus cured, which whispering madness makes svof wait longer for:
+  -- every entry says so, by the name that list has it under
+  for name, entry in pairs(svo.dict) do
+    if type(entry) == "table" and type(entry.focus) == "table" and name ~= "unknownmental"
+      and not name:find("^test") then
+      svo.addaffdict(entry)
+      lost = {}
+      entry.focus.oncompleted()
+      eq(table.concat(lost, " "), name, name .. ": a focus for it says what it cured")
+    end
   end
+  for name in pairs(svo.madness_slows_focus) do
+    eq(type(svo.dict[name]) == "table" and svo.dict[name].gone ~= nil, true, name .. ": madness slows it, and svof has it")
+  end
+  eq(svo.madness_slows_focus.inlove, true, "madness slows the game's lovers, which is inlove")
+  eq(svo.madness_slows_focus.lovers, nil, "and not svof's lovers, which is lust")
 
   local own = svo.dict.testownfocus
   eq(own.focus.isadvisable(), "own advisable", "an entry's own focus.isadvisable is kept")

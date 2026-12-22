@@ -1082,12 +1082,7 @@ if not next(svo.dict) then
       treecures = true,
       rage = true,
       herb = { eatcure = {'bellwort', 'cuprum'} },
-      focus = {
-        oncompleted = function()
-          svo.rmaff('peace')
-          svo.lostbal_focus()
-        end,
-      },
+      focus = {},
     },
     inlove = {
       prompttag = "love",
@@ -1095,12 +1090,7 @@ if not next(svo.dict) then
       rage = true,
       gamename = 'lovers',
       herb = { eatcure = {'bellwort', 'cuprum'} },
-      focus = {
-        oncompleted = function()
-          svo.rmaff('inlove')
-          svo.lostbal_focus()
-        end,
-      },
+      focus = {},
     },
     dissonance = {
       prompttag = "disso",
@@ -2743,12 +2733,7 @@ if not next(svo.dict) then
         applycure = {'epidermal'},
         actions = {"apply epidermal to head", "apply epidermal"},
       },
-      focus = {
-        oncompleted = function()
-          svo.rmaff('stuttering')
-          svo.lostbal_focus()
-        end,
-      },
+      focus = {},
     },
     -- Nothing cures scalded; it wears off after 20 seconds (the repo owner,
     -- 2026-09-26). It used to be a throat affliction cured by epidermal to the
@@ -11522,8 +11507,16 @@ svo.clear_sync_prios = function()
 end
 
 -- register various handlers
-signals.curedwith_focus:connect(function (what)
-  svo.dict.unknownmental.focus[what] ()
+-- A focus takes a ? off only if svof didn't know of what it cured. GMCP's Remove
+-- comes before the cure's line, so its record of that decides when there is one
+-- (sk.gmcp_accounted). Any other outcome, such as a focus that cured nothing, is
+-- unknownmental's as well.
+signals.curedwith_focus:connect(function (what, aff, known)
+  if what ~= 'oncompleted' then
+    svo.dict.unknownmental.focus[what] ()
+  elseif not known and not sk.gmcp_accounted[aff] then
+    svo.dict.unknownmental.gone.lost_level()
+  end
 end, 'update unknown mental affs when cured with focus')
 
 svo.sk.check_retardation = function()
