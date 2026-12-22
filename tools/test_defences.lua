@@ -633,56 +633,97 @@ do
 end
 
 -- Two svof can't raise, which it once offered for defup and keepup. Settings
--- saved with one on have to load, and do nothing.
+-- saved with one on have to load, and do nothing for it. `real` is one the class
+-- does raise, saved alongside, to show that svof was sending.
 for _, case in ipairs({
   { class = "Priest", name = "bedevilaura", saved = "bedevil",
-    on = "You manipulate the elements to lash at those who would do you harm.",
+    real = "inspiration", command = "perform inspiration",
+    on = { "You manipulate the elements to lash at those who would do you harm.",
+      "You are already protected by the bedeviling aura." },
     def = "An aura of bedevilment has been established about your person.",
-    off = "The elemental aura surrounding you sputters and dies." },
+    off = { "The elemental aura surrounding you sputters and dies." } },
   { class = "Sentinel", name = "evasion", saved = "evasion",
-    on = "You begin soaring erratically and frantically, attempting to avoid the eyes gazing up from below.",
+    real = "alertness", command = "alertness on",
+    on = { "You begin soaring erratically and frantically, attempting to avoid the eyes gazing up from below.",
+      "You are already attempting to elude the prying eyes below." },
     def = "You are flying evasively.",
-    off = "You cease your aerial acrobatics." },
+    off = { "You cease your aerial acrobatics.", "You are already not attempting to elude the prying eyes below." } },
 }) do
   local name = case.name
   local w = world.new({ class = case.class })
-  local svo, defs = w.svo, w.svo.defs
+  local svo = w.svo
   eq(svo.defdefup.basic[name], nil, name .. ": isn't offered for defup")
   eq(svo.defkeepup.basic[name], nil, name .. ": nor for keepup")
 
-  w.line(case.on)
-  w.prompt()
-  eq(svo.defc[name], true, name .. ": its line shows it's up")
-  w.line(case.off)
-  w.prompt()
-  eq(not svo.defc[name], true, name .. ": and its other line that it's gone")
+  for _, on in ipairs(case.on) do
+    for _, off in ipairs(case.off) do
+      w.line(on)
+      w.prompt()
+      eq(svo.defc[name], true, name .. ": it's up on: " .. on)
+      w.line(off)
+      w.prompt()
+      eq(not svo.defc[name], true, name .. ": and gone on: " .. off)
+    end
+  end
 
   w.gmcp_defence_add(name)
   eq(svo.defc[name], true, name .. ": GMCP's Add shows it's up")
   w.gmcp_defence_remove(name)
   eq(not svo.defc[name], true, name .. ": and its Remove that it's gone")
+  w.gmcp_defence_list({ name })
+  eq(svo.defc[name], true, name .. ": GMCP's List with it shows it's up")
+  w.gmcp_defence_list({})
+  eq(not svo.defc[name], true, name .. ": and one without it that it's gone")
 
   svo.defload = function()
-    return { basic = { [case.saved] = true } }, { basic = { [case.saved] = true } }
+    local function saved() return { basic = { [case.saved] = true, [case.real] = true } } end
+    return saved(), saved()
   end
-  svo.signals.systemstart:emit()
   local before = #w.sent
-  svo.conf.paused = false
   local ok, why = pcall(function()
-    defs.switch("basic", true)
+    svo.signals.systemstart:emit()
+    svo.conf.paused = false
+    svo.defs.switch("basic", true)
     for _ = 1, 3 do w.prompt() end
     svo.make_gnomes_work()
+    w.run_timers()
   end)
   eq(ok, true, name .. ": saved settings with it on load: " .. tostring(why))
-  local asked = false
-  for i = before + 1, #w.sent do if tostring(w.sent[i]):find(case.saved, 1, true) then asked = true end end
-  eq(asked, false, name .. ": and svof sends nothing for it")
+  local function sent(what)
+    for i = before + 1, #w.sent do
+      if tostring(w.sent[i]):find(what, 1, true) then return true end
+    end
+    return false
+  end
+  eq(sent(case.command), true, name .. ": and svof raises " .. case.real .. ", saved with it")
+  eq(sent(case.saved), false, name .. ": and sends nothing for it")
+
+  -- and defup finishes, rather than waiting on it
+  w.gmcp_defence_add(case.real)
+  for _ = 1, 3 do w.prompt() end
+  eq(svo.sk.have_defup_defs(), true, name .. ": and defup doesn't wait on it")
 end
 do
   local w = world.new({ class = "Sentinel" })
   w.line("You must be in the air before you can begin evasive flying.")
   w.prompt()
   eq(not w.svo.defc.evasion, true, "evasion: trying it on the ground doesn't count as having it")
+end
+
+-- a change a Sentinel saved to evasion, when it was one of the class's defences
+do
+  local w = world.new({ class = "Sentinel" })
+  local svo = w.svo
+  svo.conf.customdefinitions = true
+  svo.defences.edits = { sentinel = { evasion = { command = "evade", was = { command = "evasion" } } },
+    all = { alertness = { command = "alertness up", was = { command = "alertness on" } } } }
+  svo.defences.edits_start()
+  local text = table.concat(w.echoes)
+  eq(text:find("Svof's own evasion isn't what it was when you changed it, so your change isn't used.", 1, true) ~= nil, true,
+    "a change saved for evasion as a Sentinel's: svof says it isn't used")
+  eq(text:find("alertness isn't what", 1, true), nil, "and nothing of one that is")
+  svo.defences.edit_reset("evasion", "sentinel")
+  eq(svo.defences.edits.sentinel, nil, "and it can be deleted")
 end
 
 -- GMCP's word on fury, which svof used to ignore
@@ -692,6 +733,20 @@ for _, class in ipairs({ "Infernal", "Paladin", "Runewarden", "Unnamable" }) do
   eq(w.svo.defc.fury, true, class .. ": GMCP's Add shows fury is up")
   w.gmcp_defence_remove("fury")
   eq(not w.svo.defc.fury, true, class .. ": and its Remove that it's gone")
+
+  -- on keepup: raised once, and the Add is what finishes it
+  local svo = w.svo
+  svo.conf.paused = false
+  svo.defs.keepup("fury", true, nil, true)
+  svo.make_gnomes_work()
+  w.run_timers()
+  w.gmcp_defence_add("fury")
+  for _ = 1, 3 do w.prompt() w.run_timers() end
+  local times = 0
+  for _, command in ipairs(w.sent) do if tostring(command):find("fury on", 1, true) then times = times + 1 end end
+  eq(times, 1, class .. ": keepup sends fury on once")
+  eq(svo.defc.fury, true, class .. ": and has it up")
+  eq(svo.doingaction("fury"), false, class .. ": and isn't still raising it")
 end
 
 -- ===== 7. Serverside raising a defence =====
