@@ -195,10 +195,9 @@ do
   local w = serverside_on("Magi")
   local slick = w.svo.dict.slickness
 
-  -- herb to the top, above its smoke position: one number, 1. The default
-  -- order differs from run to run, so slickness could already start first on
-  -- herb, and moving it would change nothing. Park it low on both first and
-  -- sync that, so the move to the top is a real change
+  -- herb to the top, above its smoke position: one number, 1. If slickness
+  -- already started first on herb, moving it would change nothing. Park it low
+  -- on both first and sync that, so the move to the top is a real change
   slick.smoke.aspriority = -1000
   slick.herb.aspriority = -999
   resync(w)
@@ -300,8 +299,10 @@ do
     -- another balance's action can hold the place above, so move those up, as
     -- svo.prio.insert does: two never share one
     for _, entry in pairs(w.svo.dict) do
-      for _, act in pairs(type(entry) == "table" and entry or {}) do
-        if type(act) == "table" and act.spriority and act.spriority > highest then act.spriority = act.spriority + 1 end
+      if type(entry) == "table" then
+        for _, act in pairs(entry) do
+          if type(act) == "table" and act.spriority and act.spriority > highest then act.spriority = act.spriority + 1 end
+        end
       end
     end
     w.svo.dict.stupidity.herb.spriority = highest + 1
@@ -309,8 +310,8 @@ do
   check_single_places("Magi, stupidity first on slowcuring", serverside_on("Magi", stupidity_first))
 
   -- and resynced, with the whole slowcuring list on focus places above it.
-  -- The default order differs from run to run, so park stupidity at the
-  -- bottom and sync that first: the move to the top is then a real change
+  -- Park stupidity at the bottom and sync that first, wherever the default
+  -- order has it: the move to the top is then a real change
   local w = serverside_on("Magi")
   w.svo.dict.stupidity.herb.spriority = -1000
   w.svo.sk.handleserversideswitch()
