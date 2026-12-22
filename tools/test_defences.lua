@@ -778,11 +778,16 @@ do
   w.echoes = {}
   svo.defences.edits_start()
   eq(echoed(w, UNUSED), false, "with a newer change in use, it says nothing")
+  svo.defences.edits_menu()
+  eq(echoed(w, ": every class, in use"), true, "the list says the newer one is in use")
+  eq(echoed(w, ": Sentinel, not used any more"), true, "and that the old one isn't")
   svo.defences.edit_reset("evasion")
   eq(svo.defences.edits.all.evasion, nil, "reset deletes the one in use")
   eq(svo.defences.edits.sentinel ~= nil, true, "and leaves the old one")
+  svo.defences.custom_show("evasion") -- which starts a change, with nothing changed yet
   svo.defences.edit_reset("evasion")
-  eq(svo.defences.edits.sentinel.evasion, nil, "and with only that one left, deletes it")
+  eq(svo.defences.edits.sentinel.evasion, nil, "and with only that one left, deletes it, even from its screen")
+  eq(svo.defences.edit_drafts.evasion, nil, "and leaves nothing being changed")
 end
 
 -- GMCP's word on fury, which svof used to ignore

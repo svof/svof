@@ -2371,7 +2371,7 @@ function defences.edits_start()
   for name in svo.defs_data:iter() do defences.edit_put(name) end
 
   -- a change to a defence svof doesn't have any more, or a stale one with no
-  -- newer one in use. An item's defence registers later
+  -- newer one saved. An item's defence registers later
   for _, key in ipairs({ 'all', class_key(me.class) }) do
     local names = {}
     for name in pairs(defences.edits[key] or {}) do
@@ -2796,11 +2796,12 @@ function defences.edit_reset(name, key)
   local here = svo.defs_data[name] and edit_key(svo.defs_data[name])
   if not key then
     key = here
-    -- none in use or being made, but a stale one is still saved
-    local mine = class_key(me.class)
-    if edit_stale(name, mine) and not edit_of(name) and not defences.edit_drafts[name]
-     and defences.edits[mine] and defences.edits[mine][name] then
+    -- with none in use or being made, look for a stale one. Showing the defence's
+    -- screen makes a draft, which has no change in it yet
+    local mine, d = class_key(me.class), defences.edit_drafts[name]
+    if edit_stale(name, mine) and not edit_of(name) and not (d and not draft_installed(name, d)) then
       key = mine
+      defences.edit_drafts[name] = nil
     end
   end
   -- a change being made, and not installed, is thrown away
