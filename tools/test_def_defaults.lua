@@ -7,7 +7,10 @@ leaves alone anything the entry does its own way. This plants bare entries in
 the dictionary's source and checks, over every state that decides it, when each
 is raised: with nothing more, with a need of its own, and with each of armless,
 paralysed and prone. It checks that basicdef's do the same, and, in every class,
-that each defence is complete.
+that each defence is complete, and what each entry says of itself: the states it
+can be raised in, what it waits for, its command and its name in the game. The
+groups the dictionary writes together are checked too: that taking up a stance or a
+form ends the others, and when and how svof changes morph for a defence.
 
 It runs svof's real loaders through tools/svof_world.lua.
 
@@ -31,6 +34,7 @@ local PLANTED = [[
     testfree = { physical = { balanceless_act = true, def = true, action = "raise free" } },
     testarmless = { physical = { balanceful_act = true, def = true, armless = true, action = "raise armless" } },
     testparalysed = { physical = { balanceful_act = true, def = true, paralysed = true, action = "raise paralysed" } },
+    testactions = { physical = { balanceful_act = true, def = true, actions = {"raise first", "raise second"} } },
     testprone = { physical = { balanceful_act = true, def = true, prone = true, action = "raise prone" } },
     testneeds = { physical = { balanceful_act = true, def = true, action = "raise needs",
       needs = function() return svo.testneed end } },
@@ -63,7 +67,7 @@ svo.basicdef("testbasic", "raise basic")
 svo.basicdef("testbasicfree", "raise basic free", true, "gamesname", true)
 
 local ENTRIES = {
-  testplain = {}, testfree = {}, testclass = {}, testbasic = {}, testbasicfree = {}, testneeds = { needs = true },
+  testplain = {}, testactions = {}, testfree = {}, testclass = {}, testbasic = {}, testbasicfree = {}, testneeds = { needs = true },
   testarmless = { armless = true }, testparalysed = { paralysed = true }, testprone = { prone = true },
 }
 
@@ -112,7 +116,8 @@ for name in pairs(ENTRIES) do
   w.sent, echoed = {}, nil
   svo.dict[name].physical.onstart()
   eq(echoed, svo.conf.commandecho, name .. " shows its command if you have commandecho on")
-  eq(table.concat(w.sent, "; "), svo.dict[name].physical.action, name .. " sends its command")
+  local block = svo.dict[name].physical
+  eq(table.concat(w.sent, "; "), block.action or block.actions[1], name .. " sends its command")
   svo.dict[name].physical.oncompleted()
   eq(table.concat(got, " "), name, name .. " is up once raised")
   svo.defences.got = real
@@ -139,27 +144,213 @@ eq(free.gamename, "gamesname", "and so is the game's name for it")
 eq(basic.physical.sendsaction, true, "a player can change basicdef's command")
 eq(svo.dict.testplain.physical.sendsaction, nil, "but not a written-out entry's")
 
+-- the stances and forms: each ends the others, and raises only in its own path
+for _, group in ipairs({
+  { class = "Blademaster", doya = "doya", thyr = "thyr", mir = "mir", arash = "arash", sanya = "sanya" },
+  { class = "Monk", path = "tekura", horse = "hrs", eagle = "egs", cat = "cts", bear = "brs", rat = "rts",
+    scorpion = "scs", dragon = "drs" },
+  { class = "Monk", path = "shikudo", tykonos = "adopt tykonos form", willow = "adopt willow form",
+    rain = "adopt rain form", oak = "adopt oak form", gaital = "adopt gaital form",
+    maelstrom = "adopt maelstrom form" },
+}) do
+  local cw = world.new({ class = group.class })
+  local svo, class, path = cw.svo, group.class, group.path
+  group.class, group.path = nil, nil
+  svo.me.path = path
+  svo.sys.deffing, svo.conf.keepup = false, true
+  local function advisable(name) return svo.dict[name].physical.isadvisable() end
+  for name, command in pairs(group) do
+    svo.defkeepup[svo.defs.mode][name] = true
+    eq(advisable(name), true, name .. " is taken up")
+    cw.sent = {}
+    svo.dict[name].physical.onstart()
+    eq(table.concat(cw.sent, "; "), command, name .. "'s command")
+    for other in pairs(group) do svo.defc[other] = true end
+    svo.dict[name].physical.oncompleted()
+    for other in pairs(group) do
+      eq(svo.defc[other] and true or false, other == name, name .. " up leaves " .. other)
+    end
+    if class == "Blademaster" then
+      for other in pairs(group) do
+        svo.defkeepup[svo.defs.mode][other] = true
+        eq(advisable(other), false, other .. " waits while in " .. name)
+        svo.defkeepup[svo.defs.mode][other] = nil
+      end
+    else
+      svo.defc[name] = nil
+      svo.defc.riding = true
+      eq(advisable(name), false, name .. " isn't taken up while riding")
+      svo.defc.riding = nil
+      svo.me.path = path == "tekura" and "shikudo" or "tekura"
+      eq(advisable(name), false, name .. " isn't taken up on the other path")
+      svo.me.path = path
+    end
+    svo.defc[name] = nil
+    svo.defkeepup[svo.defs.mode][name] = nil
+  end
+end
+do -- Tekura's blocks and Shikudo's grip need their own path; the blocks can be raised paralysed, grip can't
+  local svo = world.new({ class = "Monk" }).svo
+  svo.sys.deffing, svo.conf.keepup = false, true
+  for name, path in pairs({ bodyblock = "tekura", evadeblock = "tekura", pinchblock = "tekura", grip = "shikudo" }) do
+    svo.defkeepup[svo.defs.mode][name] = true
+    for _, on in ipairs({ "tekura", "shikudo" }) do
+      svo.me.path = on
+      eq(svo.dict[name].physical.isadvisable(), on == path, name .. " on the path of " .. on)
+    end
+    svo.me.path, svo.affs.paralysis = path, {}
+    eq(svo.dict[name].physical.isadvisable(), name ~= "grip", name .. " while paralysed")
+    svo.affs.paralysis, svo.defc.riding = nil, true
+    eq(svo.dict[name].physical.isadvisable(), name == "grip", name .. " while riding")
+    svo.defc.riding = nil
+  end
+end
+
+-- changing morph, from human, in the wrong morph, and in one that will do
+for class, own in pairs({ Sentinel = { "basilisk", "jaguar" }, Druid = { "wyvern", "hydra" } }) do
+  local cw = world.new({ class = class })
+  local svo, sk = cw.svo, cw.svo.sk
+  local waits
+  local doaction = svo.doaction
+  svo.doaction = function(which)
+    if which == svo.dict.waitingformorph.waitingfor then waits = true else return doaction(which) end
+  end
+  -- what it sends in a morph (nil is human), and whether svof then waits for a morph
+  local function sends(name, morph, transmorph, flame, truemorph)
+    sk.clearmorphs()
+    if morph then svo.defc[morph] = true end
+    svo.defc.flame = flame
+    svo.conf.transmorph, svo.conf.truemorph = transmorph, truemorph
+    cw.sent, waits = {}, false
+    svo.dict[name].physical.onstart()
+    return table.concat(cw.sent, "; ") .. (waits and " (waits)" or "")
+  end
+  for _, morph in ipairs(own) do
+    eq(type(svo.dict[morph]), "table", class .. " has " .. morph)
+    eq(sk.morphsforskill.nightsight ~= nil, true, class .. " has morphs")
+  end
+  for _, morph in ipairs({ "squirrel", "icewyrm", own[1], own[2] }) do
+    local label = class .. ": " .. morph
+    eq(sends(morph), "morph " .. morph .. " (waits)", label .. " from human")
+    eq(sends(morph, nil, nil, true), "relax flame; morph " .. morph .. " (waits)", label .. " with flame up")
+    eq(sends(morph, "turtle"), "human (waits)", label .. " from another morph")
+    eq(sends(morph, "turtle", true), "morph " .. morph .. " (waits)", label .. " with transmorph")
+    eq(sends(morph, nil, nil, nil, true), "morph " .. morph, label .. " with truemorph")
+    svo.defc.turtle, svo.defc.flame = true, nil
+    svo.dict[morph].physical.oncompleted()
+    eq(svo.defc[morph] and not svo.defc.turtle, true, label .. " replaces the morph before it")
+    svo.dict[morph].gone.oncompleted()
+    eq(svo.defc[morph] or false, false, label .. " can go")
+  end
+  for skill, command in pairs({ elusiveness = "elusiveness on", temperance = "temperance", stealth = "stealth on",
+    resistance = "resistance", rest = "rest", flame = "summon flame", vitality = "vitality", fitness = "fitness" }) do
+    local label, first = class .. ": " .. skill, sk.morphsforskill[skill][1]
+    eq(sends(skill, first), command, label .. " in a morph that has it")
+    eq(sends(skill), "morph " .. first .. " (waits)", label .. " from human")
+    eq(sends(skill, "turtle"), "human", label .. " in a morph without it")
+    eq(sends(skill, "turtle", true, true), "relax flame; morph " .. first .. " (waits)", label .. " with transmorph")
+  end
+  svo.defc.temperance = true
+  svo.dict.temperance.gone.oncompleted()
+  eq(svo.defc.temperance or false, false, class .. ": temperance can go")
+  local night = class == "Druid" and "wyvern" or sk.morphsforskill.nightsight[1]
+  for name, command in pairs({ affinity = "embrace spirit", bonding = "bond spirit" }) do
+    eq(sends(name, "turtle"), command, class .. ": " .. name .. " in any morph")
+    eq(sends(name), "morph " .. night .. " (waits)", class .. ": " .. name .. " from human")
+  end
+
+  -- when: not while waiting for a morph, nor when svof can't morph, and a morph waits on
+  -- the defences that need their own
+  sk.clearmorphs()
+  svo.defc.flame = nil
+  svo.sys.deffing, svo.conf.keepup = false, true
+  local keepup, waiting = svo.defkeepup[svo.defs.mode], false
+  local doing = svo.doingaction
+  svo.doingaction = function(which) return which == "waitingformorph" and waiting or doing(which) end
+  for _, name in ipairs({ "squirrel", "elusiveness", "flame", "affinity" }) do
+    local block = svo.dict[name].physical
+    keepup[name] = true
+    eq(block.isadvisable(), true, class .. ": " .. name .. " is raised")
+    waiting = true
+    eq(block.isadvisable(), false, class .. ": " .. name .. " waits for a morph under way")
+    waiting = false
+    svo.affs.cantmorph = {}
+    eq(block.isadvisable(), name == "affinity", class .. ": " .. name .. " when svof can't morph")
+    svo.affs.cantmorph = nil
+    keepup[name] = nil
+  end
+  keepup.bonding = true
+  eq(svo.dict.bonding.physical.isadvisable(), false, class .. ": bonding needs a morph")
+  svo.defc.turtle = true
+  eq(svo.dict.bonding.physical.isadvisable(), true, class .. ": and is raised in one")
+  svo.affs.cantmorph = {}
+  eq(svo.dict.bonding.physical.isadvisable(), false, class .. ": but not when svof can't morph")
+  svo.affs.cantmorph = nil
+  svo.defc.turtle, keepup.bonding = nil, nil
+  keepup.squirrel = true
+  for _, skill in ipairs({ "flame", "lyre", "rest", "resistance", "stealth", "temperance", "elusiveness" }) do
+    keepup[skill] = true
+    eq(svo.dict.squirrel.physical.isadvisable(), false, class .. ": a morph waits for " .. skill)
+    svo.defc[skill] = true
+    eq(svo.dict.squirrel.physical.isadvisable(), true, class .. ": and not once it's up, " .. skill)
+    svo.defc[skill], keepup[skill] = nil, nil
+  end
+  svo.sys.deffing = true
+  eq(svo.dict.squirrel.physical.isadvisable(), false, class .. ": keepup's morph waits while deffing")
+  local defup = svo.defdefup[svo.defs.mode]
+  defup.squirrel = true
+  eq(svo.dict.squirrel.physical.isadvisable(), true, class .. ": defup's morph is raised while deffing")
+  svo.defc.squirrel = true
+  eq(svo.dict.squirrel.physical.isadvisable(), false, class .. ": but not when it's up")
+  svo.defc.squirrel = nil
+  local balanceful = svo.codepaste.balanceful_defs_codepaste
+  svo.codepaste.balanceful_defs_codepaste = function() return true end
+  eq(svo.dict.squirrel.physical.isadvisable(), false, class .. ": nor while another defence is being raised")
+  svo.codepaste.balanceful_defs_codepaste = balanceful
+  defup.squirrel, keepup.squirrel = nil, nil
+end
+
 -- what each defence that def_defaults decides for says of itself, so a slip in an
--- entry shows here. These can be raised without free arms, paralysed, and prone
+-- entry shows here: the defences that can be raised without free arms, while
+-- paralysed, or prone; those serverside doesn't raise; and those that take no balance
 local function set(names)
   local t = {}
   for name in names:gmatch("%S+") do t[name] = true end
   return t
 end
 local FACTS = {
-  armless = set[[accursedresolve barkskin bloodiedknife blur boosting boundair boundearth boundfire boundwater breath bulk
-    care circulate deathsight devour diamondskin dilation disperse dragonarmour dragonbreath dragonform
-    earthblessing empathy enduranceblessing eyes fortifiedair fortifiedearth fortifiedfire fortifiedwater
-    fortifyall frostblessing gaiartha hiding joints kaiboost lipread mace mainaas meditate mindseye mouths qamad
-    reflection shadowveil spinning stonefist stoneskin summon tentacles thermalblessing torch traceshield trusad
-    tsuura ukhia unnamablepresence viridian watch waterweird willpowerblessing]],
-  paralysed = set[[barkskin boosting boundair boundearth boundfire boundwater breath circulate deathsight diamondskin dilation
-    dragonarmour dragonform earthblessing enduranceblessing fortifiedair fortifiedearth fortifiedfire
-    fortifiedwater fortifyall frostblessing kaiboost lifevision mace meditate metawake nightsight reflection
-    shield spinning stonefist stoneskin thermalblessing viridian waterweird willpowerblessing]],
-  prone = set[[arctar barkskin boosting boundair boundearth boundfire boundwater breath circulate deathsight diamondskin
-    dilation dragonarmour dragonform fortifiedair fortifiedearth fortifiedfire fortifiedwater fortifyall
-    kaiboost mace meditate metawake spinning stonefist stoneskin viridian waterweird]],
+  armless = set[[accursedresolve arash barkskin bear bindall bloodiedknife blur bodyblock bonding boosting boundair
+    boundearth boundfire boundwater breath bulk care cat circulate deathsight devour diamondskin
+    dilation disperse doya dragon dragonarmour dragonbreath dragonform eagle earthblessing elusiveness
+    empathy enduranceblessing evadeblock eyes flame fortifiedair fortifiedearth fortifiedfire
+    fortifiedwater fortifyall frostblessing gaiartha gaital hiding horse joints kaiboost lipread mace
+    maelstrom mainaas meditate mindseye mir mouths oak pinchblock qamad rain rat reflection resistance
+    rest sanya scorpion shadowveil simultaneity spinning stealth stonefist stoneskin summon temperance
+    tentacles thermalblessing thyr torch traceleech traceshield trusad tsuura tykonos ukhia
+    unnamablepresence viridian watch waterweird willow willpowerblessing]],
+  paralysed = set[[affinity arash barkskin bear bindall bodyblock bonding boosting boundair boundearth boundfire
+    boundwater breath cat circulate deathsight diamondskin dilation doya dragon dragonarmour dragonform
+    eagle earthblessing elusiveness enduranceblessing evadeblock flame fortifiedair fortifiedearth
+    fortifiedfire fortifiedwater fortifyall frostblessing gaital horse kaiboost lifevision mace
+    maelstrom meditate metawake mir nightsight oak pinchblock rain rat reflection resistance rest sanya
+    scorpion shield simultaneity spinning stealth stonefist stoneskin temperance thermalblessing thyr
+    tykonos viridian waterweird willow willpowerblessing]],
+  prone = set[[arash arctar barkskin bear bindall bodyblock bonding boosting boundair boundearth boundfire
+    boundwater breath cat circulate deathsight diamondskin dilation doya dragon dragonarmour dragonform
+    eagle elusiveness evadeblock flame fortifiedair fortifiedearth fortifiedfire fortifiedwater
+    fortifyall gaital horse kaiboost mace maelstrom meditate metawake mir oak pinchblock rain rat
+    resistance rest sanya scorpion simultaneity spinning stealth stonefist stoneskin temperance thyr
+    tykonos viridian waterweird willow]],
+  undeffable = set[[adagio affinity air allegro arash arctar armour baalzadeen bear bindall block bloodiedknife bonding
+    boundair boundearth boundfire boundwater care cat cheetah condor devil dilation doya dragon
+    dragonform eagle earth earthblessing elephant elusiveness empathy enduranceblessing extispicy fire
+    flail flame fortifiedair fortifiedearth fortifiedfire fortifiedwater fortifyall frostblessing gaital
+    gopher gorilla harrying hawkstep hiding horse hyena icewyrm jackdaw lyre mace maelstrom mask
+    meditate mir moderato nightingale oak owl rain rat resistance rest riding sanya scorpion shadowcloak
+    simultaneity sloth spinning squirrel stealth summon syphon temperance thermalblessing thyr torch
+    turtle tykonos viridian vitality vivace watch water waterweird wavedance wildcat willow
+    willpowerblessing wolf wolverine]],
+  balanceless_act = set[[block boosting breath deathsight dilation dragonbreath grip kaiboost meditate metawake nightsight]],
 }
 -- and these wait for all of this: a defence, or with a -, one that mustn't be up;
 -- doing: is an action under way, aff: an affliction, conf: an option, bal: a balance, and
@@ -178,7 +369,7 @@ local NEEDS = {
   boosting = "regeneration", kaiboost = "kai:11 -doing:kaiboost", barkskin = "earth",
   viridian = "-doing:waitingforviridian", arctar = "bal:entities",
   disperse = "shadowcloak -dragonform", shadowveil = "shadowcloak -dragonform", hiding = "shadowcloak -dragonform",
-  traceshield = "bloodiedknife", lipread = "mindseye -dragonform", devour = "mouths tentacles -dragonform bal:anathema",
+  traceshield = "bloodiedknife", traceleech = "bloodiedknife", bindall = "air earth water fire mana:750", lipread = "mindseye -dragonform", devour = "mouths tentacles -dragonform bal:anathema",
 }
 for name in pairs(set"willpowerblessing enduranceblessing frostblessing thermalblessing earthblessing") do
   NEEDS[name] = "bal:prayer mana:750"
@@ -186,7 +377,21 @@ end
 for name in pairs(set"trusad tsuura ukhia qamad mainaas gaiartha") do NEEDS[name] = "-dragonform bal:word" end
 for name in pairs(set"mouths bulk eyes joints tentacles unnamablepresence") do NEEDS[name] = "-dragonform bal:anathema" end
 -- these are checked by themselves
-local NEEDS_APART = set"dilation blur meditate"
+local NEEDS_APART = set[[dilation blur meditate adagio allegro moderato vivace harrying hawkstep wavedance
+  simultaneity doya thyr mir arash sanya horse eagle cat bear rat scorpion dragon tykonos willow rain oak gaital
+  maelstrom bodyblock evadeblock pinchblock grip elusiveness temperance stealth resistance rest flame affinity bonding]]
+-- what the ones the dictionary writes together send, and the game's name for them.
+-- The stances, forms and morphs are checked with their groups
+local COMMANDS = {
+  air = "channel air", water = "channel water", earth = "channel earth", fire = "channel fire",
+  simultaneity = "simultaneity", bindall = "bind all",
+  adagio = "tempo adagio", allegro = "tempo allegro", moderato = "tempo moderato", vivace = "tempo vivace",
+  harrying = "dance harrying", hawkstep = "dance hawkstep", wavedance = "dance wavedance",
+  bodyblock = "bdb", evadeblock = "evb", pinchblock = "pnb", grip = "grip",
+  traceshield = "trace shield me", traceleech = "trace leech me", bloodiedknife = "crux let me",
+  torch = "manifest torch", accursedresolve = "accursed resolve",
+}
+local NAMES = { grip = "gripping", traceshield = "shieldlogograph", traceleech = "leechlogograph" }
 
 -- gives a defence all it waits for, then takes away one thing at a time
 local function check_needs(svo, name, label)
@@ -206,8 +411,8 @@ local function check_needs(svo, name, label)
   svo.defc.blind = true -- which lipread without mind's eye waits on
   svo.sys.manause, svo.stats.wp = 500, 100
   for need in NEEDS[name]:gmatch("%S+") do
-    -- Sylvans have no fire to fortify
-    if not (need == "fire" and name == "fortifyall" and svo.haveskillset("weatherweaving")) then list[#list + 1] = need end
+    -- Sylvans have no fire to bind or fortify
+    if not (need == "fire" and (name == "fortifyall" or name == "bindall") and svo.haveskillset("weatherweaving")) then list[#list + 1] = need end
   end
   for _, need in ipairs(list) do put(need, true) end
   eq(needs() and true or false, true, label .. " has all it waits for")
@@ -229,6 +434,8 @@ local FIELDS = set[[action action_name actions age alreadygot alreadyhave alread
 -- every class's defences are complete, and none is raised unwanted. These three
 -- work their command out when they're raised
 local BUILDS_COMMAND = { block = true, riding = true, selfishness = true }
+-- and these are another defence, with the name of one in another class
+local ANOTHERS = { depthswalker = set"reflection", monk = set"vitality", druid = set"bear eagle", sentinel = set"bear eagle" }
 for class in pairs(svo.knownskills) do
   local cw = world.new({ class = class })
   local seen = 0
@@ -244,10 +451,17 @@ for class in pairs(svo.knownskills) do
       eq((block.action or block.actions) ~= nil or BUILDS_COMMAND[name] or false, true, label .. " names its command")
       eq(block.isadvisable() and true or false, false, label .. " isn't raised unwanted")
       for field in pairs(block) do eq(FIELDS[field], true, label .. "'s field " .. tostring(field)) end
-      -- a basicdef says only whether it takes balance. A Depthswalker's reflection is its
-      -- own entry, not the one FACTS and NEEDS describe
-      local written = not block.sendsaction and not (name == "reflection" and class == "depthswalker")
-      for field, names in pairs(FACTS) do eq(block[field] or false, written and names[name] or false, label .. " is " .. field) end
+      -- a basicdef says only whether it takes balance, and these have another class's name
+      local written = not block.sendsaction and not (ANOTHERS[class] and ANOTHERS[class][name])
+      if written then
+        for field, names in pairs(FACTS) do eq(block[field] or false, names[name] or false, label .. " is " .. field) end
+      end
+      if COMMANDS[name] then
+        cw.sent = {}
+        block.onstart()
+        eq(table.concat(cw.sent, "; "), COMMANDS[name], label .. "'s command")
+        eq(entry.gamename, NAMES[name], label .. "'s name in the game")
+      end
       if written and NEEDS[name] and block.needs then
         check_needs(cw.svo, name, label)
       else
@@ -256,6 +470,91 @@ for class in pairs(svo.knownskills) do
     end
   end
   eq(seen >= 20, true, class .. ": the defences are read, " .. seen)
+end
+
+-- flame's other commands, for when you raise it yourself
+eq(table.concat(world.new({ class = "Druid" }).svo.dict.flame.physical.actions, "; "), "summon flame; summon fire; ignite",
+  "flame's commands")
+
+-- the torch puts out a fire on you
+do
+  local w
+  for class in pairs(svo.knownskills) do
+    w = world.new({ class = class })
+    if w.svo.dict.torch then break end
+  end
+  w.svo.addaffdict(w.svo.dict.ablaze)
+  w.svo.dict.torch.physical.oncompleted()
+  eq(w.svo.defc.torch and not w.svo.affs.ablaze, true, "the torch is up, and you're no longer ablaze")
+end
+
+-- each channel opens for itself alone, and closes alone
+for class, channels in pairs({ Magi = { "air", "earth", "fire", "water" }, Sylvan = { "air", "earth", "water" } }) do
+  local svo = world.new({ class = class }).svo
+  svo.sys.deffing, svo.conf.keepup = false, true
+  local keepup = svo.defkeepup[svo.defs.mode]
+  eq(svo.dict.fire ~= nil, class == "Magi", class .. ": the fire channel")
+  for _, wanted in ipairs(channels) do
+    svo.stats.currentmana = 2000
+    for _, channel in ipairs(channels) do svo.defc[channel], keepup[channel] = nil, nil end
+    keepup[wanted] = true
+    for _, channel in ipairs(channels) do
+      eq(svo.dict[channel].physical.isadvisable(), channel == wanted, class .. ": " .. channel .. " with " .. wanted .. " on keepup")
+    end
+    for _, channel in ipairs(channels) do svo.defc[channel] = true end
+    svo.dict[wanted].gone.oncompleted()
+    for _, channel in ipairs(channels) do
+      eq(svo.defc[channel] and true or false, channel ~= wanted, class .. ": " .. channel .. " once " .. wanted .. " is gone")
+    end
+    svo.dict[wanted].physical.oncompleted()
+    eq(svo.defc[wanted], true, class .. ": " .. wanted .. " is open once channeled")
+  end
+  -- simultaneity opens them all, when none is open and there's the mana
+  for _, channel in ipairs(channels) do svo.defc[channel], keepup[channel] = nil, nil end
+  keepup.simultaneity, svo.defc.simultaneity = true, nil
+  eq(svo.dict.simultaneity.physical.isadvisable(), true, class .. ": simultaneity with none open")
+  svo.stats.currentmana = 999
+  eq(svo.dict.simultaneity.physical.isadvisable(), false, class .. ": and too little mana")
+  svo.stats.currentmana, svo.defc.air = 1000, true
+  eq(svo.dict.simultaneity.physical.isadvisable(), false, class .. ": and with one open")
+  -- simultaneity on keepup: one open, the others open one by one; none open, they
+  -- wait for simultaneity, unless it's ignored
+  for _, channel in ipairs(channels) do
+    eq(svo.dict[channel].physical.isadvisable(), channel ~= "air", class .. ": " .. channel .. " with air open and simultaneity on keepup")
+  end
+  svo.defc.air = nil
+  for _, ignored in ipairs({ false, true }) do
+    svo.ignore.simultaneity = ignored or nil
+    eq(svo.dict.simultaneity.physical.isadvisable(), not ignored, class .. ": simultaneity" .. (ignored and " ignored" or ""))
+    for _, channel in ipairs(channels) do
+      eq(svo.dict[channel].physical.isadvisable(), ignored, class .. ": " .. channel .. " with none open" .. (ignored and " and simultaneity ignored" or ""))
+    end
+  end
+  svo.ignore.simultaneity, keepup.simultaneity = nil, nil
+end
+
+-- a Bard's dances and tempos: keepup leaves alone one the player picked
+do
+  local svo = world.new({ class = "Bard" }).svo
+  svo.sys.deffing, svo.conf.keepup = false, true
+  local keepup = svo.defkeepup[svo.defs.mode]
+  for _, list in ipairs({ { "adagio", "allegro", "moderato", "vivace" }, { "harrying", "hawkstep", "wavedance" } }) do
+    for _, name in ipairs(list) do
+      keepup[name] = true
+      eq(svo.dict[name].physical.isadvisable(), true, name .. " with none up")
+      for _, other in ipairs(list) do
+        if other ~= name then
+          svo.defc[other] = true
+          eq(svo.dict[name].physical.isadvisable(), false, name .. " with " .. other .. " up")
+          svo.sys.deffing, svo.defdefup[svo.defs.mode][name] = true, true
+          eq(svo.dict[name].physical.isadvisable(), true, "defup's " .. name .. " with " .. other .. " up")
+          svo.sys.deffing, svo.defdefup[svo.defs.mode][name] = false, nil
+          svo.defc[other] = nil
+        end
+      end
+      keepup[name] = nil
+    end
+  end
 end
 
 -- those that wait for something only they do
