@@ -11508,7 +11508,7 @@ svo.clear_sync_prios = function()
 end
 
 -- register various handlers
--- A cure takes a ? off only if svof didn't know of what it cured. GMCP's Remove
+-- A focus takes a ? off only if svof didn't know of what it cured. GMCP's Remove
 -- comes before the cure's line, so its record of that decides when there is one
 -- (sk.gmcp_accounted). Any other outcome, such as a focus that cured nothing, is
 -- unknownmental's as well.
