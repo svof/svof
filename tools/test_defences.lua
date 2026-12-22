@@ -742,9 +742,8 @@ do
   rec.nodef = true
   done("a recognise-only one: done", true)
   rec.nodef = nil
-  local skip
+  local skip = true
   rec.specialskip = function() return skip end
-  skip = true
   done("while its specialskip is true: done", true)
   skip = false
   done("and waits again once it isn't", false)

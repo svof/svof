@@ -16,11 +16,11 @@
 --   one that a pipe cures only smoke = { smokecure = {'<herb>', '<mineral>'} }, one
 --   that a focus cures only focus = {}, and one that a salve cures only
 --   salve = { applycure = {'<salve>'}, actions = {"apply <salve> to <where>", "apply <salve>"} },
---   and for restoration that leaves something else behind, a curing<name> entry that
---   says so: aff_defaults fills in the rest, and leaves alone anything the entry does
---   its own way. A restoration one also needs its name in the restoration cure-line
---   lists in 'Main trigger functions', or only the timeout ends its wait. With levels,
---   also give it count = 0
+--   and for restoration that leaves something else behind, or takes a different time,
+--   a curing<name> entry that says so: aff_defaults fills in the rest, and leaves alone
+--   anything the entry does its own way. A restoration one also needs its name in the
+--   restoration cure-line lists in 'Main trigger functions', or no cure line ends its
+--   wait, only the timeout or the no-effect line. With levels, also give it count = 0
 -- * say on the entry what GMCP calls it, unless that's svof's name for it:
 --     gamename = '<name>' when serverside takes that name too, else gmcp = '<name>'
 --     gmcp = false        when svof takes it from something other than GMCP's
@@ -526,7 +526,7 @@ end
 -- one way at a time. A focus block marked disabled = true is never focused for.
 -- A pipe works as a herb does, and needs only smoke = { smokecure = {<herb>, <mineral>} }.
 -- The herb has to be one svof keeps a pipe for: elm, valerian or skullcap.
--- A salve works the same way too, where the first of its actions says:
+-- A salve works the same way too, and the first of its actions is the one it sends:
 --   salve = { applycure = {<salve>}, actions = {"apply <salve> to <where>", "apply <salve>"} }
 -- Restoration cures 4s after it's applied, so applying it starts the wait in
 -- svo.dict['curing' .. name]. It shows no line when applied, so one that will cure
@@ -8738,7 +8738,8 @@ if not next(svo.dict) then
         },
       }
     end
-    -- the game takes any of these three
+    -- svof sends "summon flame", from its onstart above. These are the commands it takes
+    -- for that action, such as when you type one
     svo.dict.flame.physical.action = nil
     svo.dict.flame.physical.actions = {"summon flame", "summon fire", "ignite"}
     svo.dict.temperance.gone = {

@@ -683,7 +683,7 @@ for _, class in ipairs(classes) do
         said, lost = {}, 0
         salve.empty()
         eq(lost, 1, label .. ": one with no line takes salve balance")
-        -- unknowncrippledlimb's is its own: no line doesn't say which limb was cured
+        -- unknowncrippledlimb's is its own: with no line, nothing says which limb was cured
         local limb = what == "mending" and (where == "arms" or where == "legs") or name == "unknowncrippledlimb"
         eq(table.concat(said, " "), limb and "" or RULED_OUT[salve.actions[1]], label .. ": and rules out what it could cure, off a limb")
         svo.addaffdict(entry)
@@ -748,13 +748,12 @@ for class, rages in pairs({ Infernal = true, Paladin = true, Runewarden = true, 
     -- nor when it can't fire, and then the herb doesn't wait on it
     svo.addaffdict(svo.dict.peace)
     local can_usemana = svo.can_usemana
-    for _, case in ipairs({
-      { "conf.rage", function() svo.conf.rage = false end },
-      { "bals.rage", function() svo.bals.rage = false end },
-      { "defc.dragonform", function() svo.defc.dragonform = true end },
-      { "can_usemana", function() svo.can_usemana = function() return false end end },
+    for off, set in pairs({
+      ["conf.rage"] = function() svo.conf.rage = false end,
+      ["bals.rage"] = function() svo.bals.rage = false end,
+      ["defc.dragonform"] = function() svo.defc.dragonform = true end,
+      can_usemana = function() svo.can_usemana = function() return false end end,
     }) do
-      local off, set = case[1], case[2]
       set()
       eq(svo.dict.rage.misc.isadvisable(), false, class .. ": no rage with " .. off .. " against it")
       eq(svo.dict.peace.herb.isadvisable(), true, class .. ": bellwort for peace with " .. off .. " against rage")
