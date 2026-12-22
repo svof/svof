@@ -375,6 +375,12 @@ jobs:
       - name: test empty salves
         run: lua tools/test_empty_salves.lua
 
+      # Gate 1.999991375. Whether svof knows it has a free arm once restoration
+      # turns a mutilated arm into a mangled one, or a mangled one into a
+      # crippled one. Runs the real loaders.
+      - name: test free arms
+        run: lua tools/test_free_arms.lua
+
       # Gate 1.9999914. What losing an affliction does to the unknown ones:
       # none comes off for one svof knew of, and one for one it didn't, with
       # GMCP and without. Runs the real loaders.
