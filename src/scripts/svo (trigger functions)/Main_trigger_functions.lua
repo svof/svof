@@ -2880,9 +2880,11 @@ do
       svo.focus_cure = true
 
       -- check timers here! should not be less than half of svo.getping(). Check *action*, not affliction timer as well.
-      -- It's the action that was sent, which can be for another affliction or for a ?
-      if conf.aillusion and not conf.serverside then
-        local time, lat = getStopWatchTime(actions[result.name].p.actionwatch), svo.getping()
+      -- It's the action that was sent, which can be for another affliction or for a ?. One that
+      -- another cure line in this paragraph put in its place was never sent, so has no stopwatch
+      local watch = actions[result.name].p.actionwatch
+      if watch and conf.aillusion and not conf.serverside then
+        local time, lat = getStopWatchTime(watch), svo.getping()
 
         if time < (lat/2) then
           svo.ignore_illusion("This 'cure' looks fake - finished way too quickly, in "..time.."s, while our ping is "..lat)
