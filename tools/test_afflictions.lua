@@ -761,6 +761,206 @@ do
   eq(#gagged, 0, "a reply svof didn't ask for isn't gagged")
 end
 
+-- the look of vcustomaff's screen, and edit (the user's ask, 2026-12-22)
+do
+  local w = world.new()
+  local svo = w.svo
+  local cmd = svo.afflictions.command
+  local function screen(command)
+    local shown = {}
+    local echo, echoLink = w.env.echo, w.env.echoLink
+    w.env.echo = function (t) shown[#shown + 1] = t end
+    w.env.echoLink = w.env.echo
+    cmd(command)
+    w.env.echo, w.env.echoLink = echo, echoLink
+    return table.concat(shown)
+  end
+  local function has(s, text, why) eq(s:find(text, 1, true) ~= nil, true, "look: " .. why) end
+  cmd("testglow cures Eat Kelp")
+  w.advance(10)
+  local s = screen("testglow gain You glow.")
+  has(s, "  -- Basics ---", "its parts have headings")
+  has(s, "  Cures         Eat Kelp  (change)\n", "a button is in brackets")
+  has(s, "  Gained when   You glow.  (edit) (x)\n                add:  (from the screen) (type it) (pattern)\n", "a line has edit then x")
+  has(s, "  DIAGNOSE      (no line)  (from the screen) (type it)\n", "DIAGNOSE has no patterns")
+  has(s, "  Status        ready to install\n", "and it says it's ready")
+  has(s, "  Random cures  Curable by random cures  (it is not)\n", "random cures take it")
+  s = screen("testglow randomcure no")
+  has(s, "  Random cures  Not curable by random cures  (it is)\n", "and the other way round once they don't")
+  cmd("testglow randomcure yes")
+  cmd("testglow edit gain 1 You glow brightly.")
+  local d = svo.afflictions.drafts.testglow or {}
+  eq(table.concat(d.gain or {}, "|"), "You glow brightly.", "look: edit replaces the line")
+  cmd("testglow edit gain 2 You gleam.")
+  cmd("testglow edit gain 1")
+  cmd("testglow edit madness 1 yes")
+  eq(table.concat(d.gain or {}, "|"), "You glow brightly.", "look: one that isn't there, or with no line, changes nothing")
+  eq(d.madness, nil, "look: nor does a part that isn't a line")
+  cmd("testglow edit gain 1 <line>")
+  cmd("testglow edit gain 1st place is yours.")
+  eq(table.concat(d.gain or {}, "|"), "You glow brightly.", "look: nor <line> itself, or a number run into the line")
+  w.sent = {}
+  cmd("tesglow edit gain 1 You glow.")
+  eq(svo.afflictions.drafts.tesglow, nil, "look: editing a mistyped name doesn't start a definition")
+  eq(#w.sent, 0, "look: or ask the game about it")
+
+  -- the buttons of a screen from before another line was taken out
+  local codes, typed = { edit = {}, x = {} }, nil
+  local echoLink = w.env.echoLink
+  w.env.printCmdLine = function (text) typed = text end
+  w.env.echoLink = function (text, code) if codes[text] then table.insert(codes[text], code) end end
+  d.gain = { "You ache.", "You hurt. ", "Third." }
+  cmd("testglow")
+  w.env.echoLink = echoLink
+  w.run(codes.x[1])
+  w.run(codes.x[1])
+  eq(table.concat(d.gain, "|"), "You hurt. |Third.", "look: x takes out its own line, once")
+  w.run(codes.edit[2])
+  eq(typed, "vcustomaff testglow edit gain 1 You hurt. ", "look: an older screen's edit has the number its line has now")
+  cmd("testglow edit gain 1 You hurt.")
+  eq(table.concat(d.gain, "|"), "You hurt. |Third.", "look: sent as it is changes nothing")
+  cmd("testglow edit gain 1 You bleed.")
+  eq(table.concat(d.gain, "|"), "You bleed. |Third.", "look: and changed, changes its own line")
+  -- a line before it taken out between the click and sending it
+  d.gain = { "You ache.", "You bleed.", "Third." }
+  w.run('svo.afflictions.edit_click("testglow", "gain", 2, "You bleed.")')
+  w.run('svo.afflictions.unset("testglow", "gain", 1, "You ache.")')
+  cmd("testglow edit gain 2 You bleed more.")
+  eq(table.concat(d.gain, "|"), "You bleed.|Third.", "look: an edit whose line has moved since changes nothing")
+  eq(typed, "vcustomaff testglow edit gain 1 You bleed more.", "look: and has the number it needs on the command line")
+  svo.afflictions.drafts.testglow, w.sent, typed = nil, {}, nil
+  w.run(codes.edit[2])
+  w.run(codes.x[2])
+  eq(svo.afflictions.drafts.testglow, nil, "look: a deleted one's buttons don't start it again")
+  eq(#w.sent, 0, "look: or ask the game")
+  eq(typed, nil, "look: or put anything on the command line")
+  svo.afflictions.drafts.testglow = d
+  d.gain = { "You glow brightly." }
+  cmd("testglow install")
+  has(screen("testglow"), "  Status        installed and in use\n", "installed")
+  has(screen(""), "testglow: in use  (test)  (delete)\n", "looking at it doesn't make it a change in the list")
+  w.run('svo.afflictions.edit_click("testglow", "gain", 1, "You glow brightly.")')
+  has(screen("testglow edit gain 1 You glow."), "  Status        changes ready to install\n", "a change waits for install")
+  has(screen(""), "testglow: changes not installed  (test)  (delete)\n", "and the list says so")
+end
+
+-- every kind of line's edits and buttons, and what the status row says
+do
+  local w = world.new()
+  local svo = w.svo
+  local cmd = svo.afflictions.command
+  w.env.rex = world.rex_stub
+  local typed, links, shown
+  w.env.printCmdLine = function (text) typed = text end
+  local function screen(command)
+    links, shown = {}, {}
+    local echo, echoLink = w.env.echo, w.env.echoLink
+    w.env.echo = function (text) shown[#shown + 1] = text end
+    w.env.echoLink = function (text, code) shown[#shown + 1] = text links[#links + 1] = { text, code } end
+    cmd(command)
+    w.env.echo, w.env.echoLink = echo, echoLink
+    return table.concat(shown)
+  end
+  local function types(text)
+    local t = {}
+    for _, l in ipairs(links) do
+      if l[1] == text then typed = nil w.run(l[2]) t[#t + 1] = tostring(typed) end
+    end
+    return table.concat(t, "|")
+  end
+  cmd("testglow cures Eat Kelp / Time")
+  w.advance(10)
+  local d = svo.afflictions.drafts.testglow
+  d.time = 20
+  local kinds = { 'gain', 'gainpattern', 'cured', 'curedpattern', 'expire', 'diag' }
+  local function fill() for _, k in ipairs(kinds) do d[k] = { k .. " a", k .. " b" } end end
+  for _, k in ipairs(kinds) do
+    fill()
+    cmd(string.format("testglow edit %s 2 changed", k:upper()))
+    for _, other in ipairs(kinds) do
+      eq(table.concat(d[other], ","), other .. " a," .. (other == k and "changed" or other .. " b"),
+        string.format("look: %s after an edit of %s", other, k))
+    end
+  end
+  fill()
+  screen("testglow")
+  local edits, removes = {}, {}
+  for _, k in ipairs(kinds) do
+    for i, letter in ipairs({ "a", "b" }) do
+      edits[#edits + 1] = string.format("vcustomaff testglow edit %s %d %s %s", k, i, k, letter)
+      removes[#removes + 1] = string.format("svo.afflictions.unset(%q, %q, %d, %q)", "testglow", k, i, k .. " " .. letter)
+    end
+  end
+  eq(types("edit"), table.concat(edits, "|"), "look: each edit button is for its own line")
+  local x = {}
+  for _, l in ipairs(links) do if l[1] == 'x' then x[#x + 1] = l[2] end end
+  eq(table.concat(x, "|"), table.concat(removes, "|"), "look: and each x")
+  eq(types("change"), "vcustomaff testglow cures Eat Kelp / Time|vcustomaff testglow time 20 seconds",
+    "look: change puts what's there now on the command line")
+  local function click(text) for _, l in ipairs(links) do if l[1] == text then return w.run(l[2]) end end end
+  click("it is not")
+  eq(d.norandomcure, true, "look: the button beside random cures sets what it says")
+  screen("testglow")
+  click("it is")
+  eq(d.norandomcure, nil, "look: both ways")
+  cmd("testglow edit gain 2 gain a")
+  eq(table.concat(d.gain, ","), "gain a", "look: one the same as another leaves one of them")
+  cmd("testglow edit gain 1 gain a")
+  eq(table.concat(d.gain, ","), "gain a", "look: and the same as itself, stays")
+  cmd("testglow edit gainpattern 1 ^You (dim$")
+  eq(d.gainpattern[1], "gainpattern a", "look: a pattern that can't be read is refused")
+  eq(echoed(w, "Can't use ^You (dim$ as a pattern"), true, "look: saying so")
+  cmd("testglow edit cured 3 changed")
+  eq(echoed(w, "testglow doesn't have a cured number 3 to edit."), true, "look: and a line it doesn't have")
+  cmd("testglow edit gain")
+  eq(echoed(w, "vcustomaff testglow edit takes gain, cured"), true, "look: an edit with parts missing says what it takes")
+  cmd("asthma edit gain 1 changed")
+  eq(echoed(w, "You haven't defined asthma."), true, "look: and one of a name that isn't defined says so")
+
+  -- the status row
+  local function status() return (screen("testglow"):match("\n  Status        ([^\n]+)")) end
+  d = { cures = "Eat Kelp / Time", time = 20, gain = { "You glow." }, cured = {}, expire = {}, diag = {}, gainpattern = {}, curedpattern = {} }
+  svo.afflictions.drafts.testglow = d
+  d.gain = {}
+  eq(status():find("can't be installed yet: it needs a line", 1, true), 1, "status: one that can't be installed")
+  d.gain = { "You glow." }
+  cmd("testglow install")
+  eq(status(), "installed and in use", "status: installed")
+  svo.afflictions.gmcp_known = function () return true end
+  for f, value in pairs({ gmcp = "testglow", cures = "Eat Aurum / Time", time = 30, norandomcure = true, madness = true,
+      gain = { "You gleam." }, cured = { "You dim." }, expire = { "You fade." }, diag = { "aglow." },
+      gainpattern = { "^You gl$" }, curedpattern = { "^You d$" } }) do
+    svo.afflictions.drafts.testglow = nil
+    screen("testglow")
+    svo.afflictions.drafts.testglow[f] = value
+    eq(status(), "changes ready to install", "status: changed in its " .. f)
+  end
+  svo.afflictions.drafts.testglow = nil
+  local registered = svo.afflictions.registered.testglow
+  svo.afflictions.registered.testglow = nil
+  eq(status():find("installed, but not in use", 1, true), 1, "status: one not in play")
+  svo.afflictions.drafts.testglow = nil
+  eq(screen(""):find("testglow: installed, not in use", 1, true) ~= nil, true, "status: and in the list")
+  -- as after a restart, with nothing being changed
+  svo.afflictions.drafts.testglow = nil
+  cmd("testglow edit gain 1 You shine.")
+  eq((svo.afflictions.drafts.testglow or { gain = {} }).gain[1], "You shine.", "look: an installed one's line can be edited")
+  svo.afflictions.drafts.testglow = nil
+  -- one a line keeps out, with its GMCP name not confirmed since a restart
+  local spec = svo.afflictions.custom.testglow
+  local gain = spec.gain
+  spec.gain, spec.gmcp = { svo.defs_data.softfocus.on }, "testglow"
+  if type(spec.gain[1]) == 'table' then spec.gain = { spec.gain[1][1] } end
+  svo.afflictions.drafts.testglow, svo.afflictions.gmcp_known = nil, function () return nil end
+  eq(status():find("Svof's defence softfocus watches for", 1, true) ~= nil, true, "status: a line that keeps one out comes first")
+  spec.gain, spec.gmcp = gain, nil
+  svo.afflictions.drafts.testglow = nil
+  svo.conf.customdefinitions = false
+  eq(status(), "installed, but not in use, as vconfig customdefinitions is off", "status: with customdefinitions off")
+  svo.conf.customdefinitions = true
+  svo.afflictions.registered.testglow = registered
+end
+
 -- the whole record, captured on muddlertest 2026-10-20: 43 of the 203
 -- titles don't start with the name, and a second cure route is an entry of
 -- its own, indented to the values
@@ -974,21 +1174,64 @@ do -- AFFLICTION LIST: what svof doesn't know, what it knows by another name, wh
   eq(w.sent[#w.sent], "affliction list", "vcustomaff game sends AFFLICTION LIST")
   game("All afflictions")
   game("------------------------------------------------")
-  for _, n in ipairs({ "Accentato", "Addiction", "Airfisted", "Blindness" }) do game(n) end
+  for _, n in ipairs({ "Accentato", "Addiction", "Airfisted", "Blindness", "Dazed", "Silver", "Petrified", "Mindclamp",
+    "Conflagration" }) do game(n) end
   game("[Type MORE if you wish to continue reading. (10% shown)]")
   eq(w.sent[#w.sent], "more", "and MORE after a page")
   game("[File continued via MORE]")
   game("Testfire")
   prompt()
   eq(listening(), false, "the list ends at a prompt with no MORE before it")
-  eq(echoed(w, "Of the 5 afflictions the game lists, Svof doesn't know these 2. Click one to define it:"), true,
+  eq(echoed(w, "Of the 10 afflictions the game lists, Svof doesn't know these 2. Click one to define it:"), true,
     "it lists the ones svof doesn't know")
   local links = table.concat(w.links, "|")
   eq(links:find('svo.afflictions.show("accentato")', 1, true) ~= nil, true, "as links")
   eq(echoed(w, "airfisted (galed)"), true, "the ones svof knows by its own name, the game's first")
-  eq(echoed(w, "blindness"), true, "and the ones it reads another way")
+  eq(echoed(w, "Svof has these already, under its own names (the game's first), so they can't be defined:"), true,
+    "saying why they can't be defined")
+  local shown = table.concat(w.echoes)
+  local function has(text, why) eq(shown:find(text, 1, true) ~= nil, true, "left out: " .. why) end
+  has("Svof tracks these as defences, so they can't be defined:", "the ones it has as defences")
+  has("  blindness\n", "by name")
+  has("Svof leaves these out, so they can't be defined:", "the ones it doesn't track")
+  has("  End with time petrified\n", "with what becomes of each: time")
+  has("  Random cures  silver (or time)\n", "or a random cure")
+  has("  No cure       mindclamp\n", "or nothing")
+  has("  With burning  conflagration\n", "or burning's cure")
+  has("  Not cured     dazed (smoke elm)\n", "or a cure svof doesn't use, which is named")
+  has("Svof has the other 1 already, under the game's names, so they can't be defined either.", "and addiction is counted")
+  -- (entropy isn't on the game's list any more)
+  for name, mapped in pairs(svo.dict.sstosvoa) do
+    if mapped == false and name ~= 'entropy' then
+      eq(svo.afflictions.left_out(name) ~= nil, true, "left out: svof can say why it leaves out " .. name)
+    end
+  end
   eq(svo.afflictions.gmcp_known("accentato"), true, "the list confirms its names as GMCP names")
   eq(svo.afflictions.gmcp_known("nosuchthing"), false, "and that a name it lacks isn't one")
+end
+
+do -- one svof leaves out, asked for by name
+  local w = world.new()
+  local svo = w.svo
+  local game, prompt = reader(w, "svo.afflictions.show_line()")
+  w.sent = {}
+  svo.afflictions.command("silver")
+  eq(echoed(w, "define silver: Svof leaves it out, as it ends with time or a random cure."), true,
+    "left out: asking for one says why it can't be defined")
+  svo.afflictions.command("silver cures Eat Kelp")
+  eq(svo.afflictions.drafts.silver, nil, "left out: and doesn't start one")
+  eq(#w.sent, 0, "left out: or ask the game")
+  svo.afflictions.command("blindness")
+  svo.afflictions.command("insomnia")
+  eq(echoed(w, "define blindness: Svof tracks it as a defence."), true, "left out: nor one svof has as a defence")
+  eq(echoed(w, "define insomnia: Svof tracks it as a defence."), true, "left out: with an entry of that name or not")
+  -- one of another name, filled in from it
+  svo.afflictions.command("testsilver fetch petrified")
+  game("Affliction:         Petrified")
+  game("Cure(s):            Time")
+  prompt()
+  eq(echoed(w, "The game's petrified can't be defined: Svof leaves it out, as it only ends with time."), true,
+    "left out: nor can a definition be filled in from one")
 end
 
 do -- the forms
