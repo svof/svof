@@ -173,6 +173,35 @@ for _, sent in ipairs({ "stupidity", "unknownmental", "confusion" }) do
   eq(svo.bals.focus, true, case .. ": and focus balance isn't used")
 end
 
+-- a fake cure line and the real one in the same paragraph, both late enough to be
+-- real. The fake one leaves an action svof never sent, which has no stopwatch, and
+-- Mudlet's getStopWatchTime wants one
+for _, sent in ipairs({ "stupidity", "unknownmental" }) do
+  local w, svo = holding("unknownmental", false)
+  local case = "a fake cure of confusion with stupidity's, focus sent for " .. sent
+  w.gain("stupidity")
+  w.gain("confusion")
+  w.prompt()
+  svo.conf.aillusion, svo.conf.serverside = true, false
+  for _, entry in pairs(svo.dict) do
+    if type(entry) == "table" and type(entry.focus) == "table" then svo.killaction(entry.focus) end
+  end
+  local watches = 0
+  w.env.createStopWatch = function() watches = watches + 1 return watches end
+  w.env.getStopWatchTime = function(id)
+    assert(type(id) == "number", "getStopWatchTime: no stopwatch")
+    return 1
+  end
+  svo.doaction(svo.dict[sent].focus)
+  svo.valid.focus1()
+  svo.valid.focus_cured_confusion()
+  local ok, why = pcall(svo.valid.focus_cured_stupidity)
+  eq(ok, true, case .. ": no error: " .. tostring(why))
+  svo.valid.focus2()
+  w.prompt()
+  eq(svo.affs.stupidity, nil, case .. ": the real one comes off")
+end
+
 -- one cure taking off an affliction svof knows of and one it doesn't, GMCP's
 -- two Removes in either order, and on either side of the cure's line
 for _, kind in ipairs(KINDS) do
