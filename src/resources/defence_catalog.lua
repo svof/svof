@@ -376,6 +376,7 @@ return {
     classes = { "psion" },
     command = "psi breakthrough",
     def = { "You are pushing your mind beyond its limits." },
+    gmcp = "psibreakthrough",
     off = { "The rapture of your expanded mind abruptly flees you, leaving only the burning pain behind your eyes in its wake." },
     on = { "A sharp pain behind your eyes is the precursor to an abrupt expansion of consciousness, your mental processes speeding to unnatural levels.", "Your mind is already operating at an extreme capacity." },
     type = "psionics"
@@ -454,6 +455,7 @@ return {
     classes = { "water elemental lady", "water elemental lord" },
     command = "manifest cohesion",
     def = { "You have altered the cohesion of your form." },
+    gmcp = "cohesion",
     on = { "You alter the cohesion of your fluid form.", "You have already altered the cohesiveness of your form." },
     type = "pervasion"
   } },
@@ -461,6 +463,7 @@ return {
     classes = { "psion" },
     command = "psi comprehend",
     def = { "You are focusing your vast intellect on comprehending language." },
+    gmcp = "psicomprehend",
     on = { "You begin directing your vast intellect to the problem of understanding foreign speech patterns.", "You are already directing your vast intellect to comprehending foreign speech patterns." },
     type = "psionics"
   } },
@@ -781,6 +784,7 @@ return {
     classes = { "earth elemental lady", "earth elemental lord" },
     command = "terran extrusion",
     def = { "You will restore your form with magma." },
+    gmcp = "extrusion",
     off = { "Magma explodes from beneath your outer strata, hardening in an instant to form a restored external coating.", "You are not able to extrude your magma to restore yourself so soon after doing it previously." },
     on = { "The magma within your form begins to churn." },
     type = "sculpting"
@@ -798,6 +802,7 @@ return {
     classes = { "paladin" },
     command = "perform faith",
     def = { "You are clad in the armour of your faith." },
+    gmcp = "faith",
     off = { "The armour of your faith cracks and falls away." },
     on = { "You utter a soft prayer, and feel the shielding hand of the Bloodsworn protecting you." },
     type = "excision"
@@ -824,6 +829,7 @@ return {
     classes = { "fire elemental lady", "fire elemental lord" },
     command = "ignite shroud",
     def = { "You have shrouded yourself with flame." },
+    gmcp = "fireshroud",
     off = { "The burning shroud that cloaks you winks out of existence." },
     on = { "A shroud of flame bursts into being, cloaking you in a burning aura of crimson." },
     type = "ignition"
@@ -1106,6 +1112,7 @@ return {
     classes = { "psion" },
     command = "enact guidedstrike",
     def = { "Your strikes are guided by unnatural luck." },
+    gmcp = "guidedstrike",
     off = { "Your strikes are no longer guided by unnatural luck." },
     on = { "You focus on enhancing your personal luck.", "Your strikes are already guided by preternatural luck." },
     type = "emulation"
@@ -1241,6 +1248,7 @@ return {
     classes = { "psion" },
     command = "enact indomitability",
     def = { "You is suffused with indomitable might." },
+    gmcp = "indomitability",
     off = { "Your miriad image shatters under the onslaught." },
     on = { "Power suffuses every limb and strength burns inside of you; you are the indomitable and no blow shall see you fall.", "You are already channeling the indomitable might of the battlemaster." },
     type = "emulation"
@@ -1370,6 +1378,7 @@ return {
     classes = { "psion" },
     command = "enact clarity",
     def = { "Your mind is focussed to perfection." },
+    gmcp = "mentalclarity",
     off = { "Distractions reassert themselves, your mental clarity returning to mundane levels." },
     on = { "A total focus overcomes you; the mundanity of everyday distractions unable to penetrate your clarity.", "Your clarity of thought already surpasses natural limits." },
     type = "emulation"
@@ -1626,6 +1635,7 @@ return {
     classes = { "psion" },
     command = "enact rupture",
     def = { "Your blows will rupture veins and arteries with every strike." },
+    gmcp = "rupturesight",
     off = { "Your vision returns to normal levels, no longer able to perceive the veins that lie beneath people's skin." },
     on = { "Your vision sharpens, allowing you to perceive the locations of every vein and artery that lies beneath the skin.", "Your blows will already rupture veins and arteries." },
     type = "emulation"
@@ -1686,6 +1696,7 @@ return {
     classes = { "psion" },
     command = "weave secondskin",
     def = { "You are protected by a layer of flexible armour." },
+    gmcp = "secondskin",
     on = { "You weave a second skin of armour over your body, protecting your vulnerable areas.", "You have already woven a protective layer of armour over your skin." },
     type = "weaving"
   } },
@@ -1761,6 +1772,7 @@ return {
     classes = { "air elemental lady", "air elemental lord" },
     command = "manifest skysight",
     def = { "You are aware of all that transpires in Whiirh's domain." },
+    gmcp = "skysight",
     off = { "You cease to focus on the events transpiring within Whiirh's domain.", "You are not focussing on the events transpiring within Whiirh's domain." },
     on = { "You begin to focus on the events transpiring within Whiirh's domain.", "You have already enhanced yourself to detect movement through the skies." },
     type = "duress"
@@ -1855,6 +1867,7 @@ return {
     classes = { "earth elemental lady", "earth elemental lord" },
     command = "terran strata",
     def = { "You are protected by protective strata." },
+    gmcp = "strata",
     on = { "Calling upon the power of Garash, you form protective strata to cover your entire form.", "You are already protected by a layer of strata." },
     type = "sculpting"
   } },
@@ -2058,6 +2071,7 @@ return {
     classes = { "psion" },
     command = "psi transcend",
     def = { "You are of transcendent mind." },
+    gmcp = "psitranscend",
     on = { "You sink into tranquility; your mind and body transcending their limitations as they begin to function in perfect unity.", "Your mind has already transcended its limitations." },
     type = "psionics"
   } },
@@ -2073,6 +2087,7 @@ return {
     classes = { "earth elemental lady", "earth elemental lord" },
     command = "terran tremorsense",
     def = { "You will know who walks upon the earth in your location." },
+    gmcp = "tremorsense",
     off = { "You cease focussing on the tremors created by those that walk on land.", "You are not focussing on the tremors caused by those who walk on land." },
     on = { "You begin to sense for those that would tread upon the hallowed earth.", "You are already focussing on the tremors caused by those that walk on land." },
     type = "sculpting"
@@ -2168,6 +2183,7 @@ return {
     classes = { "psion" },
     command = "psi vanish partial",
     def = { "You are annihilating knowledge from the minds around you." },
+    gmcp = "psivanish",
     off = { "Your focus breaks, your mind no longer able to sustain the rapid destruction of thought." },
     on = { "You begin focussing on destroying knowledge of yourself from the minds of those around you.", "You are already eradicating knowledge of your presence from the minds around you." },
     type = "psionics"
