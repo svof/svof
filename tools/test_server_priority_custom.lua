@@ -3805,7 +3805,12 @@ local function switches(sent)
 end
 -- the position of a command in what was sent, by its start
 local function at(sent, command)
-  return (sent:lower():find(command:lower(), 1, true)) or math.huge
+  return (sent:lower():find(command:lower(), 1, true))
+end
+-- whether both were sent, the first ahead of the second
+local function before(sent, first, second)
+  local a, b = at(sent, first), at(sent, second)
+  return a ~= nil and b ~= nil and a < b
 end
 -- aeon or retardation starting or ending, as the game sets it off
 local function aeon(g, on)
@@ -3907,8 +3912,8 @@ do
   sk.sendpriocommand("curing priority paralysis 4", "slow")
   sent = g.sent()
   eq(switches(sent), "slowcuring normal", "off, in aeon: the slow queue visits slowcuring and returns to normal")
-  check("with the command between", at(sent, "curingset switch slowcuring") < at(sent, "paralysis 4")
-    and at(sent, "paralysis 4") < at(sent, "curingset switch normal"), sent)
+  check("with the command between", before(sent, "curingset switch slowcuring", "paralysis 4")
+    and before(sent, "paralysis 4", "curingset switch normal"), sent)
   sk.sendpriocommand("curing priority paralysis 5", "current")
   sent = g.sent()
   eq(switches(sent), "", "off, in aeon: the current queue sends on the set the game is on")
@@ -4002,8 +4007,7 @@ for _, on in ipairs({ true, false }) do
   local label = " (option " .. (on and "on" or "off") .. ")"
   local reset = at(sent, "curing PRIORITY RESET")
   check("to auto in aeon sends the reset on the slow queue" .. label, reset ~= nil, sent)
-  local before = reset and sent:sub(1, reset)
-  local _, last = switches(before or "")
+  local _, last = switches(reset and sent:sub(1, reset) or "")
   eq(last, "slowcuring", "the game is on slowcuring before the reset" .. label)
   local _, final = switches(sent)
   eq(final, "slowcuring", "and ends on slowcuring" .. label)
@@ -4045,7 +4049,7 @@ do
   sk.sendpriocommand("curing priority paralysis 3", "normal")
   local sent = g.sent()
   eq(switches(sent), "normal", "a game left on slowcuring is put back on normal before a priority command")
-  check("which follows", at(sent, "curingset switch normal") < at(sent, "paralysis 3"), sent)
+  check("which follows", before(sent, "curingset switch normal", "paralysis 3"), sent)
 end
 
 
@@ -4063,7 +4067,7 @@ do
   g.mode("auto")
   local sent = g.sent()
   check("to auto in aeon with the option off, the ignored stack gets its number in normal",
-    sets(sent, "unweavingbody2", 7) and at(sent, "curingset switch normal") < at(sent, "unweavingbody2"), sent)
+    sets(sent, "unweavingbody2", 7) and before(sent, "curingset switch normal", "unweavingbody2"), sent)
   check("and the echo names the slowcuring set, which auto resets", g.echoed("gone from the slowcuring set"))
 
   local h = new_custom()
@@ -4130,14 +4134,17 @@ end
 do
   -- aeon starting in custom with the option off, and auto chosen before the
   -- queued switch goes out: the game ends on slowcuring, as auto keeps it
+  -- with the game's limit on priority commands used up, so the reset waits
   local g = new_custom()
   g.svo.conf.slowcuringset = false
   g.w.advance(5)
   g.sent()
+  for n = 1, 4 do g.sk.sendpriocommand("curing priority paralysis " .. n, "normal") end
+  g.sent(true)
   aeon(g, true)
   g.mode("auto")
-  local _, last = switches(g.sent())
-  eq(last, "slowcuring", "auto chosen in the tick aeon starts, with the option off, ends on slowcuring")
+  local _, last = switches(g.sent(true))
+  eq(last, "slowcuring", "auto chosen in the tick aeon starts, with the option off, ends on slowcuring at once")
 end
 
 if #failures == 0 then
