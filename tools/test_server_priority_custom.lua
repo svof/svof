@@ -723,6 +723,61 @@ do
   eq(any_affliction(g.sent()), nil, "with nothing to send")
 end
 
+-- ===== dazzled, which the game's list can lack =====
+
+do
+  -- svof's since an update, with nothing in the list to say the game cures it too
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local function login()
+    g.model.sets.normal.dazzled, g.model.sets.slowcuring.dazzled = nil, nil
+    g.login()
+    g.sent(true)
+    g.answer(g.model.list("slowcuring"), g.model.list("normal"))
+    return g.sent()
+  end
+  local function in_both(sent, number)
+    local _, n = sent:gsub("curing priority[^\n]* dazzled " .. number .. "%f[%D]", "")
+    return n == 2
+  end
+  svo.serverignore.dazzled = true
+  check("left to the game, dazzled isn't sent at login", not login():find("dazzled", 1, true))
+  svo.serverignore.dazzled = false
+  local sent = login()
+  check("svof's own dazzled goes to 26 in both sets at login", in_both(sent, 26), sent)
+
+  -- handed back after another login, it gets a number again
+  svo.serverignore.dazzled = true
+  sk.serverprios_refresh("dazzled")
+  sent = g.sent()
+  check("given back to the game, it gets a number in both sets",
+    in_both(sent, sk.autoserverprios("normal").dazzled), sent)
+
+  -- with another difference, answered with svof's numbers once the game has
+  -- confirmed the 26, which isn't the player's number
+  svo.serverignore.dazzled = false
+  g.model.sets.normal.prone = 5
+  -- one the list has at 26 and the table lacks, as after an older export
+  local listed = "daeggerimpale"
+  svo.serverignore[listed] = false
+  svo.serverprios.normal[listed], g.model.sets.normal[listed] = nil, 26
+  login()
+  g.confirm("dazzled", 26)
+  sk.serverprios_keepsvof()
+  g.sent()
+  local auto = sk.autoserverprios("normal")
+  eq(svo.serverprios.normal.dazzled, auto.dazzled, "svof's 26 for dazzled isn't taken as the player's")
+  svo.serverignore.dazzled = true
+  sk.serverprios_refresh("dazzled")
+  sent = g.sent()
+  check("and given back after that, it gets a number too",
+    in_both(sent, sk.autoserverprios("normal").dazzled), sent)
+  svo.serverignore[listed] = true
+  sk.serverprios_refresh(listed)
+  sent = g.sent()
+  check("as one the list has does", sets(sent, listed, auto[listed]), sent)
+end
+
 -- ===== autoslick in server numbers =====
 
 do

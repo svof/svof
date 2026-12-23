@@ -1,0 +1,1 @@
+svo.valid.internalbleeding_cured()

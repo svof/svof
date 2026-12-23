@@ -1174,7 +1174,7 @@ do -- AFFLICTION LIST: what svof doesn't know, what it knows by another name, wh
   eq(w.sent[#w.sent], "affliction list", "vcustomaff game sends AFFLICTION LIST")
   game("All afflictions")
   game("------------------------------------------------")
-  for _, n in ipairs({ "Accentato", "Addiction", "Airfisted", "Blindness", "Dazed", "Silver", "Petrified", "Mindclamp",
+  for _, n in ipairs({ "Accentato", "Addiction", "Airfisted", "Blindness", "Silver", "Petrified", "Mindclamp",
     "Conflagration" }) do game(n) end
   game("[Type MORE if you wish to continue reading. (10% shown)]")
   eq(w.sent[#w.sent], "more", "and MORE after a page")
@@ -1182,7 +1182,7 @@ do -- AFFLICTION LIST: what svof doesn't know, what it knows by another name, wh
   game("Testfire")
   prompt()
   eq(listening(), false, "the list ends at a prompt with no MORE before it")
-  eq(echoed(w, "Of the 10 afflictions the game lists, Svof doesn't know these 2. Click one to define it:"), true,
+  eq(echoed(w, "Of the 9 afflictions the game lists, Svof doesn't know these 2. Click one to define it:"), true,
     "it lists the ones svof doesn't know")
   local links = table.concat(w.links, "|")
   eq(links:find('svo.afflictions.show("accentato")', 1, true) ~= nil, true, "as links")
@@ -1198,7 +1198,6 @@ do -- AFFLICTION LIST: what svof doesn't know, what it knows by another name, wh
   has("  Random cures  silver (or time)\n", "or a random cure")
   has("  No cure       mindclamp\n", "or nothing")
   has("  With burning  conflagration\n", "or burning's cure")
-  has("  Not cured     dazed (smoke elm)\n", "or a cure svof doesn't use, which is named")
   has("Svof has the other 1 already, under the game's names, so they can't be defined either.", "and addiction is counted")
   -- (entropy isn't on the game's list any more)
   for name, mapped in pairs(svo.dict.sstosvoa) do
