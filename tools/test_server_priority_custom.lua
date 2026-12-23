@@ -13,6 +13,10 @@ defences are on the server's list.
 This covers:
 - the option's links in vshow, and the warning before auto
 - leaving custom saving the player's numbers, and the links to restore them
+- a switch to auto that svof refuses, because it can't save the numbers (a
+  failed write, or numbers never read) or the login check isn't settled: the
+  second try, the lists read again once svof's commands are out, and what
+  settles the login check or opens it again
 - the switch to custom, which reads both curingsets and changes no number
   the game already has right
 - the sync sending no affliction numbers in custom mode, and still sending
@@ -598,11 +602,14 @@ local function new_saving()
     g.line("cloak             : 3")
     g.line("", true)
   end
-  -- the defences svof has, as the game's list, with a line more if given
-  function g.svofdefences(extra)
+  -- the defences svof has, as the game's list, with other numbers or more
+  -- defences if given
+  function g.svofdefences(other)
+    local list = {}
+    for name, number in pairs((svo.sk.serverdefs_expected("normal"))) do list[name] = number end
+    for name, number in pairs(other or {}) do list[name] = number end
     g.line("Your defence priorities for curing set normal:")
-    for name, number in pairs((svo.sk.serverdefs_expected("normal"))) do g.line(name .. " : " .. number) end
-    if extra then g.line(extra) end
+    for name, number in pairs(list) do g.line(name .. " : " .. number) end
     g.line("", true)
   end
   -- to custom, with the game on other numbers. nodefences: the defence list
@@ -1034,7 +1041,7 @@ for _, now in ipairs({"changed", "same"}) do
   -- the numbers svof has, as the game's lists
   local model = new_model(sk.serverprios_sent)
   g.answer(model.list("slowcuring"), model.list("normal"))
-  g.svofdefences(now == "changed" and "cloak : 7")
+  g.svofdefences(now == "changed" and { cloak = 7 })
   if now == "changed" then
     check("the game's number shown is the one it has now", g.echoed("cloak is on the game's list at 7")
       or g.echoed("cloak is 7 in the game"))
@@ -1214,14 +1221,6 @@ do
     g.said("")
     return g, g.svo, g.svo.sk
   end
-  -- the defence list svof expects, with other numbers for some
-  local function defences(g, other)
-    g.line("Your defence priorities for curing set normal:")
-    for name, number in pairs((g.svo.sk.serverdefs_expected("normal"))) do
-      g.line(name .. " : " .. ((other or {})[name] or number))
-    end
-    g.line("", true)
-  end
 
   -- custom chosen again takes the game's numbers, so nothing is left to choose
   local g, svo, sk = differs()
@@ -1247,7 +1246,7 @@ do
       g.defences()
     else
       g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
-      defences(g)
+      g.svofdefences()
     end
     g.w.advance(61)
     g.mode("auto")
@@ -1260,7 +1259,7 @@ do
   sk.serverprios_keepsvof()
   svo.defkeepup[svo.defs.mode].cloak, svo.serverignore.cloak = true, true
   sk.serverdefs_pending.normal = {}
-  defences(g, { cloak = 23 })
+  g.svofdefences({ cloak = 23 })
   eq(svo.serverprios.defences[svo.defs.mode].cloak, 23, "this test's premise: the player's list is taken")
   g.auto()
   eq(svo.conf.serverprios, "auto", "a defence list svof took settles the login check")
