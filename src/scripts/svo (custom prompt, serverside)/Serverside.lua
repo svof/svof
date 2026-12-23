@@ -2783,9 +2783,9 @@ end
 function sk.serverdefs_read(set, asked)
   if not sk.customserverprios() or not svofsets[set] then return end
   local listed = sk.serverread.defsets[set]
-  if asked == 'switch' then serverprios_checked('defences') end
 
   if asked == 'switch' then
+    serverprios_checked('defences')
     -- auto mode's numbers, or the player's from before, are where custom
     -- starts. Only this curingset's list is read, and auto's places can
     -- differ between the two: a number that is one of auto's places here is
