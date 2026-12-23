@@ -926,7 +926,7 @@ for _, answer in ipairs({"none", "the game's", "svof's", "no lists", "defences"}
     g.answer(LIST_SLOW, LIST_PLAIN)
     g.defences()
     local shown = table.concat(g.w.links, " ", links + 1)
-    -- svof's three 26s aren't on the list, so the numbers differ here too
+    -- svof keeps three at 26 that the list has elsewhere, so the numbers differ here too
     check(answer .. ": the numbers' links come", shown:find("serverprios_keepgame", 1, true) ~= nil)
     check(answer .. ": the defences' links come", shown:find("serverdefs_keepgame", 1, true) ~= nil)
     g.broken = "open"
@@ -979,7 +979,12 @@ for _, how in ipairs({"same", "read", "import"}) do
     g.lines(LIST_SLOW)
     g.line(SWITCH_NORMAL)
     g.lines(LIST_PLAIN)
+    -- a list with a defence svof doesn't keep up settles nothing
     g.defences()
+    eq((sk.serverread.unchecked or {}).defences, true, "a list that still differs doesn't settle the defences")
+    g.line("Your defence priorities for curing set normal:")
+    for name, number in pairs((sk.serverdefs_expected("normal"))) do g.line(name .. " : " .. number) end
+    g.line("", true)
   else
     sk.serverprios_import("mine")
   end
@@ -1023,16 +1028,9 @@ for _, now in ipairs({"changed", "same"}) do
   svo.config.set("serverprios", "auto")
   eq(svo.conf.serverprios, "custom", now .. ": the difference from login still refuses the first try")
   g.sent(true)
-  -- the numbers svof has, as the game's list
-  local function list(set, header)
-    local levels, out = {}, { header }
-    for i = 1, 26 do levels[i] = {} end
-    for entry, number in pairs(sk.serverprios_sent[set]) do table.insert(levels[number], entry) end
-    for i = 1, 26 do out[#out + 1] = i .. ":  " .. table.concat(levels[i], ", ") end
-    out[#out + 1] = "Affs with priority 26 are ignored."
-    return table.concat(out, "\n")
-  end
-  g.answer(list("slowcuring", (LIST_SLOW:match("^[^\n]*"))), list("normal", (LIST_PLAIN:match("^[^\n]*"))))
+  -- the numbers svof has, as the game's lists
+  local model = new_model(sk.serverprios_sent)
+  g.answer(model.list("slowcuring"), model.list("normal"))
   g.line("Your defence priorities for curing set normal:")
   for name, number in pairs((sk.serverdefs_expected("normal"))) do g.line(name .. " : " .. number) end
   if now == "changed" then g.line("cloak : 7") end
@@ -1043,7 +1041,7 @@ for _, now in ipairs({"changed", "same"}) do
     sk.serverdefs_keepgame("normal")
     eq(svo.serverprios.defences[mode].cloak, 7, "and keeping the game's doesn't bring the old one back")
   end
-  eq(g.said("Svof has the same serverside priorities as the game now"), 1, now .. ": svof says when nothing differs")
+  eq(g.said("Svof can save your serverside priorities now"), 1, now .. ": svof says when nothing differs")
   g.auto()
   eq(svo.conf.serverprios, "auto", now .. ": and then one try is enough")
   eq(g.saves(), 1, now .. ": with a save")
@@ -1058,6 +1056,147 @@ do
   g.mode("auto")
   eq(g.svo.conf.serverprios, "custom", "refused while the login's lists are on their way")
   check("which aren't asked for again", not g.sent(true):find("curing priority list", 1, true))
+end
+
+-- the refusal, the word that the numbers are settled, and the second set of
+-- lists
+do
+  local SETTLED = "Svof can save your serverside priorities now"
+  -- a login whose lists differ. nodefences: the defence list is still to come
+  local function differs(nodefences)
+    local g = new_saving()
+    g.login()
+    g.sent(true)
+    g.answer(LIST_SLOW, LIST_PLAIN)
+    if not nodefences then g.defences() end
+    g.said("")
+    return g, g.svo, g.svo.sk
+  end
+
+  local g, svo, sk = differs()
+  g.w.advance(16)
+  sk.serverprios_warnauto()
+  eq(g.said("Svof can only save its own"), 1, "the warning doesn't promise to save the game's numbers")
+  -- from a script, which mutes svo.echof while it runs
+  svo.config.set("serverprios", "auto")
+  eq(g.said("so Svof stays in custom and reads the game's again"), 1, "a script's refused switch is said too")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.said("")
+  sk.serverprios_keepsvof()
+  eq(g.said(SETTLED), 0, "with the defences still to choose, svof doesn't say it can save them")
+  sk.serverdefs_keepsvof("normal")
+  eq(g.said(SETTLED), 1, "it does once they're chosen too")
+  g.lines(LIST_PLAIN)
+  eq(g.said(SETTLED), 0, "and not again at the player's next list")
+
+  -- refused while the login's defence list is on its way
+  g, svo, sk = differs(true)
+  g.mode("auto")
+  check("a defence list on its way isn't asked for twice",
+    not g.sent(true):find("curing priority defence list", 1, true))
+  g.defences()
+  g.said("")
+  sk.serverprios_keepsvof()
+  sk.serverdefs_keepsvof("normal")
+  eq(g.said(SETTLED), 1, "svof says the numbers are settled after that refusal too")
+
+  -- refused soon after login: the login's wait doesn't end the new one, which
+  -- would make a slow defence list the player's
+  g, svo, sk = differs()
+  g.w.advance(10)
+  g.mode("auto")
+  g.sent(true)
+  g.w.advance(6)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  -- the player's 4 for cloak, which svof keeps up, against the game's 23
+  svo.defkeepup[svo.defs.mode].cloak, svo.serverignore.cloak = true, true
+  sk.serverdefs_pending.normal = {}
+  g.line("Your defence priorities for curing set normal:")
+  g.line("cloak : 23")
+  g.line("", true)
+  eq(svo.serverprios.defences[svo.defs.mode].cloak, 4, "a slow second defence list isn't taken as the player's")
+
+  -- custom chosen again after the refusal
+  g, svo, sk = differs()
+  g.w.advance(16)
+  g.mode("auto")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.mode("custom")
+  g.sent(true)
+  g.said("")
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  eq(g.said(SETTLED), 0, "custom chosen after a refusal doesn't tell the player to go to auto")
+end
+
+-- login's old link clicked while the lists are on their way, and the game has
+-- other numbers by then
+do
+  local g = new_saving()
+  local sk = g.svo.sk
+  g.login()
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.w.advance(16)
+  g.mode("auto")
+  g.sent(true)
+  sk.serverprios_keepgame()
+  sk.serverdefs_keepgame("normal")
+  g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+  g.defences()
+  g.w.advance(61)
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "custom", "a difference found after an old link's answer still needs one")
+  eq(g.saves(), 0, "and nothing is saved yet")
+end
+
+-- the defence list doesn't come after a refusal
+do
+  local g = new_saving()
+  g.login()
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.said("")
+  g.w.advance(16)
+  eq(g.said("didn't list your serverside defences"), 0, "at login, a missing defence list isn't said")
+  g.mode("auto")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.w.advance(16)
+  eq(g.said("didn't list your serverside defences"), 1, "after a refusal, it is")
+end
+
+-- svof's commands go out before it asks again, or the lists wouldn't have them
+do
+  local g = new_saving()
+  local sk = g.svo.sk
+  g.login()
+  g.w.advance(16)
+  g.sent()
+  sk.priopending = { { what = "curing priority asthma 3", queue = "normal" } }
+  g.mode("auto")
+  sk.priopendingtimer = nil
+  check("svof doesn't ask while a command waits", not g.sent(true):find("curing priority list", 1, true))
+  sk.priopending = {}
+  g.w.advance(1)
+  check("and asks once it's out", g.sent(true):find("curing priority list", 1, true) ~= nil)
+end
+
+-- a new login starts over
+do
+  local g = new_saving()
+  g.login()
+  g.w.advance(16)
+  g.mode("auto")
+  g.login()
+  g.sent(true)
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "custom", "a refusal before a reconnect isn't the first try after it")
 end
 
 -- a second try while the lists are on their way: auto doesn't miss them

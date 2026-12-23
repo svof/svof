@@ -2147,7 +2147,8 @@ function sk.serverprios_take(set, entries, fresh)
 end
 
 -- whether the table can differ from what the game has: the lists asked for at
--- login didn't come, or the player hasn't said which numbers to keep.
+-- login, or at a refused switch to auto (sk.serverpriosmode), didn't come, or
+-- the player hasn't said which numbers to keep.
 -- read.unchecked has the lists that's so for
 local function serverprios_unchecked()
   return next(sk.serverread.unchecked or {}) ~= nil
@@ -2159,13 +2160,25 @@ local function serverprios_checked(...)
   -- leaving custom was refused until now
   if sk.serverread.refused and not next(unchecked) then
     sk.serverread.refused = nil
-    svo.echof("Svof has the same serverside priorities as the game now. To go to auto, use vconfig serverprios auto.")
+    svo.echof("Svof can save your serverside priorities now. To go to auto, use vconfig serverprios auto.")
+  end
+end
+
+-- a list compared with the table: one that differs is unchecked again, though
+-- an old link settled it while the list was on its way
+local function serverprios_compared(list, differs)
+  if differs then
+    sk.serverread.unchecked = sk.serverread.unchecked or {}
+    sk.serverread.unchecked[list] = true
+  else
+    serverprios_checked(list)
   end
 end
 
 -- asks the game for both curingsets' lists, the one in use last so it stays
 -- in use. why is 'switch' when custom mode starts, 'reset' after a reset in
--- game, and 'login' to compare them with the table
+-- game, and 'login' to compare them with the table, at login or when svof
+-- refuses to go to auto
 function sk.serverprios_ask(why)
   local read = sk.serverread
   read.asked = {normal = true, slowcuring = true, why = why}
@@ -2200,6 +2213,9 @@ function sk.serverprios_ask(why)
     if read.defaskedtimer then killTimer(read.defaskedtimer) end
     read.defaskedtimer = tempTimer(15, function()
       read.defaskedtimer = nil
+      if read.defasked and read.refused and sk.customserverprios() then
+        svo.echof("The game didn't list your serverside defences, so Svof couldn't check them against its own.")
+      end
       read.defasked = nil
       -- for a defence list that never came
       sk.serverprios_offerrestore()
@@ -2333,7 +2349,7 @@ function sk.serverlist_read(set, asked)
     sk.serverprios_lastmoved[set] = serverprios_moved(set, (sk.serverprionames()))
     read.logindiffs = read.logindiffs or {}
     read.logindiffs[set] = serverprios_compare(set)
-    if not read.logindiffs[set][1] then serverprios_checked(set) end
+    serverprios_compared(set, read.logindiffs[set][1])
     if read.asked and not read.asked.normal and not read.asked.slowcuring then
       read.asked = nil
       if read.askedtimer then killTimer(read.askedtimer); read.askedtimer = nil end
@@ -2767,7 +2783,7 @@ end
 function sk.serverdefs_read(set, asked)
   if not sk.customserverprios() or not svofsets[set] then return end
   local listed = sk.serverread.defsets[set]
-  if asked ~= 'login' then serverprios_checked('defences') end
+  if asked == 'switch' then serverprios_checked('defences') end
 
   if asked == 'switch' then
     -- auto mode's numbers, or the player's from before, are where custom
@@ -2794,7 +2810,8 @@ function sk.serverdefs_read(set, asked)
 
   if asked == 'login' then
     local diffs = serverdefs_compare(set, listed)
-    if not diffs[1] then serverprios_checked('defences') return end
+    serverprios_compared('defences', diffs[1])
+    if not diffs[1] then return end
     svo.echof("Your serverside defences in the game aren't the ones Svof has for %s mode:", defs.mode)
     for _, diff in ipairs(diffs) do
       if not diff[2] then
@@ -2828,6 +2845,8 @@ function sk.serverdefs_read(set, asked)
     signals.saveconfig:emit()
     sk.serverdefs_sendall()
   end
+  -- what isn't taken can still differ, such as a defence not on keepup
+  if not serverdefs_compare(set, listed)[1] then serverprios_checked('defences') end
 end
 
 -- after the login check: the game's numbers for what svof keeps up go into
@@ -2835,7 +2854,7 @@ end
 -- read, as for the switch (sk.serverdefs_read): a number svof expects here
 -- is the player's own already, or one of auto's places in this curingset,
 -- which the other can't share, so it stays as it is. Any other number is
--- the player's, for both. The list was read at login, and the player can
+-- the player's, for both. The list was read a while ago, and the player can
 -- have changed a number in game since, so both curingsets are sent what
 -- differs from the sync's record, the one read too
 function sk.serverdefs_keepgame(set)
@@ -3742,6 +3761,23 @@ local function serverprios_forgetsync()
   sk.priosbeforechange = sk.getblankbeforestateprios()
 end
 
+-- after a refused switch to auto: asks for the game's lists again, unless
+-- they're on their way, as a second set would be taken for ones the player
+-- asked for. svof's commands go out first, so the lists have them
+local function serverprios_askagain()
+  local read = sk.serverread
+  if read.refusedtimer or not read.refused or not sk.customserverprios()
+    or read.asked or read.defasked or read.deflist then return end
+  if serverprios_sending() then
+    read.refusedtimer = tempTimer(0.5, function()
+      read.refusedtimer = nil
+      serverprios_askagain()
+    end)
+    return
+  end
+  sk.serverprios_ask('login')
+end
+
 -- vconfig serverprios: does the switch and says what it did. It stays in
 -- custom the first time it can't save the player's numbers, or the game's can
 -- differ from them
@@ -3785,11 +3821,8 @@ function sk.serverpriosmode()
           unchecked and "To save Svof's and go to auto anyway" or "To go to auto even if they can't be saved")
         echo("\n")
         if unchecked then
-          local read = sk.serverread
-          read.refused = true
-          -- unless they're on their way: a second set of lists would be taken
-          -- for ones the player asked for
-          if not read.asked and not read.defasked and not read.deflist then sk.serverprios_ask('login') end
+          sk.serverread.refused = true
+          serverprios_askagain()
         end
         return
       end
@@ -3798,7 +3831,7 @@ function sk.serverpriosmode()
     end
   end
   sk.serverpriosmodewas, sk.serverprios_savefailed = 'auto', nil
-  -- the game gets auto's numbers, so what differed is gone
+  -- auto's numbers replace the game's, so what differed is gone
   sk.serverread.refused, sk.serverread.unchecked = nil, nil
   sk.serverslick = {}
 
@@ -3882,6 +3915,8 @@ function sk.serverprios_login()
   sk.serverslick = {}
   -- the mode the settings came with, for sk.serverpriosmode
   sk.serverpriosmodewas = conf.serverprios == 'custom' and 'custom' or 'auto'
+  -- a switch refused in the old session
+  sk.serverprios_savefailed, sk.serverread.refused = nil, nil
   if not sk.customserverprios() then return end
   sk.serversettings_ask()
   if serverprios_have() then
