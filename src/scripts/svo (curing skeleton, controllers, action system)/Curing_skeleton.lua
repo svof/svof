@@ -2514,9 +2514,11 @@ local function sendprionow(what, queue)
     else
       sendAll("curingset switch slowcuring", what, "curingset switch normal", false)
     end
-  -- the game's last word was slowcuring, though it should be on normal: the
-  -- option changed while serverside was off, or a switch back was lost
-  elseif kept == "normal" and sk.customserverprios() and sk.serverread and sk.serverread.active == "slowcuring" then
+  -- the game may be on slowcuring, though it should be on normal: its last
+  -- word was slowcuring, or svof has none. The option changed while
+  -- serverside was off, or a switch back was lost
+  elseif kept == "normal" and sk.customserverprios() and sk.serverread
+    and (sk.serverread.active == "slowcuring" or sk.serverread.active == nil) then
     sendAll("curingset switch normal", what, false)
   else
     send(what,false)

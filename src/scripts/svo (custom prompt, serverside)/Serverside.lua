@@ -3823,8 +3823,9 @@ function sk.serverpriosmode()
     svo.echof("Reading your serverside priorities from the game...")
     serverprios_forgetsent()
     sk.serverprios_ask('switch')
-    -- aeon started in auto this tick: its switch is queued and was worked
-    -- out for auto, so queue the right one behind it
+    -- in aeon, a switch queued by an aeon that started in auto this tick was
+    -- worked out for auto: queue the right one behind it. Harmless when none
+    -- is pending
     if sys.sync then sk.curingset_update() end
     sk.serversettings_ask()
     return
@@ -3866,6 +3867,9 @@ function sk.serverpriosmode()
   -- auto's numbers replace the game's, so what differed is gone
   sk.serverread.refused, sk.serverread.unchecked = nil, nil
   sk.serverslick = {}
+  -- in aeon, a switch queued by an aeon that started in custom this tick was
+  -- worked out for custom: queue auto's behind it
+  if sys.sync then sk.curingset_update() end
 
   if not conf.serverside then
     svo.echof("Svof will work out your serverside priorities from its own lists once serverside is on.")
@@ -4088,8 +4092,6 @@ signals["svo config changed"]:connect(function(config)
     -- sync everything
     sk.priosbeforechange = sk.getblankbeforestateprios()
     if not sk.customserverprios() then
-      -- the game may be on the other set, if custom mode kept it there
-      send("curingset switch "..sk.keptcuringset(), false)
       sk.sendpriocommand("curing PRIORITY RESET", sk.autoresetqueue())
     elseif serverprios_have() then
       -- the player's own numbers, and 26 for what svof keeps there

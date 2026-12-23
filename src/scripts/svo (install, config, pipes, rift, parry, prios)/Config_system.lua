@@ -749,11 +749,11 @@ svo.config_dict = svo.pl.OrderedMap {
       echo("With vconfig serverprios custom, switch the game to the slowcuring curingset during aeon and retardation.\n")
     end,
     onenabled = function ()
-      svo.echof("<0,250,0>Will%s switch the game to the slowcuring curingset during aeon and retardation, in custom mode.", svo.getDefaultColor())
+      svo.echof("<0,250,0>Will%s switch the game to the slowcuring curingset during aeon and retardation, in custom mode. Auto mode ignores it.", svo.getDefaultColor())
       svo.sk.curingset_update()
     end,
     ondisabled = function ()
-      svo.echof("<250,0,0>Won't%s switch the game to the slowcuring curingset during aeon and retardation, in custom mode. It stays on normal.", svo.getDefaultColor())
+      svo.echof("<250,0,0>Won't%s switch the game to the slowcuring curingset during aeon and retardation, in custom mode. It stays on normal. Auto mode ignores it.", svo.getDefaultColor())
       svo.sk.curingset_update()
     end,
     installstart = function () conf.slowcuringset = true end,
