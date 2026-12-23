@@ -522,7 +522,7 @@ function svo.ashow()
   -- going back to auto resets the player's numbers in the game, so that one
   -- warns and goes in the command line instead of happening on the click
   if conf.serverprios == 'custom' then
-    echoLink('custom', 'svo.sk.serverprios_warnauto()', "You set the serverside priorities and settings yourself. Click, then press enter, to have Svof work them out again - this resets your priorities in the game, and saves them first", true)
+    echoLink('custom', 'svo.sk.serverprios_warnauto()', "You set the serverside priorities and settings yourself. Click, then press enter, to have Svof work them out again - this resets your priorities in the game, and Svof first says whether it can save them", true)
   else
     -- the link can be clicked again later, when custom is already on: reading
     -- the game's list again then could change the player's numbers
