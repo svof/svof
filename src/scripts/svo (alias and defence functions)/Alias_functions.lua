@@ -524,7 +524,9 @@ function svo.ashow()
   if conf.serverprios == 'custom' then
     echoLink('custom', 'svo.sk.serverprios_warnauto()', "You set the serverside priorities and settings yourself. Click, then press enter, to have Svof work them out again - this resets your priorities in the game, and saves them first", true)
   else
-    echoLink('auto', "svo.config.set('serverprios', 'custom', true); svo.ashow()", 'Svof works out the serverside priorities and settings for you. Click to set them yourself (custom)', true)
+    -- the link can be clicked again later, when custom is already on: reading
+    -- the game's list again then could change the player's numbers
+    echoLink('auto', "if svo.conf.serverprios ~= 'custom' then svo.config.set('serverprios', 'custom', true) end svo.ashow()", 'Svof works out the serverside priorities and settings for you. Click to set them yourself (custom)', true)
   end
   resetFormat()
   echo"\n"

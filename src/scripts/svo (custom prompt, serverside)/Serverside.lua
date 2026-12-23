@@ -2180,7 +2180,7 @@ function sk.serverprios_ask(why)
       read.defaskedtimer = nil
       read.defasked = nil
       -- for a defence list that never came
-      sk.serverprios_offerrestore()
+      sk.serverprios_switchread()
     end)
   end
   sendAll("curingset switch "..other, "curing priority list",
@@ -2341,7 +2341,7 @@ function sk.serverlist_read(set, asked)
       svo.echof("Took your serverside priorities from the game: %d in the normal set and %d in the slowcuring "
         .."set. Svof leaves them as you set them, and only keeps at 26 what it cures itself or ignores.",
         serverprios_count('normal'), serverprios_count('slowcuring'))
-      read.offerrestore = true
+      read.switchread = true
     elseif asked == 'reset' then
       svo.echof("Your serverside priorities were reset, so Svof read them again and put back at 26 what it "
         .."cures itself or ignores.")
@@ -2760,7 +2760,7 @@ function sk.serverdefs_read(set, asked)
     sk.serverdefs_sendall()
     svo.echof("Took your serverside defence numbers for %s mode from the game: %d defences. Your other modes "
       .."start from Svof's own order.", defs.mode, count)
-    sk.serverprios_offerrestore()
+    sk.serverprios_switchread(true)
     return
   end
 
@@ -3244,9 +3244,14 @@ function sk.serverprios_exporttext(name)
   return table.concat(s, "\n") .. "\n"
 end
 
+-- where exports are kept
+local function serverprios_folder()
+  return getMudletHomeDir() .. "/svo/serverprios"
+end
+
 -- writes an export: its path, or nil and why not
 local function serverprios_writeexport(name)
-  local folder = getMudletHomeDir() .. "/svo/serverprios"
+  local folder = serverprios_folder()
   svo.pl.dir.makepath(folder)
   local path = folder .. "/" .. name
   local file, err = io.open(path, "w")
@@ -3254,7 +3259,10 @@ local function serverprios_writeexport(name)
   local ok, writeerr = file:write(sk.serverprios_exporttext(name))
   -- a full disk can show up only once the file is closed
   local closed, closeerr = file:close()
-  if not ok or not closed then return nil, tostring(writeerr or closeerr) end
+  if not ok or not closed then
+    os.remove(path)
+    return nil, tostring(writeerr or closeerr)
+  end
   return path
 end
 
@@ -3266,45 +3274,93 @@ function sk.serverprios_export(name)
   svo.echof("Exported your serverside priorities to %s. To load them, use vimportprio %s server.", path, name)
 end
 
--- on leaving custom mode: exports the player's numbers, as custom starts from
--- the game's list again and that has auto's by then. svo.serverprios.saves
--- has the names of the last three, newest first: leaving custom again without
--- restoring saves auto's numbers, and mustn't put the player's out of reach.
--- Returns nil and why when there was something to save and it couldn't be
+local function serverprios_saveexists(name)
+  local file = io.open(serverprios_folder() .. "/" .. name, "r")
+  if file then file:close() end
+  return file and true or false
+end
+
+-- an export without its first line, which has its name and date
+local function serverprios_exportbody()
+  return (sk.serverprios_exporttext(""):gsub("^[^\n]*\n", "", 1))
+end
+
+-- whether svof has both curingsets' numbers
+local function serverprios_have()
+  return next(svo.serverprios.normal or {}) and next(svo.serverprios.slowcuring or {}) and true or false
+end
+
+-- on leaving custom mode: exports the player's numbers, as the switch back
+-- to custom reads the game's list, which has auto's by then.
+-- svo.serverprios.saves has the names of the last three, newest first.
+-- What needs no new save, once there is one, mustn't take a place there:
+-- numbers half read after auto (sk.serverprios_reading), and those that were
+-- saved or read after auto and not changed since (sk.serverprios_saved).
+-- Returns nil and why when the player's numbers couldn't be saved
 local function serverprios_saveleaving()
   local prios = svo.serverprios
-  if not (next(prios.normal or {}) and next(prios.slowcuring or {})) then return true end
+  local saves = prios.saves or {}
 
-  local name = os.date("before_auto_%Y_%m_%d_%H_%M_%S")
-  local path, err = serverprios_writeexport(name)
-  if not path then return nil, err end
+  if sk.serverprios_reading or not serverprios_have() then
+    -- with serverside off there was nothing to read, and auto resets nothing
+    if not saves[1] and sk.serverpriosmodewas == 'custom' and conf.serverside then
+      return nil, "Svof hasn't read them from the game"
+    end
+  elseif not (saves[1] and serverprios_exportbody() == sk.serverprios_saved) then
+    local base = os.date("before_auto_%Y_%m_%d_%H_%M_%S")
+    local name, n = base, 1
+    while serverprios_saveexists(name) do
+      n = n + 1
+      name = base .. "_" .. n
+    end
+    local path, err = serverprios_writeexport(name)
+    if not path then return nil, err end
 
-  prios.saves = prios.saves or {}
-  table.insert(prios.saves, 1, name)
-  prios.saves[4] = nil
-  svo.serverprios_save()
-  svo.echof("Saved your serverside priorities to %s. Svof offers to restore them when you go back to custom.", path)
+    table.insert(saves, 1, name)
+    saves[4] = nil
+    prios.saves, prios.offer = saves, true
+    sk.serverprios_saved = serverprios_exportbody()
+    if svo.serverprios_save() then
+      svo.echof("Saved your serverside priorities to %s. Svof offers to restore them when you go back to custom.", path)
+    else
+      svo.echof("Saved your serverside priorities to %s. To restore them once you're back in custom, use "
+        .."vimportprio %s server.", path, name)
+    end
+    return true
+  end
+
+  prios.offer = saves[1] and true or nil
   return true
 end
 
--- once custom mode has read the game's lists, defences included: links to
--- restore what was saved on leaving it
-function sk.serverprios_offerrestore()
+-- custom mode's switch has read the game's lists. whole is whether the
+-- defence list came too
+function sk.serverprios_switchread(whole)
   local read = sk.serverread
-  if not read.offerrestore then return end
-  read.offerrestore = nil
-  if not sk.customserverprios() then return end
+  if not read.switchread then return end
+  read.switchread = nil
+  if sk.serverprios_reading then
+    sk.serverprios_reading = nil
+    if whole then sk.serverprios_saved = serverprios_exportbody() end
+  end
+  sk.serverprios_offerrestore()
+end
+
+-- once custom mode is back on: links to restore what was saved on leaving it
+function sk.serverprios_offerrestore()
+  if not svo.serverprios.offer or not sk.customserverprios() then return end
+  svo.serverprios.offer = nil
+  svo.serverprios_save()
 
   -- the player can have deleted one
   local saves = {}
   for _, name in ipairs(svo.serverprios.saves or {}) do
-    local file = io.open(getMudletHomeDir() .. "/svo/serverprios/" .. name, "r")
-    if file then
-      file:close()
-      saves[#saves+1] = name
-    end
+    if serverprios_saveexists(name) then saves[#saves+1] = name end
   end
-  if not saves[1] then return end
+  if not saves[1] then
+    svo.echof("The priorities Svof saved before auto mode aren't in %s anymore.", serverprios_folder())
+    return
+  end
 
   svo.echofn("To restore the priorities Svof saved before auto mode, click on a save (newest first): ")
   for i, name in ipairs(saves) do
@@ -3321,10 +3377,15 @@ end
 -- vshow's link to auto: says what the switch does, and leaves the command in
 -- the command line for the player to confirm
 function sk.serverprios_warnauto()
-  svo.echof("Going back to auto resets your serverside priorities in the game%s, and Svof sends its own priorities "
-    .."and curing settings instead. Your priorities are saved first, and Svof offers to restore them when you go "
-    .."back to custom. Curing settings you changed in the game aren't saved. Press enter to go ahead.",
-    conf.serverside and "" or " once serverside is on")
+  -- a link from before the last switch
+  if conf.serverprios ~= 'custom' then svo.ashow() return end
+
+  svo.echof("Going back to auto resets your serverside priorities in the game%s, and Svof sends its own instead. %s "
+    .."It also turns the game's curing, affliction curing, sipping, batch, and reporting on, and sets its defence "
+    .."upkeep and health or mana priority from Svof's. Press enter to go ahead.",
+    conf.serverside and "" or " once serverside is on",
+    serverprios_have() and "Svof saves yours first, and offers to restore them when you go back to custom."
+      or "Svof hasn't read yours from the game, so it can't save them first.")
   printCmdLine("vconfig serverprios auto")
 end
 
@@ -3610,12 +3671,13 @@ local function serverprios_forgetsync()
   sk.priosbeforechange = sk.getblankbeforestateprios()
 end
 
--- vconfig serverprios: does the switch and says what it did
+-- vconfig serverprios: does the switch and says what it did. It stays in
+-- custom when it can't save the player's numbers
 function sk.serverpriosmode()
-  -- autoslick starts again from the afflictions, in the new mode's numbers
-  sk.serverslick = {}
-
   if conf.serverprios == 'custom' then
+    -- autoslick starts again from the afflictions, in the new mode's numbers
+    sk.serverslick = {}
+    if sk.serverpriosmodewas == 'auto' and conf.serverside then sk.serverprios_reading = true end
     sk.serverpriosmodewas, sk.serverprios_savefailed = 'custom', nil
     if not conf.serverside then
       svo.echof("Svof will keep your own serverside priorities once serverside is on (tn serverside).")
@@ -3630,22 +3692,28 @@ function sk.serverpriosmode()
   end
 
   -- before anything below changes them. Auto chosen again in auto has nothing
-  -- new to save. When saving fails svof stays in custom, and the second try
-  -- goes ahead without a save
+  -- to save. When saving fails svof stays in custom, and a second try within
+  -- a minute goes ahead even if it fails too. svo.config.set can mute
+  -- svo.echof, and the player must see these, so they go out with echofn
   if sk.serverpriosmodewas ~= 'auto' then
     local saved, why = serverprios_saveleaving()
-    if not saved and not sk.serverprios_savefailed then
-      sk.serverprios_savefailed = true
-      conf.serverprios = 'custom'
-      svo.echof("Couldn't save your serverside priorities (%s), so Svof stays in custom. To go to auto without "
-        .."saving them, use vconfig serverprios auto again.", why)
-      return
-    elseif not saved then
-      svo.echof("Couldn't save your serverside priorities (%s).", why)
+    if not saved then
+      local failed = sk.serverprios_savefailed
+      if not failed or getEpoch() - failed > 60 then
+        sk.serverprios_savefailed = getEpoch()
+        conf.serverprios = 'custom'
+        svo.echofn("Couldn't save your serverside priorities (%s), so Svof stays in custom. To go to auto even if "
+          .."they can't be saved, use vconfig serverprios auto again within a minute.", why)
+        echo("\n")
+        return
+      end
+      svo.echofn("Couldn't save your serverside priorities (%s). Going to auto without a save.", why)
+      echo("\n")
     end
   end
   sk.serverpriosmodewas, sk.serverprios_savefailed = 'auto', nil
-  sk.serverread.offerrestore = nil
+  sk.serverread.switchread = nil
+  sk.serverslick = {}
 
   if not conf.serverside then
     svo.echof("Svof will work out your serverside priorities from its own lists once serverside is on.")
@@ -3873,11 +3941,14 @@ signals["svo config changed"]:connect(function(config)
     sk.priosbeforechange = sk.getblankbeforestateprios()
     if not sk.customserverprios() then
       sk.sendpriocommand("curing PRIORITY RESET", "current")
-    elseif next(svo.serverprios.normal or {}) and next(svo.serverprios.slowcuring or {}) then
+    elseif serverprios_have() and not sk.serverprios_reading then
       -- the player's own numbers, and 26 for what svof keeps there
       sk.serverprios_send()
+      -- when the switch back to custom was made with serverside off
+      sk.serverprios_offerrestore()
     else
-      -- custom was chosen while serverside was off, so there are none yet
+      -- custom was chosen while serverside was off, so there are none yet, or
+      -- only some of them were read
       sk.serverprios_ask('switch')
     end
     sk.priochangetimer = true
