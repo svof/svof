@@ -154,6 +154,16 @@ if conf.clearlabels then
   signals.newarea:connect(sys.clear_labels)
 end
 
+local function create_label(area, text, x,y,z, fr,fg,fb, br,bg,bb)
+  -- Mudlet divides the label's size by the zoom, so 0 makes it infinite. 30 is Mudlet's default
+  local zoom = 30
+  local showontop, noscaling, font, fgalpha, bgalpha = true, true, "", 255, 50 -- Mudlet's defaults
+  -- temporary labels aren't saved with the map. Mudlet before 4.17 ignores this
+  local temporary = true
+
+  return createMapLabel(area, text, x,y,z, fr,fg,fb, br,bg,bb, zoom, conf.labelsfont, showontop, noscaling, font, fgalpha, bgalpha, temporary)
+end
+
 sys.update_people_labels = function ()
   -- drawwatch = drawwatch or createStopWatch()
   -- startStopWatch(drawwatch)
@@ -177,7 +187,7 @@ sys.update_people_labels = function ()
     sys.clean_old_labels()
     if not conf.peopletracker or not mmp.pdb_lastupdate or not mmp.roomexists(mmp.currentroom) then return end
 
-    local getRoomArea, createMapLabel, getRoomCoordinates, concat, sort = getRoomArea, createMapLabel, getRoomCoordinates, table.concat, table.sort
+    local getRoomArea, getRoomCoordinates, concat, sort = getRoomArea, getRoomCoordinates, table.concat, table.sort
 
     -- if we have a unique location, draw fancy labels in all rooms on 60% opacity
     for room, persons in pairs(r) do
@@ -208,9 +218,9 @@ sys.update_people_labels = function ()
 
           if rightmost[l[3]] and roomid == rightmost[l[3]][2] then
             -- doesn't account for multiplescount overflowing atm
-            labels[area][#labels[area]+1] = createMapLabel(area, '('..multiplegroups[multiplescount].." "..concat(persons, ", ")..')', l[1],l[2],l[3], fr, fg, fb, br, bg, bb, 0,conf.labelsfont)
+            labels[area][#labels[area]+1] = create_label(area, '('..multiplegroups[multiplescount].." "..concat(persons, ", ")..')', l[1],l[2],l[3], fr, fg, fb, br, bg, bb)
           else
-            labels[area][#labels[area]+1] = createMapLabel(area, '('..multiplegroups[multiplescount]..')', l[1],l[2],l[3], fr, fg, fb, br, bg, bb, 0,conf.labelsfont)
+            labels[area][#labels[area]+1] = create_label(area, '('..multiplegroups[multiplescount]..')', l[1],l[2],l[3], fr, fg, fb, br, bg, bb)
           end
         end
         multiplescount = multiplescount +1
@@ -222,7 +232,7 @@ sys.update_people_labels = function ()
         if area then -- somehow area can still be returned as nil
           labels[area] = labels[area] or {}
 
-          labels[area][#labels[area]+1] = createMapLabel(area, '('..concat(persons, ", ")..')', x,y,z, fr, fg, fb, br, bg, bb, 0,conf.labelsfont)
+          labels[area][#labels[area]+1] = create_label(area, '('..concat(persons, ", ")..')', x,y,z, fr, fg, fb, br, bg, bb)
         end
       end
     end
