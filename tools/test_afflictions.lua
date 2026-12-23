@@ -1170,8 +1170,8 @@ do -- AFFLICTION LIST: what svof doesn't know, what it knows by another name, wh
   local w = world.new()
   local svo = w.svo
   local game, prompt, listening = reader(w, "svo.afflictions.list_line()")
-  svo.afflictions.command("game")
-  eq(w.sent[#w.sent], "affliction list", "vcustomaff game sends AFFLICTION LIST")
+  svo.afflictions.command("fetch")
+  eq(w.sent[#w.sent], "affliction list", "vcustomaff fetch sends AFFLICTION LIST")
   game("All afflictions")
   game("------------------------------------------------")
   for _, n in ipairs({ "Accentato", "Addiction", "Airfisted", "Blindness", "Silver", "Petrified", "Mindclamp",

@@ -2584,7 +2584,7 @@ do
 end
 
 -- DEFENCE LIST names every defence the game reports, a page at a time, and
--- vcustomdef game shows the ones Svof doesn't track
+-- vcustomdef fetch shows the ones Svof doesn't track
 do
   local w = world.new({ class = "Monk" })
   local svo = w.svo
@@ -2597,8 +2597,8 @@ do
   end
   svo.defences.custom.avoid = { class = "all", command = "avoid", gmcp = "avoid", on = { "x" } }
 
-  cmd("game")
-  eq(w.sent[#w.sent], "defence list", "DEFENCE LIST: vcustomdef game asks for it")
+  cmd("fetch")
+  eq(w.sent[#w.sent], "defence list", "DEFENCE LIST: vcustomdef fetch asks for it")
   game("You snap your head up as you break your meditation.")
   game("All defences")
   game("------------------------------------------------")
@@ -2629,7 +2629,7 @@ do
 
   -- the last page ends with MORE, and MORE past the end gets the game's
   -- whisper (the user, 2026-10-10), which ends the list at once, whole
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Shimmering")
   game("[Type MORE if you wish to continue reading. (100% shown)]")
@@ -2643,7 +2643,7 @@ do
   eq(#w.sent, mores, "DEFENCE LIST: and no more MOREs are sent")
 
   -- no list at all
-  cmd("game")
+  cmd("fetch")
   w.advance(20)
   eq(echoed(w, "The game didn't send its list of defences."), true, "DEFENCE LIST: says when nothing came")
   w.advance(120) -- and it never comes, so svof stops waiting for its page
@@ -2656,7 +2656,7 @@ do
   svo.deleteLineP = function () gagged[#gagged + 1] = w.env.line end
   local send, echoes_command = w.env.send, nil
   w.env.send = function (c, e) echoes_command = e return send(c, e) end
-  cmd("game")
+  cmd("fetch")
   w.env.send = send
   game("All defences")
   game("------------------------------------------------")
@@ -2905,7 +2905,7 @@ do
   local function names() return svo.defences.game_defences and svo.defences.game_defences.names or {} end
 
   -- the next page doesn't come in time
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("------------------------------------------------")
   game("Accursedresolve")
@@ -2933,11 +2933,11 @@ do
   eq(#gagged, before, "late pages: and gags nothing more")
 
   -- no page in time, and asked again: the first page owed answers it
-  cmd("game")
+  cmd("fetch")
   sent = #w.sent
   w.advance(10)
   eq(echoed(w, "The game didn't send its list of defences."), true, "late pages: no page came")
-  cmd("game")
+  cmd("fetch")
   eq(#w.sent, sent, "late pages: asked again, svof waits for the first page owed rather than ask twice")
   game("All defences")
   game("Accursedresolve")
@@ -2948,11 +2948,11 @@ do
 
   -- asked again while the first page owed is coming: that page is gagged
   -- to its end, and the new list asks for its own
-  cmd("game")
+  cmd("fetch")
   w.advance(10)
   before = #gagged
   game("All defences")
-  cmd("game")
+  cmd("fetch")
   eq(w.sent[#w.sent], "defence list", "late pages: asked again once the page owed has started, svof asks")
   game("Accursedresolve")
   prompt()
@@ -2963,7 +2963,7 @@ do
   eq(names().aiming == true and names().accursedresolve == nil, true, "late pages: the new list reads its own")
 
   -- a first page late, with no list asked since, is gagged too
-  cmd("game")
+  cmd("fetch")
   w.advance(10)
   before = #gagged
   sent = #w.sent
@@ -2977,7 +2977,7 @@ do
 
   -- a page owed that turns out not to be the list's, such as another text
   -- continued by MORE: gagging stops at its first line no page has
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Accursedresolve")
   game("[Type MORE if you wish to continue reading. (50% shown)]")
@@ -2992,13 +2992,13 @@ do
 
   -- a list asked while a page after MORE is owed: the page comes first,
   -- and is gagged, and the new list reads its own
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Accursedresolve")
   game("[Type MORE if you wish to continue reading. (50% shown)]")
   prompt()
   w.advance(10)
-  cmd("game")
+  cmd("fetch")
   eq(w.sent[#w.sent], "defence list", "late pages: a new list asks for it")
   before = #gagged
   game("[File continued via MORE]")
@@ -3014,13 +3014,13 @@ do
     "late pages: and the new list is its own")
 
   -- the page owed never comes: the new list's first page shows it won't
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Accursedresolve")
   game("[Type MORE if you wish to continue reading. (50% shown)]")
   prompt()
   w.advance(10)
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Aiming")
   game("[Type MORE if you wish to continue reading. (50% shown)]")
@@ -3034,7 +3034,7 @@ do
     "late pages: and the new list reads its next page")
 
   -- svof waits two minutes for a page owed
-  cmd("game")
+  cmd("fetch")
   w.advance(10)
   eq(listening(), true, "late pages: waiting for the first page owed")
   w.advance(120)

@@ -745,7 +745,7 @@ end, 'register the defences the player defined')
 
 -- vcustomdef, the commands for defining one (the repo owner's, 2026-09-22):
 --   vcustomdef [list]                list them, each a link to change it
---   vcustomdef game                  the game's defences Svof doesn't know,
+--   vcustomdef fetch                 the game's defences Svof doesn't know,
 --                                    from DEFENCE LIST
 --   vcustomdef <name>                show one, starting it if new
 --   vcustomdef <name> <field> <text> set class, skillset, command,
@@ -771,7 +771,7 @@ end, 'register the defences the player defined')
 -- Changes go to a draft, kept until Svof reloads; only install changes play.
 defences.custom_drafts = defences.custom_drafts or {}
 -- words vcustomdef takes in place of a name
-local custom_reserved = { export = true, import = true, list = true, game = true, help = true, svof = true }
+local custom_reserved = { export = true, import = true, list = true, fetch = true, help = true, svof = true }
 -- the definitions whose class the player chose, which the game's word on
 -- a defence doesn't change
 local class_chosen = {}
@@ -2286,7 +2286,7 @@ local customdef_forms = {
   { "<name> copy", "copy Svof's own from another class" },
   { "<Svof's name> ...|reset", "change one of Svof's own, or put Svof's back" },
   { "svof [all]", "Svof's own defences to change: your class's, or every class's by skillset" },
-  { "game", "the game's defences Svof doesn't know" },
+  { "fetch", "the game's defences Svof doesn't know" },
   { "export [file]|import <file>", "save your definitions and changes to a file, or read them in" },
 }
 
@@ -2321,7 +2321,7 @@ function defences.customdef_command(rest)
     svo.echof("Replace each <...> with what it stands for, and pick one of each a|b, such as vcustomdef shimmer command shimmer on.")
     return defences.customdef_usage()
   end
-  if name == 'game' then return defences.custom_gamelist() end
+  if name == 'fetch' then return defences.custom_gamelist() end
   if name == 'svof' then
     if verb == '' or verb:lower() == 'all' then return defences.own_list(verb ~= '') end
     svo.echof("vcustomdef svof lists Svof's own defences for your class, and vcustomdef svof all every class's.")

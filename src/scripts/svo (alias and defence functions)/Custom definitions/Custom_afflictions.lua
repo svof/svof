@@ -390,7 +390,7 @@ end
 -- vcustomaff, the commands for defining an affliction Svof doesn't know
 -- (claude-notes/customaff-plan.md):
 --   vcustomaff [list]                  list them, each a link to change it
---   vcustomaff game                    the game's afflictions Svof doesn't
+--   vcustomaff fetch                   the game's afflictions Svof doesn't
 --                                      know, from AFFLICTION LIST
 --   vcustomaff <name>                  show one, starting it if new, filled
 --                                      in from the game's AFFLICTION SHOW
@@ -417,7 +417,7 @@ afflictions.drafts = afflictions.drafts or {}
 afflictions.confirmed = afflictions.confirmed or {}
 afflictions.unknown = afflictions.unknown or {}
 -- words vcustomaff takes in place of a name
-local reserved = { export = true, import = true, list = true, game = true, help = true }
+local reserved = { export = true, import = true, list = true, fetch = true, help = true }
 -- the new definitions whose screen waits for the game's AFFLICTION SHOW, so
 -- it's shown once, filled in
 local show_waits = {}
@@ -1412,7 +1412,7 @@ local forms = {
   { "<name> edit <kind> <number> <line>", "put a line or pattern in place of the one there: gain 1, curedpattern 2" },
   { "<name> fetch [game name]", "fill it in from the game's AFFLICTION SHOW" },
   { "<name> test|install|delete", "say what it would do, put it into play, or take it out" },
-  { "game", "the game's afflictions Svof doesn't know" },
+  { "fetch", "the game's afflictions Svof doesn't know" },
   { "export [file]|import <file>", "save your definitions to a file, or read them in" },
 }
 local placeholders = { ["<value>"] = true, ["yes|no"] = true, ["<line>"] = true, ["<pattern>"] = true,
@@ -1442,7 +1442,7 @@ function afflictions.command(rest)
     svo.echof("Replace each <...> with what it stands for, and pick one of each a|b, such as vcustomaff bloodfire cures Eat Kelp.")
     return afflictions.usage()
   end
-  if name == 'game' then return afflictions.gamelist() end
+  if name == 'fetch' then return afflictions.gamelist() end
   if name == 'export' then return afflictions.export(tail) end
   if name == 'import' then return afflictions.import(tail) end
   verb = verb:lower()
