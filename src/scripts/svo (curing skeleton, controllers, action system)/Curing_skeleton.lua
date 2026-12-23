@@ -2503,13 +2503,9 @@ sk.prio_resend_window = 5
 sk.prio_resend_tries = 3
 
 local function sendprionow(what, queue)
-  local sk = svo.sk
-  -- the curingset the game stays on: slowcuring in slow curing, unless
-  -- vconfig slowcuringset keeps it on normal in custom mode
+  -- the curingset the game stays on: slowcuring during aeon and retardation,
+  -- unless vconfig slowcuringset keeps it on normal in custom mode
   local kept = sk.keptcuringset()
-  -- the game's last word was slowcuring, though it should be on normal: the
-  -- option changed while serverside was off, or a switch back was lost
-  local stuck = kept == "normal" and sk.serverread and sk.serverread.active == "slowcuring"
   if queue == "normal" and kept == "slowcuring" and svo.conf.serverside then
     sendAll("curingset switch normal", what, "curingset switch slowcuring", false)
   elseif queue == "slow" then
@@ -2518,7 +2514,9 @@ local function sendprionow(what, queue)
     else
       sendAll("curingset switch slowcuring", what, "curingset switch normal", false)
     end
-  elseif stuck then
+  -- the game's last word was slowcuring, though it should be on normal: the
+  -- option changed while serverside was off, or a switch back was lost
+  elseif kept == "normal" and sk.customserverprios() and sk.serverread and sk.serverread.active == "slowcuring" then
     sendAll("curingset switch normal", what, false)
   else
     send(what,false)

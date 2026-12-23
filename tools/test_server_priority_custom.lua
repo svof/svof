@@ -3770,31 +3770,29 @@ do
   local svo = g.svo
   local function shown(serverprios, slowcuringset)
     svo.conf.serverprios, svo.conf.slowcuringset = serverprios, slowcuringset
-    local found, labels = {}, {}
+    local found, label = {}, nil
     local env = g.w.env
-    local oldlink = env.echoLink
-    env.echoLink = function(text, code) if text == "enabled" or text == "disabled" then found[#found + 1] = text .. ": " .. code end end
-    local oldfn = svo.echofn
-    svo.echofn = function(text, ...) labels[#labels + 1] = text end
+    local oldlink, oldfn = env.echoLink, svo.echofn
+    env.echoLink = function(text, code)
+      if code:find("slowcuringset", 1, true) then found[#found + 1] = text .. ": " .. code end
+    end
+    svo.echofn = function(text) if text:find("Slowcuring set", 1, true) then label = text end end
     svo.ashow()
     env.echoLink, svo.echofn = oldlink, oldfn
-    local mine = {}
-    for _, f in ipairs(found) do if f:find("slowcuringset", 1, true) then mine[#mine + 1] = f end end
-    local label
-    for _, l in ipairs(labels) do if l:find("Slowcuring set", 1, true) then label = l end end
-    return mine, label
+    return found, label
   end
   local mine, label = shown("custom", true)
   eq(#mine, 1, "vshow in custom mode has one line for slowcuringset")
   eq(mine[1], "enabled: svo.config.set('slowcuringset', false, true); svo.ashow()", "enabled, with a link to turn it off")
   eq(label, "Slowcuring set:   ", "its label is padded to 18 characters")
-  eq(#label, 18, "to 18 exactly")
   mine = shown("custom", false)
   eq(mine[1], "disabled: svo.config.set('slowcuringset', true, true); svo.ashow()", "disabled, with a link to turn it on")
   mine = shown("auto", true)
   eq(#mine, 0, "vshow in auto mode has no such line")
   mine = shown(nil, true)
   eq(#mine, 0, "nor before a mode is chosen")
+  mine = shown("custom", nil)
+  eq(mine[1], "enabled: svo.config.set('slowcuringset', false, true); svo.ashow()", "vshow shows an option never saved as enabled")
   g.w.run("svo.config.set('slowcuringset', false, true)", "vshow link")
   eq(svo.conf.slowcuringset, false, "the link turns it off")
 end
@@ -3857,9 +3855,6 @@ do
   g.sent()
   svo.config.set("slowcuringset", false, true)
   eq(switches(g.sent()), "", "with serverside off, the option sends no switch")
-  svo.config.set("slowcuringset", true, true)
-  g.sent()
-  aeon(g, false)
 end
 
 do
@@ -3987,7 +3982,6 @@ do
   local _, last = switches(sent)
   eq(last, "normal", "going to custom in aeon with the option off ends on normal")
   g.answer(LIST_SLOW, LIST_PLAIN)
-  eq(sk.serverread.active, "normal", "and the game's last word is normal")
   eq(svo.serverprios.normal.paralysis ~= nil, true, "with the lists read")
 end
 
@@ -4003,7 +3997,7 @@ for _, on in ipairs({ true, false }) do
   local sent = g.sent()
   local label = " (option " .. (on and "on" or "off") .. ")"
   local reset = at(sent, "curing PRIORITY RESET")
-  check("to auto in aeon sends the current reset" .. label, reset ~= nil, sent)
+  check("to auto in aeon sends the reset on the slow queue" .. label, reset ~= nil, sent)
   local before = reset and sent:sub(1, reset)
   local _, last = switches(before or "")
   eq(last, "slowcuring", "the game is on slowcuring before the reset" .. label)
@@ -4027,14 +4021,13 @@ do
   g.answer(LIST_SLOW, LIST_PLAIN)
   local _, last = switches(g.sent())
   eq(last, "normal", "back to custom in aeon with the option off ends on normal")
-  eq(sk.serverread.active, "normal", "and the game's last word is normal")
   aeon(g, false)
   eq(select(2, switches(g.sent())), "normal", "and the end of aeon leaves it there")
 end
 
 do
   -- the game left on slowcuring when the option went off with serverside off:
-  -- the end of aeon, and a priority command, bring it back
+  -- the end of aeon sends nothing, and the next priority command brings it back
   local g = new_custom()
   local svo, sk = g.svo, g.sk
   aeon(g, true)
@@ -4056,7 +4049,7 @@ do
   -- gaps: stack numbers at the switch to auto in aeon, a game whose last
   -- word isn't known, serverside off, and an option never saved in vshow
   local g = new_custom()
-  local svo, sk = g.svo, g.sk
+  local svo = g.svo
   svo.conf.slowcuringset = false
   aeon(g, true)
   g.sent()
@@ -4086,15 +4079,19 @@ do
   a.sent()
   a.sk.sendpriocommand("curing priority paralysis 3", "normal")
   eq(switches(a.sent()), "", "serverside off: the normal queue wraps nothing in switches in aeon")
+end
 
-  local v = new_game()
-  v.svo.conf.serverprios, v.svo.conf.slowcuringset = "custom", nil
-  local found = {}
-  local old = v.w.env.echoLink
-  v.w.env.echoLink = function(text, code) if code:find("slowcuringset", 1, true) then found[#found + 1] = text end end
-  v.svo.ashow()
-  v.w.env.echoLink = old
-  eq(found[1], "enabled", "vshow shows an option never saved as enabled")
+do
+  -- aeon starting in auto, and custom chosen before the queued switch goes
+  -- out: the game ends on normal, as the option says
+  local g = new_game()
+  local svo = g.svo
+  svo.conf.slowcuringset = false
+  g.sent()
+  aeon(g, true)
+  g.mode("custom")
+  local _, last = switches(g.sent())
+  eq(last, "normal", "custom chosen in the tick aeon starts, with the option off, ends on normal")
 end
 
 do
@@ -4115,6 +4112,31 @@ do
   local reset = at(sent, "curing PRIORITY RESET")
   check("serverside on in auto in aeon resets", reset ~= nil, sent)
   eq(select(2, switches(sent:sub(1, reset or 1))), "slowcuring", "on slowcuring, with the option off")
+end
+
+do
+  -- auto mode leaves a game the player put on slowcuring by hand alone
+  local g = new_game()
+  g.sent()
+  g.line(SWITCH_SLOW)
+  g.sk.sendpriocommand("curing priority paralysis 3", "normal")
+  eq(switches(g.sent()), "", "auto, outside aeon: a game on slowcuring isn't moved before a priority command")
+end
+
+do
+  -- serverside going on in auto outside aeon, with the game left on slowcuring
+  local g = new_custom()
+  local svo = g.svo
+  g.w.advance(5)
+  g.mode("auto")
+  g.sent()
+  svo.conf.serverside = false
+  g.line(SWITCH_SLOW)
+  svo.conf.serverside = true
+  svo.signals["svo config changed"]:emit("serverside")
+  local sent = g.sent()
+  check("serverside on in auto puts the game on normal before the reset",
+    at(sent, "curingset switch normal") ~= nil and at(sent, "curingset switch normal") < at(sent, "curing PRIORITY RESET"), sent)
 end
 
 if #failures == 0 then

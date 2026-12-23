@@ -1505,8 +1505,8 @@ end
 -- retardation, which auto mode needs for its own slow curing numbers. In
 -- custom mode vconfig slowcuringset off keeps it on normal, and svof visits
 -- slowcuring only to send what belongs there. conf.serverprios is what
--- counts, not whether serverside is on, so the answer is the same for the
--- mode svof is going to
+-- counts, not whether serverside is on, so it answers for the mode being
+-- switched to, even before serverside is on
 function sk.keptcuringset()
   if not sys.sync then return 'normal' end
   if conf.serverprios == 'custom' and conf.slowcuringset == false then return 'normal' end
@@ -1516,6 +1516,13 @@ end
 -- the other of the two
 function sk.otherserverset()
   return sk.keptcuringset() == 'slowcuring' and 'normal' or 'slowcuring'
+end
+
+-- the queue whose reset reaches the set auto keeps the game on: in aeon the
+-- game may be on normal, if custom mode was keeping it there, and the slow
+-- queue switches to slowcuring first and stays
+function sk.autoresetqueue()
+  return sys.sync and "slow" or "current"
 end
 
 -- puts the game on the curingset svof keeps it on
@@ -3816,6 +3823,9 @@ function sk.serverpriosmode()
     svo.echof("Reading your serverside priorities from the game...")
     serverprios_forgetsent()
     sk.serverprios_ask('switch')
+    -- aeon started in auto this tick: its switch is queued and was worked
+    -- out for auto, so queue the right one behind it
+    if sys.sync then sk.curingset_update() end
     sk.serversettings_ask()
     return
   end
@@ -3883,10 +3893,7 @@ function sk.serverpriosmode()
 
   -- what vconfig serverside on does for priorities
   serverprios_forgetsync()
-  -- the set auto keeps the game on is slowcuring during aeon and retardation,
-  -- and the game may be on normal, if custom mode was keeping it there. The
-  -- slow queue switches first and stays
-  sk.sendpriocommand("curing PRIORITY RESET", sys.sync and "slow" or "current")
+  sk.sendpriocommand("curing PRIORITY RESET", sk.autoresetqueue())
   sk.priochangetimer = true
   sk.updateserversideprios()
 
@@ -4081,8 +4088,9 @@ signals["svo config changed"]:connect(function(config)
     -- sync everything
     sk.priosbeforechange = sk.getblankbeforestateprios()
     if not sk.customserverprios() then
-      -- auto keeps slowcuring in aeon, and the game may be on normal
-      sk.sendpriocommand("curing PRIORITY RESET", sys.sync and "slow" or "current")
+      -- the game may be on the other set, if custom mode kept it there
+      send("curingset switch "..sk.keptcuringset(), false)
+      sk.sendpriocommand("curing PRIORITY RESET", sk.autoresetqueue())
     elseif serverprios_have() then
       -- the player's own numbers, and 26 for what svof keeps there
       sk.serverprios_send()

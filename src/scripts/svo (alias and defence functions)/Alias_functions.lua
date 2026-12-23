@@ -531,7 +531,8 @@ function svo.ashow()
   resetFormat()
   echo"\n"
 
-  -- in auto mode svof needs the slowcuring set for its own slow curing numbers
+  -- shown in custom mode only: auto mode always uses the slowcuring set in
+  -- aeon, for its own slow curing numbers
   if conf.serverprios == 'custom' then
     local on = conf.slowcuringset ~= false
     svo.echofn("Slowcuring set:   ")

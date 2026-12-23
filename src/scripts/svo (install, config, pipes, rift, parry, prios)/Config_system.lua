@@ -1978,7 +1978,7 @@ do
 
   if conf.gagserverside == nil then conf.gagserverside = true end
   -- the game goes to the slowcuring curingset during aeon and retardation,
-  -- unless it is switched off
+  -- unless vconfig slowcuringset is off in custom mode
   if conf.slowcuringset == nil then conf.slowcuringset = true end
   -- the defences you define are added unless you switch them off
   if conf.customdefinitions == nil then conf.customdefinitions = true end
