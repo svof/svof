@@ -516,6 +516,17 @@ function svo.ashow()
   setUnderline(true)
   echoLink(conf.serverside and 'enabled' or 'disabled', "svo.tntf_set('serverside', "..(conf.serverside and 'false' or 'true').. ', false); svo.ashow()', (conf.serverside and 'Disable' or 'Enable')..' use of serverside by Svof', true)
   resetFormat()
+  echo(", mode: ")
+  setFgColor(unpack(svo.getDefaultColorNums))
+  setUnderline(true)
+  -- going back to auto resets the player's numbers in the game, so that one
+  -- warns and goes in the command line instead of happening on the click
+  if conf.serverprios == 'custom' then
+    echoLink('custom', 'svo.sk.serverprios_warnauto()', "You set the serverside priorities and settings yourself. Click, then press enter, to have Svof work them out again - this resets your priorities in the game, and saves them first", true)
+  else
+    echoLink('auto', "svo.config.set('serverprios', 'custom', true); svo.ashow()", 'Svof works out the serverside priorities and settings for you. Click to set them yourself (custom)', true)
+  end
+  resetFormat()
   echo"\n"
 
 

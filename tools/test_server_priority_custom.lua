@@ -11,6 +11,8 @@ player's too, for each defence mode, and keepup still decides which
 defences are on the server's list.
 
 This covers:
+- the option's links in vshow, and the warning before auto
+- leaving custom saving the player's numbers, and the links to restore them
 - the switch to custom, which reads both curingsets and changes no number
   the game already has right
 - the sync sending no affliction numbers in custom mode, and still sending
@@ -106,6 +108,22 @@ local function new_game(class)
   local svo = w.svo
   local g = { w = w, svo = svo, sk = svo.sk, mark = 0 }
   svo.conf.serverside = true
+
+  -- the exports are kept in g.files, by path, and g.broken refuses them. The
+  -- world refuses every other write
+  g.files, g.broken = {}, false
+  local realopen = w.env.io.open
+  w.env.io.open = function(path, mode)
+    if not tostring(path):find("/svo/serverprios/", 1, true) then return realopen(path, mode) end
+    if mode == "w" then
+      if g.broken then return nil, "no space" end
+      local text = ""
+      return { write = function(_, s) text = text .. s return true end,
+        close = function() g.files[path] = text return true end }
+    end
+    local text = g.files[path]
+    return text and { read = function() return text end, close = function() return true end } or nil
+  end
 
   function g.line(text, isprompt)
     w.env.line = text
@@ -204,6 +222,48 @@ do
   local toserver, toaction = g.sk.serverprionames()
   eq(toaction.lovers, "inlove", "the game's lovers is inlove, the lover's curse")
   eq(toserver.lovers, nil, "and lust, svof's lovers action, has no server priority")
+end
+
+-- ===== the option in vshow =====
+
+do
+  local g = new_game()
+  local svo = g.svo
+  -- the code of the link vshow shows for the mode, by its text
+  local function modelink(serverprios, serverside)
+    svo.conf.serverprios, svo.conf.serverside = serverprios, serverside
+    local found = {}
+    local env, old = g.w.env, g.w.env.echoLink
+    env.echoLink = function(text, code)
+      if text == "auto" or text == "custom" then found[#found + 1] = text .. ": " .. code end
+    end
+    svo.ashow()
+    env.echoLink = old
+    return table.concat(found, "\n")
+  end
+
+  local tocustom = "auto: svo.config.set('serverprios', 'custom', true); svo.ashow()"
+  eq(modelink(nil, true), tocustom, "vshow shows auto until custom is chosen, with a link to custom")
+  eq(modelink("auto", true), tocustom, "and when auto was chosen")
+  eq(modelink("auto", false), tocustom, "and with serverside off")
+  eq(modelink("custom", true), "custom: svo.sk.serverprios_warnauto()", "vshow shows custom, with a link to the warning")
+
+  local typed
+  g.w.env.printCmdLine = function(text) typed = text end
+  g.sent()
+  svo.sk.serverprios_warnauto()
+  eq(typed, "vconfig serverprios auto", "the warning leaves the command in the command line")
+  check("it says what auto resets", g.echoed("Going back to auto resets your serverside priorities in the game, and"))
+  eq(svo.conf.serverprios, "custom", "and switches nothing")
+  eq(g.sent(), "\n\n", "nor sends anything")
+  svo.conf.serverside = false
+  svo.sk.serverprios_warnauto()
+  check("with serverside off, it says the reset waits for it", g.echoed("in the game once serverside is on"))
+
+  svo.conf.serverprios, svo.conf.serverside = "auto", true
+  g.w.run(tocustom:match("^auto: (.*)$"), "vshow link")
+  eq(svo.conf.serverprios, "custom", "the auto link switches to custom")
+  check("and starts the switch", g.echoed("Reading your serverside priorities from the game"))
 end
 
 -- ===== auto mode is as it was =====
@@ -452,6 +512,143 @@ local function new_custom(class)
     return false
   end
   return g
+end
+
+-- ===== leaving custom saves the numbers, and custom offers them back =====
+
+do
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local files, clock = g.files, 0
+  g.w.env.os.date = function(fmt)
+    clock = clock + 1
+    return (fmt or "date"):gsub("%%S", ("%02d"):format(clock)):gsub("%%%a", "0")
+  end
+  local function count()
+    local n = 0
+    for _ in pairs(files) do n = n + 1 end
+    return n
+  end
+  -- what the restore links run, in order, from the links made since the mark
+  local mark = 0
+  local function offered()
+    local out = {}
+    for i = mark + 1, #g.w.links do
+      out[#out + 1] = g.w.links[i]:match('svo%.sk%.serverprios_import%("[%w_]+"%)')
+    end
+    mark = #g.w.links
+    return out
+  end
+  -- to custom, with the game on auto's numbers
+  local function custom(nodefences)
+    g.mode("custom")
+    g.sent(true)
+    g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+    eq(#offered(), 0, "nothing is offered before the defence list is in")
+    if nodefences then
+      g.w.advance(16)
+    else
+      g.line("Your defence priorities for curing set normal:")
+      g.line("cloak             : 3")
+      g.line("", true)
+    end
+    return offered()
+  end
+
+  svo.serverprios.normal.paralysis = 17
+  svo.serverprios.slowcuring.paralysis = 18
+  svo.serverprios.stackignore = { unweavingbody = { [2] = true } }
+  offered()
+
+  -- a save that fails keeps custom, and the same command tries again
+  g.broken = true
+  g.sent()
+  g.mode("auto")
+  check("a save that fails says why", g.echoed("Couldn't save your serverside priorities (no space), so Svof stays"))
+  eq(svo.conf.serverprios, "custom", "and stays in custom")
+  eq(svo.serverprios.saves, nil, "with no save")
+  check("no reset", not g.sent():find("PRIORITY RESET", 1, true))
+  check("and the ignored stacks kept", svo.serverprios.stackignore ~= nil)
+  g.broken = false
+  g.mode("auto")
+  eq(count(), 1, "auto again saves them")
+  check("and says where", g.echoed("Saved your serverside priorities to ./svo/serverprios/before_auto_"))
+  g.mode("auto")
+  eq(count(), 1, "and once saved, auto again saves nothing")
+  local name = svo.serverprios.saves[1]
+  check("the name is one vimportprio takes", name:find("^[%w_]+$") ~= nil, name)
+  g.sent()
+
+  local links = custom()
+  eq(#links, 1, "custom offers the save once the lists are in")
+  local defaults = svo.serverprios.normal.paralysis
+  check("this test's premise: custom took the game's number", defaults ~= 17, defaults)
+  g.sent()
+  g.w.run(links[1], "restore link")
+  eq(svo.serverprios.normal.paralysis, 17, "the link restores the player's number")
+  eq(svo.serverprios.slowcuring.paralysis, 18, "in both sets")
+  check("and the ignored stacks", (svo.serverprios.stackignore or {}).unweavingbody ~= nil)
+  local sent = g.sent()
+  check("and sends it to the game", sets(sent, "paralysis", 17) and sets(sent, "paralysis", 18), sent)
+
+  -- the switch back that restored nothing leaves the good save in reach
+  g.mode("auto")
+  g.sent()
+  custom()
+  g.mode("auto")
+  g.sent()
+  links = custom(true)
+  eq(#links, 3, "every save is offered, and without a defence list too")
+  check("the newest first", links[1]:find(svo.serverprios.saves[1], 1, true) and links[3]:find(name, 1, true),
+    table.concat(links, " "))
+  g.mode("auto")
+  g.sent()
+  eq(#svo.serverprios.saves, 3, "the last three are remembered")
+  eq(count(), 4, "and no file is deleted")
+
+  files["./svo/serverprios/" .. svo.serverprios.saves[2]] = nil
+  eq(#custom(), 2, "a save the player deleted isn't offered")
+
+  -- leaving before the lists are in offers nothing in auto
+  g.mode("auto")
+  g.sent()
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+  g.mode("auto")
+  g.w.advance(16)
+  eq(#offered(), 0, "auto offers no restore")
+
+  -- with serverside off, auto resets nothing yet, but custom would still
+  -- start from the game's list later
+  svo.conf.serverprios = "custom"
+  sk.serverprios_login()
+  svo.conf.serverside = false
+  local before = count()
+  g.mode("auto")
+  eq(count(), before + 1, "auto with serverside off saves too")
+
+  -- a profile that loads in auto has nothing to save
+  svo.conf.serverside = true
+  sk.serverprios_login()
+  g.mode("auto")
+  eq(count(), before + 1, "auto chosen in a session that began in auto saves nothing")
+end
+
+do
+  local g = new_custom()
+  g.broken = true
+  g.sent()
+  g.mode("auto")
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "auto", "after a failed save, a second try goes to auto without one")
+  check("and resets the priorities", g.sent():find("PRIORITY RESET", 1, true) ~= nil)
+end
+
+do
+  local g = new_game()
+  g.mode("auto")
+  eq(next(g.files), nil, "auto with no numbers of the player's saves nothing")
 end
 
 -- ===== svof's own sends aren't the player's edits =====
