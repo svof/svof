@@ -1149,7 +1149,7 @@
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Alias functions|script",
-      "digest": "80828d193c9ce048",
+      "digest": "b3755a988c6eb0a8",
       "text": "Script   svo (alias and defence functions) Alias functions [script]"
     },
     {
@@ -1179,7 +1179,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Curing skeleton|script",
-      "digest": "93f6a63be64f3d35",
+      "digest": "c027712e7b771a35",
       "text": "Script   svo (curing skeleton, controllers, action system) Curing skeleton [script]"
     },
     {
@@ -1189,7 +1189,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "2b907264a5f2c6f5",
+      "digest": "05642ace9ce13114",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1314,7 +1314,7 @@
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Config system|script",
-      "digest": "a549e0ac25421944",
+      "digest": "a44544c8657680f7",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Config system [script]"
     },
     {
@@ -1454,7 +1454,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Setup|script",
-      "digest": "05ffb68961ea2d8f",
+      "digest": "91ccb8d3ad764f44",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Setup [script]"
     },
     {

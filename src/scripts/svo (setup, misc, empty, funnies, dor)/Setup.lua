@@ -1660,6 +1660,7 @@ if not svo.systemloaded then
   sys.wait                  = 0.7 -- for lag
   conf.aillusion            = true -- on by deafult, disable it if necessary
   conf.keepup               = true
+  conf.slowcuringset        = true
 
   conf.burstmode            = 'empty'
   conf.slowcurecolour       = 'blue'
