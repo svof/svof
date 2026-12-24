@@ -594,8 +594,8 @@ jobs:
         run: lua tools/test_honours_lines.lua
 
       # Gate 1.999932. The people tracker's map labels have a finite size and
-      # are temporary, so they stay out of the saved map. Runs the real script
-      # in a stub Mudlet.
+      # are temporary, so they stay out of the saved map, and taking them off
+      # leaves mappers' labels alone. Runs the real script in a stub Mudlet.
       - name: test people tracker labels
         run: lua tools/test_peopletracker.lua
 
