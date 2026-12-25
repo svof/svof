@@ -181,6 +181,9 @@ local function new_game(mode)
   end
   function g.echoes_seen() g.echomark = #w.echoes end
   function g.mode(to)
+    -- the lists of priorities aren't answered here, so svof has none to save
+    -- and wouldn't leave custom: tools/test_server_priority_custom.lua has that
+    if to == "auto" then svo.sk.serverpriosmodewas = "auto" end
     svo.conf.serverprios = to
     svo.sk.serverpriosmode()
   end

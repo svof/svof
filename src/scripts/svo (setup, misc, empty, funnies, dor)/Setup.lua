@@ -190,8 +190,10 @@ svo.serverignore = svo.serverignore or {}
 -- normal and slowcuring, one table per curingset keyed as the game's list
 -- names an entry, and made, the stack entries svof made in each; toggles, the
 -- swaps that are on; stackignore, the stacks ignored; defences, the defence
--- numbers of each defence mode; and overrides, svof's own focus off under
--- cadmus or clot off while corrupted that the game still has
+-- numbers of each defence mode; overrides, svof's own focus off under
+-- cadmus or clot off while corrupted that the game still has; saves, the
+-- names of the last exports made on leaving custom mode, newest first; and
+-- offer, set while custom mode has yet to offer them back
 svo.serverprios = svo.serverprios or {}
 svo.ignore = svo.ignore or {}
 svo.dict = svo.dict or {}
@@ -1658,6 +1660,7 @@ if not svo.systemloaded then
   sys.wait                  = 0.7 -- for lag
   conf.aillusion            = true -- on by deafult, disable it if necessary
   conf.keepup               = true
+  conf.slowcuringset        = true
 
   conf.burstmode            = 'empty'
   conf.slowcurecolour       = 'blue'
@@ -2535,7 +2538,7 @@ end
 -- them in play: signals.saveconfig runs every save handler in svof, a NameDB
 -- VACUUM among them
 function svo.serverprios_save()
-  svo.tablesave(getMudletHomeDir() .. "/svo/config/serverprios", svo.serverprios)
+  return svo.tablesave(getMudletHomeDir() .. "/svo/config/serverprios", svo.serverprios)
 end
 
 

@@ -742,6 +742,22 @@ svo.config_dict = svo.pl.OrderedMap {
     -- does the switch, and says what it did
     onset = function () svo.sk.serverpriosmode() end,
   }},
+  {slowcuringset = {
+    type = 'boolean',
+    onshow = function (defaultcolour)
+      fg(defaultcolour)
+      echo("With vconfig serverprios custom, switch the game to the slowcuring curingset during aeon and retardation.\n")
+    end,
+    onenabled = function ()
+      svo.echof("<0,250,0>Will%s switch the game to the slowcuring curingset during aeon and retardation, in custom mode. Auto mode ignores it.", svo.getDefaultColor())
+      svo.sk.curingset_update()
+    end,
+    ondisabled = function ()
+      svo.echof("<250,0,0>Won't%s switch the game to the slowcuring curingset during aeon and retardation, in custom mode. It stays on normal. Auto mode ignores it.", svo.getDefaultColor())
+      svo.sk.curingset_update()
+    end,
+    installstart = function () conf.slowcuringset = true end,
+  }},
   {gagservercuring = {
     type = 'boolean',
     onshow = function (defaultcolour)
@@ -1961,6 +1977,9 @@ do
   if conf.recovery then conf.efficiency = true; conf.recovery = nil end
 
   if conf.gagserverside == nil then conf.gagserverside = true end
+  -- the game goes to the slowcuring curingset during aeon and retardation,
+  -- unless vconfig slowcuringset is off in custom mode
+  if conf.slowcuringset == nil then conf.slowcuringset = true end
   -- the defences you define are added unless you switch them off
   if conf.customdefinitions == nil then conf.customdefinitions = true end
 
