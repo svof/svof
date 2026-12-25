@@ -721,8 +721,8 @@ for _, class in ipairs(classes) do
   end
   eq(seen >= 50, true, class .. ": the herb-cured afflictions are read, " .. seen)
   eq(focuses >= 20, true, class .. ": the focus-cured afflictions are read, " .. focuses)
-  eq(pipes, 9, class .. ": the pipe-cured afflictions are read")
-  eq(salves, 39, class .. ": the salve-cured afflictions are read")
+  eq(pipes, 10, class .. ": the pipe-cured afflictions are read")
+  eq(salves, 41, class .. ": the salve-cured afflictions are read")
   eq(levels, 15, class .. ": the afflictions with levels are read")
 end
 

@@ -1748,6 +1748,24 @@
         ]
       },
       {
+        "name": "svo cured dazed",
+        "isActive": "yes",
+        "isFolder": "no",
+        "multiline": "no",
+        "multilineDelta": "99",
+        "filter": "no",
+        "fireLength": "0",
+        "highlight": "no",
+        "highlightFG": "#ff0000",
+        "highlightBG": "#ffff00",
+        "patterns": [
+          {
+            "pattern": "You are no longer dazed.",
+            "type": "exactMatch"
+          }
+        ]
+      },
+      {
         "name": "svo still got inquisition ",
         "isActive": "yes",
         "isFolder": "no",
@@ -2646,6 +2664,24 @@
         "patterns": [
           {
             "pattern": "Your crushed throat mends and you can draw breath easily once again.",
+            "type": "exactMatch"
+          }
+        ]
+      },
+      {
+        "name": "svo cured dazzled",
+        "isActive": "yes",
+        "isFolder": "no",
+        "multiline": "no",
+        "multilineDelta": "0",
+        "filter": "no",
+        "fireLength": "0",
+        "highlight": "no",
+        "highlightFG": "#ff0000",
+        "highlightBG": "#ffff00",
+        "patterns": [
+          {
+            "pattern": "Your head clears and you are no longer dazzled.",
             "type": "exactMatch"
           }
         ]
@@ -5946,6 +5982,60 @@
         ]
       },
       {
+        "name": "dazed",
+        "isActive": "yes",
+        "isFolder": "no",
+        "multiline": "no",
+        "multilineDelta": "0",
+        "filter": "no",
+        "fireLength": "0",
+        "highlight": "no",
+        "highlightFG": "#ff0000",
+        "highlightBG": "#ffff00",
+        "patterns": [
+          {
+            "pattern": "dazed.",
+            "type": "exactMatch"
+          }
+        ]
+      },
+      {
+        "name": "dazzled",
+        "isActive": "yes",
+        "isFolder": "no",
+        "multiline": "no",
+        "multilineDelta": "0",
+        "filter": "no",
+        "fireLength": "0",
+        "highlight": "no",
+        "highlightFG": "#ff0000",
+        "highlightBG": "#ffff00",
+        "patterns": [
+          {
+            "pattern": "dazzled.",
+            "type": "exactMatch"
+          }
+        ]
+      },
+      {
+        "name": "internalbleeding",
+        "isActive": "yes",
+        "isFolder": "no",
+        "multiline": "no",
+        "multilineDelta": "0",
+        "filter": "no",
+        "fireLength": "0",
+        "highlight": "no",
+        "highlightFG": "#ff0000",
+        "highlightBG": "#ffff00",
+        "patterns": [
+          {
+            "pattern": "suffering from massive internal bleeding.",
+            "type": "exactMatch"
+          }
+        ]
+      },
+      {
         "name": "Finished",
         "isActive": "yes",
         "isFolder": "no",
@@ -7990,6 +8080,42 @@
     "patterns": [
       {
         "pattern": "The righteous condemnation lifts, and you breathe more easily.",
+        "type": "exactMatch"
+      }
+    ]
+  },
+  {
+    "name": "svo dazzled woreoff",
+    "isActive": "yes",
+    "isFolder": "no",
+    "multiline": "no",
+    "multilineDelta": "0",
+    "filter": "no",
+    "fireLength": "0",
+    "highlight": "no",
+    "highlightFG": "#ff0000",
+    "highlightBG": "#ffff00",
+    "patterns": [
+      {
+        "pattern": "The affects of the dazzling wear off.",
+        "type": "exactMatch"
+      }
+    ]
+  },
+  {
+    "name": "svo cure internalbleeding",
+    "isActive": "yes",
+    "isFolder": "no",
+    "multiline": "no",
+    "multilineDelta": "0",
+    "filter": "no",
+    "fireLength": "0",
+    "highlight": "no",
+    "highlightFG": "#ff0000",
+    "highlightBG": "#ffff00",
+    "patterns": [
+      {
+        "pattern": "Your pulse strengthens as your damaged arteries clot over and your internal bleeding ceases.",
         "type": "exactMatch"
       }
     ]

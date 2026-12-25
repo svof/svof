@@ -50,7 +50,7 @@ for _, class in ipairs(classes) do
   end
   table.sort(names)
   -- an exact count on purpose: a salve added or lost shows up here
-  eq(#names, 41, class .. ": every salve is read")
+  eq(#names, 43, class .. ": every salve is read")
 
   for _, name in ipairs(names) do
     local label = class .. ": " .. name

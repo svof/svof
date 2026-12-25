@@ -47,7 +47,7 @@ function sk.resetserversideprios()
     sk.affqueue, sk.defqueue, sk.affqueueslow, sk.defqueueslow = {}, {}, {}, {}
     sk.priolength = {affqueue = 0, affqueueslow = 0, defqueue = 0, defqueueslow = 0}
     sk.clearpriocommands()
-    send("curingset switch "..(sys.sync and "slowcuring" or "normal"), false)
+    send("curingset switch "..sk.keptcuringset(), false)
     for _, queue in ipairs({"normal", "slow"}) do
       -- the affliction numbers are the player's own in custom mode
       if not sk.customserverprios() then sk.sendpriocommand("curing priority reset", queue) end
@@ -750,6 +750,7 @@ function sk.serverdeflist_line(text, isprompt)
   read.defsets[list.set] = list.entries
   sk.serverdeflist_stop()
   sk.serverdefs_read(list.set, list.asked)
+  if list.asked then sk.serverprios_offerrestore() end
 end
 
 -- CURING STATUS: the header, a line of dashes, a "Label: value" line for each
@@ -1529,6 +1530,36 @@ function sk.customserverprios()
   return (conf.serverside and conf.serverprios == 'custom') and true or false
 end
 
+-- the curingset svof keeps the game on: slowcuring during aeon and
+-- retardation, which auto mode needs for its own slow curing numbers. In
+-- custom mode vconfig slowcuringset off keeps it on normal, and svof visits
+-- slowcuring only to send what belongs there. conf.serverprios is what
+-- counts, not whether serverside is on, so it answers for the mode being
+-- switched to, even before serverside is on
+function sk.keptcuringset()
+  if not sys.sync then return 'normal' end
+  if conf.serverprios == 'custom' and conf.slowcuringset == false then return 'normal' end
+  return 'slowcuring'
+end
+
+-- the other of the two
+function sk.otherserverset()
+  return sk.keptcuringset() == 'slowcuring' and 'normal' or 'slowcuring'
+end
+
+-- the queue whose reset reaches the set auto keeps the game on: in aeon the
+-- game may be on normal, if custom mode was keeping it there, and the slow
+-- queue switches to slowcuring first and stays
+function sk.autoresetqueue()
+  return sys.sync and "slow" or "current"
+end
+
+-- puts the game on the curingset svof keeps it on
+function sk.curingset_update()
+  if not conf.serverside then return end
+  svo.sendc("curingset switch "..sk.keptcuringset())
+end
+
 local serversets = {'normal', 'slowcuring'}
 
 -- whether svof keeps an affliction action at 26 on the server: the test the
@@ -1756,8 +1787,9 @@ function sk.serverprios_dropunsent()
 end
 
 -- afflictions the game has that its list can lack: a reset set's list has
--- neither
-local serverunlisted = {blindness = true, deafness = true}
+-- neither blindness nor deafness, and no captured list has dazzled, though
+-- CURING PRIORITY takes it (the user, 2026-12-22)
+local serverunlisted = {blindness = true, deafness = true, dazzled = true}
 
 -- vignore <aff> <count> in custom mode: the server leaves one stack of a
 -- counted affliction alone. svo.serverprios.stackignore has them by the game's
@@ -2182,29 +2214,62 @@ function sk.serverprios_take(set, entries, fresh)
   end
 end
 
+-- whether the table can differ from what the game has: the lists asked for at
+-- login, or at a refused switch to auto (sk.serverpriosmode), didn't come, or
+-- the player hasn't said which numbers to keep.
+-- read.unchecked has the lists that's so for
+local function serverprios_unchecked()
+  return next(sk.serverread.unchecked or {}) ~= nil
+end
+
+local function serverprios_checked(...)
+  local unchecked = sk.serverread.unchecked or {}
+  for _, list in ipairs({...}) do unchecked[list] = nil end
+  -- leaving custom was refused until now
+  if sk.serverread.refused and not next(unchecked) then
+    sk.serverread.refused = nil
+    svo.echof("Svof can save your serverside priorities now. To go to auto, use vconfig serverprios auto.")
+  end
+end
+
+-- a list compared with the table: one that differs is unchecked again, though
+-- an old link settled it while the list was on its way
+local function serverprios_compared(list, differs)
+  if differs then
+    sk.serverread.unchecked = sk.serverread.unchecked or {}
+    sk.serverread.unchecked[list] = true
+  else
+    serverprios_checked(list)
+  end
+end
+
 -- asks the game for both curingsets' lists, the one in use last so it stays
 -- in use. why is 'switch' when custom mode starts, 'reset' after a reset in
--- game, and 'login' to compare them with the table
+-- game, and 'login' to compare them with the table, at login or when svof
+-- refuses to go to auto
 function sk.serverprios_ask(why)
   local read = sk.serverread
   read.asked = {normal = true, slowcuring = true, why = why}
   read.logindiffs = nil
+  if why == 'login' then read.unchecked = {normal = true, slowcuring = true, defences = true} end
 
   if read.askedtimer then killTimer(read.askedtimer) end
   read.askedtimer = tempTimer(15, function()
     read.askedtimer = nil
     if not read.asked then return end
     read.asked = nil
+    -- auto mode has no use for them
+    if not sk.customserverprios() then return end
     if why == 'login' then
       svo.echof("The game didn't list your serverside priorities, so Svof couldn't check them against its own.")
     else
       svo.echof("The game didn't list your serverside priorities, so Svof doesn't have them. "
         .."Use vconfig serverprios custom to ask again.")
     end
+    sk.serverprios_offerrestore()
   end)
 
-  local inuse, other = 'normal', 'slowcuring'
-  if sys.sync then inuse, other = other, inuse end
+  local inuse, other = sk.keptcuringset(), sk.otherserverset()
   -- the defence list too, of the set in use only: the player's numbers are
   -- the same in both, and auto's places in it stay auto's (sk.serverdefs_read).
   -- A reset in game leaves the defences alone. It has a wait of its own, as
@@ -2215,7 +2280,12 @@ function sk.serverprios_ask(why)
     if read.defaskedtimer then killTimer(read.defaskedtimer) end
     read.defaskedtimer = tempTimer(15, function()
       read.defaskedtimer = nil
+      if read.defasked and read.refused and sk.customserverprios() then
+        svo.echof("The game didn't list your serverside defences, so Svof couldn't check them against its own.")
+      end
       read.defasked = nil
+      -- for a defence list that never came
+      sk.serverprios_offerrestore()
     end)
   end
   sendAll("curingset switch "..other, "curing priority list",
@@ -2331,6 +2401,7 @@ function sk.serverprios_keepgame(only)
   serverprios_refreshoverridden(toserver, toaction)
   sk.serverprios_applymoves()
   signals.saveconfig:emit()
+  serverprios_checked(unpack(serversets_compared(only)))
   svo.echof("Kept the game's serverside priorities.")
   local names = sk.serverprionames()
   for action in pairs(names) do sk.serverprios_checknocure(action, names) end
@@ -2345,15 +2416,23 @@ function sk.serverprios_keepsvof(only)
 
   local toserver, toaction = sk.serverprionames()
   for _, set in ipairs(serversets_compared(only)) do
-    local numbers, made = svo.serverprios[set], servermade(set)
+    local numbers, made, auto = svo.serverprios[set], servermade(set), sk.autoserverprios(set)
     for entry, number in pairs(read.sets[set] or {}) do
-      if not numbers[entry] and not made[entry] and not serverstackignored(entry) then numbers[entry] = number end
+      if not numbers[entry] and not made[entry] and not serverstackignored(entry) then
+        -- svof's own 26 isn't the player's number: auto mode's is kept, as
+        -- sk.serverprios_take does
+        local name, stack = sk.serverentry(entry)
+        local action = toaction[name]
+        if number == 26 and not stack and action and serverkeeps26(action) then number = auto[action] or 26 end
+        numbers[entry] = number
+      end
     end
     -- what was sent stands for what the game listed, so only what differs goes
     serverprios_sendset(set, toserver, toaction)
   end
   serverprios_refreshoverridden(toserver, toaction)
   signals.saveconfig:emit()
+  serverprios_checked(unpack(serversets_compared(only)))
   svo.echof("Sent Svof's serverside priorities to the game.")
 end
 
@@ -2375,6 +2454,16 @@ function sk.serverlist_read(set, asked)
     sk.serverprios_lastmoved[set] = serverprios_moved(set, (sk.serverprionames()))
     read.logindiffs = read.logindiffs or {}
     read.logindiffs[set] = serverprios_compare(set)
+    serverprios_compared(set, read.logindiffs[set][1])
+
+    -- one the list can lack may not be at the 26 svof needs, and the list can't
+    -- say. Sending it also has svof know to give it a number again later
+    local _, toaction = sk.serverprionames()
+    for name in pairs(serverunlisted) do
+      if toaction[name] and not read.sets[set][name] and serverkeeps26(toaction[name]) then
+        serverprios_sendentry(set, name, 26)
+      end
+    end
     if read.asked and not read.asked.normal and not read.asked.slowcuring then
       read.asked = nil
       if read.askedtimer then killTimer(read.askedtimer); read.askedtimer = nil end
@@ -2390,6 +2479,7 @@ function sk.serverlist_read(set, asked)
   for entry, number in pairs(read.sets[set]) do entries[entry] = number end
   sk.serverprios_sent[set] = {}
   sk.serverprios_take(set, entries, asked == 'switch')
+  serverprios_checked(set)
 
   -- put at 26 what svof keeps there and the list had elsewhere: all of it
   -- after a reset, and little or nothing after auto mode's own numbers
@@ -2414,7 +2504,10 @@ function sk.serverlist_read(set, asked)
   end
 
   -- once the lists svof asked for are all in
-  if not (asked and read.asked) then sk.serverprios_warnall() end
+  if not (asked and read.asked) then
+    sk.serverprios_warnall()
+    sk.serverprios_offerrestore()
+  end
 end
 
 -- the game confirmed a changed entry of a curingset. svof's own sends aren't
@@ -2863,6 +2956,7 @@ function sk.serverdefs_read(set, asked)
   local listed = sk.serverread.defsets[set]
 
   if asked == 'switch' then
+    serverprios_checked('defences')
     -- auto mode's numbers, or the player's from before, are where custom
     -- starts. Only this curingset's list is read, and auto's places can
     -- differ between the two: a number that is one of auto's places here is
@@ -2887,6 +2981,7 @@ function sk.serverdefs_read(set, asked)
 
   if asked == 'login' then
     local diffs = serverdefs_compare(set, listed)
+    serverprios_compared('defences', diffs[1])
     if diffs[1] then serverdefs_showdiffs(set, diffs) end
     return
   end
@@ -2901,6 +2996,8 @@ function sk.serverdefs_read(set, asked)
     signals.saveconfig:emit()
     sk.serverdefs_sendall()
   end
+  -- what isn't taken can still differ, such as a defence not on keepup
+  if not serverdefs_compare(set, listed)[1] then serverprios_checked('defences') end
 end
 
 -- after a comparison: the game's numbers that were told as different go into
@@ -2908,8 +3005,9 @@ end
 -- read, as for the switch (sk.serverdefs_read): a number svof expects here
 -- is the player's own already, or one of auto's places in this curingset,
 -- which the other can't share, so it stays as it is. Any other number is
--- the player's, for both. The list was read a while ago, and svof can have
--- sent a defence its own number since, so both curingsets are sent what
+-- the player's, for both. The list was read a while ago, and since then the
+-- player can have changed a number in game and svof can have sent a defence
+-- its own, so both curingsets are sent what
 -- differs from the sync's record, the one read too
 function sk.serverdefs_keepgame(set, mode)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
@@ -2929,6 +3027,7 @@ end
 function sk.serverdefs_keepsvof(set, mode, quiet)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
   if not listed or not sk.customserverprios() or serverdefs_othermode(mode) then return end
+  serverprios_checked('defences')
   local expected, actions, places = sk.serverdefs_expected(set)
   for name in pairs(listed) do
     local action = serverdefaction(name)
@@ -3760,17 +3859,190 @@ function sk.serverprios_exporttext(name)
   return table.concat(s, "\n") .. "\n"
 end
 
+-- where exports are kept
+local function serverprios_folder()
+  return getMudletHomeDir() .. "/svo/serverprios"
+end
+
+-- writes an export: its path, or nil and why not
+local function serverprios_writeexport(name)
+  local folder = serverprios_folder()
+  svo.pl.dir.makepath(folder)
+  local path = folder .. "/" .. name
+  local file, err = io.open(path, "w")
+  if not file then return nil, tostring(err) end
+  local ok, writeerr = file:write(sk.serverprios_exporttext(name))
+  -- a full disk can show up only once the file is closed
+  local closed, closeerr = file:close()
+  if not ok or not closed then
+    os.remove(path)
+    return nil, tostring(writeerr or closeerr)
+  end
+  return path
+end
+
 function sk.serverprios_export(name)
   local why = serverprios_cantedit('normal')
   if why then svo.echof("Can't export your serverside priorities: %s.", why) return end
-  local folder = getMudletHomeDir() .. "/svo/serverprios"
-  svo.pl.dir.makepath(folder)
-  local file, err = io.open(folder .. "/" .. name, "w")
-  if not file then svo.echof("Can't export your serverside priorities: %s.", tostring(err)) return end
-  file:write(sk.serverprios_exporttext(name))
+  local path, err = serverprios_writeexport(name)
+  if not path then svo.echof("Can't export your serverside priorities: %s.", err) return end
+  svo.echof("Exported your serverside priorities to %s. To load them, use vimportprio %s server.", path, name)
+end
+
+-- the numbers in an export: all but its first line, which has its name and
+-- date
+local function serverprios_exportbody(text)
+  return (text:gsub("^[^\n]*\n", ""))
+end
+
+-- the numbers in one of the exports, or nil when it's gone
+local function serverprios_savedbody(name)
+  local file = io.open(serverprios_folder() .. "/" .. name, "r")
+  if not file then return nil end
+  local text = file:read("*a")
   file:close()
-  svo.echof("Exported your serverside priorities to %s. To load them, use vimportprio %s server.",
-    folder .. "/" .. name, name)
+  return text and serverprios_exportbody(text)
+end
+
+-- whether svof has both curingsets' numbers
+local function serverprios_have()
+  return next(svo.serverprios.normal or {}) and next(svo.serverprios.slowcuring or {}) and true or false
+end
+
+-- exports the player's numbers under a name of their own, and remembers it.
+-- Returns nil and why when it couldn't
+local function serverprios_newsave()
+  local prios = svo.serverprios
+  local base = os.date("before_auto_%Y_%m_%d_%H_%M_%S")
+  local name, n = base, 1
+  while serverprios_savedbody(name) do
+    n = n + 1
+    name = base .. "_" .. n
+  end
+  local path, err = serverprios_writeexport(name)
+  if not path then return nil, err end
+
+  prios.saves = prios.saves or {}
+  table.insert(prios.saves, 1, name)
+  prios.saves[4] = nil
+  prios.offer = true
+  if svo.serverprios_save() then
+    svo.echof("Saved your serverside priorities to %s. Svof offers to restore them when you go back to custom.", path)
+  else
+    svo.echof("Saved your serverside priorities to %s. To restore them once you're back in custom, use "
+      .."vimportprio %s server.", path, name)
+  end
+  return true
+end
+
+-- on leaving custom mode: saves the player's numbers, as the switch back to
+-- custom reads the game's list, which has auto's by then.
+-- svo.serverprios.saves has the names of the last three, newest first.
+-- Numbers one of those has aren't saved again, so a trip that changes nothing
+-- doesn't push the player's save out of reach. Returns nil and why when they
+-- couldn't be saved, and true too when that's because the game's numbers can
+-- differ from svof's: with anyway, svof's are saved all the same
+local function serverprios_saveleaving(anyway)
+  if not serverprios_have() then
+    -- with serverside off there was nothing to read, and auto resets nothing
+    if sk.serverpriosmodewas == 'custom' and conf.serverside then
+      return nil, "Svof hasn't read them from the game"
+    end
+    return true
+  end
+
+  if conf.serverside and serverprios_unchecked() and not anyway then
+    return nil, "the ones in the game can differ from Svof's, and only Svof's would be saved", true
+  end
+
+  local body = serverprios_exportbody(sk.serverprios_exporttext(""))
+  for _, name in ipairs(svo.serverprios.saves or {}) do
+    if serverprios_savedbody(name) == body then
+      svo.serverprios.offer = true
+      svo.serverprios_save()
+      svo.echof("Your serverside priorities are already saved as %s. Svof offers to restore them when you go back "
+        .."to custom.", name)
+      return true
+    end
+  end
+  return serverprios_newsave()
+end
+
+-- whether priority commands still wait to go out, in this tick's queues or
+-- under the game's limit
+local function serverprios_sending()
+  for _, queue in ipairs({"affqueue", "affqueueslow", "defqueue", "defqueueslow", "priopending"}) do
+    if next(sk[queue] or {}) then return true end
+  end
+  return false
+end
+
+-- once custom mode is back on, and the lists svof asked the game for are in
+-- or given up on: links to restore what was saved on leaving it. After a
+-- quick switch some of auto's commands still wait, and the game would confirm
+-- them over restored numbers, so the links wait until they're out and the
+-- game had two seconds to confirm the last
+function sk.serverprios_offerrestore()
+  local read = sk.serverread
+  if not svo.serverprios.offer or read.asked or read.defasked or read.offertimer
+    or not sk.customserverprios() then return end
+  local sending = serverprios_sending()
+  if sending or read.offerwaited then
+    read.offerwaited = sending
+    read.offertimer = tempTimer(2, function()
+      read.offertimer = nil
+      sk.serverprios_offerrestore()
+    end)
+    return
+  end
+  svo.serverprios.offer = nil
+  svo.serverprios_save()
+
+  -- the player can have deleted one
+  local saves = {}
+  for _, name in ipairs(svo.serverprios.saves or {}) do
+    if serverprios_savedbody(name) then saves[#saves+1] = name end
+  end
+  if not saves[1] then
+    svo.echof("The priorities Svof saved before auto mode aren't in %s anymore.", serverprios_folder())
+    return
+  end
+
+  svo.echofn("To restore the priorities Svof saved before auto mode, click on a save (newest first): ")
+  for i, name in ipairs(saves) do
+    if i > 1 then echo(", ") end
+    setFgColor(unpack(svo.getDefaultColorNums))
+    setUnderline(true)
+    echoLink(name, 'svo.sk.serverprios_import("'..name..'")', "Restore these priorities, and send the game what differs", true)
+    setUnderline(false)
+    resetFormat()
+  end
+  echo("\n")
+end
+
+-- vshow's link to auto: says what the switch does, and leaves the command in
+-- the command line for the player to confirm
+function sk.serverprios_warnauto()
+  -- a link from before the last switch
+  if conf.serverprios ~= 'custom' then svo.ashow() return end
+
+  -- when svof stays in custom at the first try, as sk.serverpriosmode does
+  local have = serverprios_have()
+  local twice = conf.serverside and (not have or serverprios_unchecked())
+  local saving = "Svof saves yours first, and offers to restore them when you go back to custom."
+  if not have then
+    saving = "Svof hasn't read yours from the game, so it can't save them first."
+  elseif twice then
+    saving = "The ones in the game can differ from Svof's, and Svof can only save its own."
+  end
+  svo.echof("Going back to auto resets your serverside priorities in the game%s, and Svof sends its own instead. %s "
+    .."It also turns the game's %saffliction curing, sipping, batch, and reporting on, and sets its defence "
+    .."upkeep and health or mana priority from Svof's. %s",
+    conf.serverside and "" or " once serverside is on",
+    saving,
+    conf.paused and "" or "curing, ",
+    twice and "To go ahead, use the command twice within a minute." or "Press enter to go ahead.")
+  printCmdLine("vconfig serverprios auto")
 end
 
 -- what an export holds, or nil and why not
@@ -3861,6 +4133,7 @@ function sk.serverprios_takeexport(loaded)
   for _, set in ipairs(serversets) do serverprios_sendset(set, toserver, toaction) end
   serverprios_refreshoverridden(toserver, toaction)
   sk.serverdefs_sendall()
+  serverprios_checked('normal', 'slowcuring', 'defences')
   return skipped
 end
 
@@ -4055,12 +4328,31 @@ local function serverprios_forgetsync()
   sk.priosbeforechange = sk.getblankbeforestateprios()
 end
 
--- vconfig serverprios: does the switch and says what it did
-function sk.serverpriosmode()
-  -- autoslick starts again from the afflictions, in the new mode's numbers
-  sk.serverslick = {}
+-- after a refused switch to auto: asks for the game's lists again, unless
+-- they're on their way, as a second set would be taken for ones the player
+-- asked for. svof's commands go out first, so the lists have them
+local function serverprios_askagain()
+  local read = sk.serverread
+  if read.refusedtimer or not read.refused or not sk.customserverprios()
+    or read.asked or read.defasked or read.deflist then return end
+  if serverprios_sending() then
+    read.refusedtimer = tempTimer(0.5, function()
+      read.refusedtimer = nil
+      serverprios_askagain()
+    end)
+    return
+  end
+  sk.serverprios_ask('login')
+end
 
+-- vconfig serverprios: does the switch and says what it did. It stays in
+-- custom the first time it can't save the player's numbers, or the game's can
+-- differ from them
+function sk.serverpriosmode()
   if conf.serverprios == 'custom' then
+    -- autoslick starts again from the afflictions, in the new mode's numbers
+    sk.serverslick = {}
+    sk.serverpriosmodewas, sk.serverprios_savefailed, sk.serverread.refused = 'custom', nil, nil
     if not conf.serverside then
       svo.echof("Svof will keep your own serverside priorities once serverside is on (tn serverside).")
       return
@@ -4069,9 +4361,53 @@ function sk.serverpriosmode()
     svo.echof("Reading your serverside priorities from the game...")
     serverprios_forgetsent()
     sk.serverprios_ask('switch')
+    -- in aeon, a switch queued by an aeon that started in auto this tick was
+    -- worked out for auto: queue the right one behind it. Harmless when none
+    -- is pending
+    if sys.sync then sk.curingset_update() end
     sk.serversettings_ask()
     return
   end
+
+  -- before anything below changes them. Auto chosen again in auto has nothing
+  -- to save. When saving fails svof stays in custom, and a second try within
+  -- a minute goes ahead even if it fails too. When the game's numbers can
+  -- differ, svof stays and asks the game for them again, as the login's lists
+  -- can be old by now, and shows what differs with the links to choose. A
+  -- second try saves svof's, and stays if that fails. svo.config.set can mute
+  -- svo.echof, and the player must see these, so they go out with echofn
+  if sk.serverpriosmodewas ~= 'auto' then
+    local failed = sk.serverprios_savefailed
+    if failed and getEpoch() - failed.at > 60 then failed = nil end
+    -- told is whether the player knows only svof's would be saved
+    local told = failed and failed.told
+    local saved, why, unchecked = serverprios_saveleaving(told)
+    if not saved then
+      if not failed or failed.unchecked or unchecked then
+        sk.serverprios_savefailed = {at = getEpoch(), unchecked = unchecked, told = told or unchecked}
+        conf.serverprios = 'custom'
+        svo.echofn("Couldn't save your serverside priorities (%s), so Svof stays in custom%s. %s, use vconfig "
+          .."serverprios auto again within a minute.", why,
+          unchecked and " and reads the game's again, to show what differs" or "",
+          unchecked and "To save Svof's and go to auto anyway" or "To go to auto even if they can't be saved")
+        echo("\n")
+        if unchecked then
+          sk.serverread.refused = true
+          serverprios_askagain()
+        end
+        return
+      end
+      svo.echofn("Couldn't save your serverside priorities (%s). Going to auto without a save.", why)
+      echo("\n")
+    end
+  end
+  sk.serverpriosmodewas, sk.serverprios_savefailed = 'auto', nil
+  -- auto's numbers replace the game's, so what differed is gone
+  sk.serverread.refused, sk.serverread.unchecked = nil, nil
+  sk.serverslick = {}
+  -- in aeon, a switch queued by an aeon that started in custom this tick was
+  -- worked out for custom: queue auto's behind it
+  if sys.sync then sk.curingset_update() end
 
   if not conf.serverside then
     svo.echof("Svof will work out your serverside priorities from its own lists once serverside is on.")
@@ -4088,7 +4424,7 @@ function sk.serverpriosmode()
   -- only custom mode ignores single stacks: they get their numbers back. The
   -- set in use is reset next, so only the other one needs them sent
   local stackignores = sk.serverprios_stackignores()
-  local other = sys.sync and 'normal' or 'slowcuring'
+  local other = sk.otherserverset()
   local numbers = svo.serverprios[other] or {}
   for _, ignored in ipairs(stackignores) do
     local name, entry = ignored[1], ignored[1] .. "(" .. ignored[2] .. ")"
@@ -4099,7 +4435,7 @@ function sk.serverpriosmode()
 
   -- what vconfig serverside on does for priorities
   serverprios_forgetsync()
-  sk.sendpriocommand("curing PRIORITY RESET", "current")
+  sk.sendpriocommand("curing PRIORITY RESET", sk.autoresetqueue())
   sk.priochangetimer = true
   sk.updateserversideprios()
 
@@ -4119,7 +4455,7 @@ function sk.serverpriosmode()
   end
   if stacks then
     svo.echof("The stack priorities you set are gone from the %s set, which was reset, and stay in the other. "
-      .."Svof sends them again if you go back to custom.", sys.sync and "slowcuring" or "normal")
+      .."Svof sends them again if you go back to custom.", sk.keptcuringset())
   end
 end
 
@@ -4151,9 +4487,13 @@ end
 function sk.serverprios_login()
   -- the afflictions autoslick went by are gone with the old session
   sk.serverslick = {}
+  -- the mode the settings came with, for sk.serverpriosmode
+  sk.serverpriosmodewas = conf.serverprios == 'custom' and 'custom' or 'auto'
+  -- a switch refused in the old session
+  sk.serverprios_savefailed, sk.serverread.refused = nil, nil
   if not sk.customserverprios() then return end
   sk.serversettings_ask()
-  if next(svo.serverprios.normal or {}) and next(svo.serverprios.slowcuring or {}) then
+  if serverprios_have() then
     sk.serverprios_ask('login')
   else
     -- custom was chosen while serverside was off, so there are none yet
@@ -4181,13 +4521,7 @@ end, "autoslick in custom server priorities")
 --[[ register all signals needed for this to work ]]
 
 signals.sync:connect(function ()
-  if not conf.serverside then return end
-
-  if sys.sync then
-    svo.sendc("curingset switch slowcuring")
-  else
-    svo.sendc("curingset switch normal")
-  end
+  sk.curingset_update()
 end, 'update curingset on aeon/retardation')
 
 -- the game's switches svof needs on in auto mode, which it has no option for:
@@ -4296,10 +4630,12 @@ signals["svo config changed"]:connect(function(config)
     -- sync everything
     sk.priosbeforechange = sk.getblankbeforestateprios()
     if not sk.customserverprios() then
-      sk.sendpriocommand("curing PRIORITY RESET", "current")
-    elseif next(svo.serverprios.normal or {}) and next(svo.serverprios.slowcuring or {}) then
+      sk.sendpriocommand("curing PRIORITY RESET", sk.autoresetqueue())
+    elseif serverprios_have() then
       -- the player's own numbers, and 26 for what svof keeps there
       sk.serverprios_send()
+      -- when the switch back to custom was made with serverside off
+      sk.serverprios_offerrestore()
     else
       -- custom was chosen while serverside was off, so there are none yet
       sk.serverprios_ask('switch')
@@ -4938,6 +5274,16 @@ sk.svof_handles_by_default = {
   selfishness   = true, -- doesn't take selfish off
 }
 
+-- Afflictions svof didn't have when a list was saved, which the game cures by
+-- itself: each starts as the one named was, which has the same cure, so it goes to
+-- whoever cured that one. svo.unsetserverignore keeps false for them, as
+-- with none they'd start over
+sk.added_to_serverside = {
+  dazed            = 'deadening',
+  dazzled          = 'crushedthroat',
+  internalbleeding = 'serioustrauma',
+}
+
 function svo.setup_default_serverignore()
   if not next(svo.serverignore) then
     local list = sk.getallserversideactions()
@@ -4949,6 +5295,10 @@ function svo.setup_default_serverignore()
     for action in pairs(sk.svof_handles_by_default) do
       svo.serverignore[action] = false
     end
+  end
+
+  for action, as in pairs(sk.added_to_serverside) do
+    if svo.serverignore[action] == nil then svo.serverignore[action] = svo.serverignore[as] or false end
   end
 end
 

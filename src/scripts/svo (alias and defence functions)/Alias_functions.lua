@@ -533,8 +533,35 @@ function svo.ashow()
   setUnderline(true)
   echoLink(conf.serverside and 'enabled' or 'disabled', "svo.tntf_set('serverside', "..(conf.serverside and 'false' or 'true').. ', false); svo.ashow()', (conf.serverside and 'Disable' or 'Enable')..' use of serverside by Svof', true)
   resetFormat()
+  echo(", mode: ")
+  setFgColor(unpack(svo.getDefaultColorNums))
+  setUnderline(true)
+  -- going back to auto resets the player's numbers in the game, so that one
+  -- warns and goes in the command line instead of happening on the click
+  if conf.serverprios == 'custom' then
+    echoLink('custom', 'svo.sk.serverprios_warnauto()', "You set the serverside priorities and settings yourself. Click, then press enter, to have Svof work them out again - this resets your priorities in the game, and Svof first says whether it can save them", true)
+  else
+    -- the link can be clicked again later, when custom is already on: reading
+    -- the game's list again then could change the player's numbers
+    echoLink('auto', "if svo.conf.serverprios ~= 'custom' then svo.config.set('serverprios', 'custom', true) end svo.ashow()", 'Svof works out the serverside priorities and settings for you. Click to set them yourself (custom)', true)
+  end
+  resetFormat()
   echo"\n"
 
+  -- shown in custom mode only: auto mode always uses the slowcuring set in
+  -- aeon, for its own slow curing numbers
+  if conf.serverprios == 'custom' then
+    local on = conf.slowcuringset ~= false
+    local toggle = on and 'false' or 'true'
+    svo.echofn("Slowcuring set:   ")
+    setFgColor(unpack(svo.getDefaultColorNums))
+    setUnderline(true)
+    echoLink(on and 'enabled' or 'disabled', "svo.config.set('slowcuringset', "..toggle..", true); svo.ashow()",
+      on and "Click to keep the game on the normal curingset during aeon and retardation" or
+        "Click to switch the game to the slowcuring curingset during aeon and retardation", true)
+    resetFormat()
+    echo"\n"
+  end
 
   svo.echofn("Anti-illusion:    ")
   setFgColor(unpack(svo.getDefaultColorNums))
