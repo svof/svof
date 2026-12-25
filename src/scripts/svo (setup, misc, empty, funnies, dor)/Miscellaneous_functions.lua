@@ -864,6 +864,7 @@ end
 
 function svo.unsetserverignore(k)
   svo.serverignore[k] = nil
+  if svo.sk.added_to_serverside[k] then svo.serverignore[k] = false end
   raiseEvent("svo serverignore changed", k)
 end
 

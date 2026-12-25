@@ -513,6 +513,14 @@ jobs:
       - name: test condemned
         run: lua tools/test_condemned.lua
 
+      # Gate 1.99905. dazed, dazzled and internalbleeding: GMCP's names, the
+      # cure svof sends for each and the line that ends it, dazzled's 60
+      # seconds, DIAGNOSE, the empty cures, and their places in the default
+      # and saved priorities. Runs the real loaders (tools/svof_world.lua)
+      # and svof's own trigger items.
+      - name: test dazed, dazzled and internal bleeding
+        run: lua tools/test_dazed_dazzled_bleeding.lua
+
       # Gate 1.998. The paragraph lookbacks search the lines the game sent,
       # saved by the Prompt trigger's condition, not Mudlet's buffer, where
       # svof's warning suffix and the wrap cut made exact lookbacks miss.

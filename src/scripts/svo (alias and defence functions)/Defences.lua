@@ -3739,7 +3739,10 @@ defs['block_failed'] = function()
 end
 
 function defs.defprompt()
-  svo.show_current_defs()
+  -- the marks both lists show, whose key goes under them all (the user's
+  -- ask, 2026-12-22)
+  local marked = {}
+  svo.show_current_defs(nil, marked)
 
   -- see if we need to show any additional defences
   local function check_additionals()
@@ -3751,7 +3754,6 @@ function defs.defprompt()
   if check_additionals() then
     svo.echof("Additional defences:")
     local count = 1
-    local marked = {}
     for def, value in defences.nodef_list:pairs() do
       if defs_data[def] and (defs_data[def].nodef or (defc.dragonform and defs_data[def].type ~= 'dragoncraft' and defs_data[def].type ~= 'general')) then
         if value == true then
@@ -3767,10 +3769,9 @@ function defs.defprompt()
       end
     end
     echo("\n")
-    local key = defences.mark_key(marked, "<153,204,204>")
-    if key then decho(key) end
-
   end
+  local key = defences.mark_key(marked, "<153,204,204>")
+  if key then decho(key) end
   defences.nodef_list = svo.phpTable()
   defences.def_def_list = {}
   svo.showprompt()
@@ -3905,10 +3906,12 @@ function defences.markhint(hint, def)
 end
 
 -- prints out a def table
-local function show_defs(tbl, linkcommand, cmdname)
+-- keymarks: a list the marks shown go into, for a caller with more to show
+-- under the defences, which then puts the key under it all
+local function show_defs(tbl, linkcommand, cmdname, keymarks)
   local count = 1
   -- the defence being shown, and the marks shown, for the key
-  local current, marked = nil, {}
+  local current, marked = nil, keymarks or {}
 
   local olddechoLink, olddecho = dechoLink, decho
   local function dechoLink(text, command, hint)
@@ -4055,13 +4058,14 @@ local function show_defs(tbl, linkcommand, cmdname)
     end
   end
 
-  local key = defences.mark_key(marked, "<153,204,204>")
+  local key = not keymarks and defences.mark_key(marked, "<153,204,204>")
   if key then olddecho(key) end
 
   _G.setUnderline = underline
 end
 
-function svo.show_current_defs(window)
+-- keymarks: as show_defs takes
+function svo.show_current_defs(window, keymarks)
   svo.echof(window or 'main', "Your current defences (%d):", (function ()
     local count = 0
     for _,v in pairs(defc) do if v then count = count + 1 end end
@@ -4071,7 +4075,7 @@ function svo.show_current_defs(window)
   end)())
 	
   if not window then
-    show_defs(defc)
+    show_defs(defc, nil, nil, keymarks)
   else
     sk.echofwindow = window
     local olddecho, oldecho = decho, echo
