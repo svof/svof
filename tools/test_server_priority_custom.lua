@@ -1161,12 +1161,7 @@ do
   alias(g, "vp", "serveraffs", nil)
   check("vp serveraffs shows the set", g.echoed("Your serverside affliction priorities, normal set:"))
   check("grouped by the game's number", g.echoed("   2: "))
-  -- the name and its mark are echoed one after the other
-  local marked = false
-  for i, e in ipairs(g.w.echoes) do
-    if e == "impaled" and g.w.echoes[i + 1] == " (svof cures it, yours " .. N().impaled .. ")" then marked = true end
-  end
-  check("with why the game's number isn't the player's", marked)
+  check("with why the game's number isn't the player's", g.echoed("impaled (svof cures it, yours " .. N().impaled .. ")"))
   check("and arrows that set the player's number", g.linked('^^ svo.sk.serverprios_arrow("normal", "paralysis", 3)')
     and g.linked('vv svo.sk.serverprios_arrow("normal", "paralysis", 5)'))
   g.w.echoes, g.w.links = {}, {}
@@ -1267,26 +1262,83 @@ do
   eq(table.concat(without, " "), "", "every one of the player's numbers has arrows")
   eq(table.concat(extra, " "), "", "and nothing else has")
   check("svof's own afflictions, such as hoisted, aren't on it", not text:find("hoisted", 1, true))
-  -- a link's text takes up the line too
-  local echoLink = g.w.env.echoLink
-  g.w.env.echoLink = function(t, code) g.w.env.echo(t) return echoLink(t, code) end
-  local wide = printed(g, function() sk.serverprios_show("normal") end)
-  g.w.env.echoLink = echoLink
-  local long, wraps = 0, 0
-  for l in wide:gmatch("\n(  [^\n]*)") do
-    long = math.max(long, #l)
-    if l:find("^      %S") or l:find("^      +[%^v]") then wraps = wraps + 1 end
-  end
-  check("a long number wraps at the screen width", wraps > 0 and long <= svo.conf.screenwidth, wraps .. " wraps, " .. long)
-  local unsorted = 0
-  for row in (text:gsub("\n      ", "")):gmatch("\n +%d+: ([^\n]*)") do
-    local before = ""
-    for name in (row:gsub(" %b()", "") .. ","):gmatch("([%a_]+[%(%d%)]*) *,") do
-      if name < before then unsorted = unsorted + 1 end
-      before = name
+  -- the layout, a link's text included, in windows of these widths: what the
+  -- window shows, where it wraps, and svof's own setting, whichever is least
+  local env, echoLink = g.w.env, g.w.env.echoLink
+  local function layout(shown, wrap, setting)
+    env.getColumnCount = shown and function(name) return name == "main" and shown end or nil
+    env.getWindowWrap = wrap and function(name) return name == "main" and wrap end or nil
+    local screenwidth = svo.conf.screenwidth
+    svo.conf.screenwidth = setting or screenwidth
+    env.echoLink = function(t, code) env.echo(t) return echoLink(t, code) end
+    local wide = printed(g, function() sk.serverprios_show("normal") end)
+    env.echoLink, env.getColumnCount, env.getWindowWrap = echoLink, nil, nil
+    svo.conf.screenwidth = screenwidth
+    -- the longest line, where names start, the most of them on a line, and
+    -- how many aren't after the one before in the alphabet
+    local long, starts, most, unsorted, before = 0, {}, 0, 0, nil
+    for l in wide:gmatch("\n(  [^\n]*)") do
+      long = math.max(long, #l)
+      if l:find("^ +%d+: ") then before = "" end
+      local names = 0
+      -- an arrow left out is blank
+      local both = l:sub(7):gsub("  vv ", "^^vv "):gsub("%^%^   ", "^^vv ")
+      for start, name in both:gmatch("()%^%^vv ([%a_]+[%(%d%)]*)") do
+        starts[start - 1] = true
+        names = names + 1
+        if name < before then unsorted = unsorted + 1 end
+        before = name
+      end
+      most = math.max(most, names)
     end
+    return { long = long, starts = starts, most = most, unsorted = unsorted, text = wide,
+      -- what is on it, wherever the lines break
+      items = wide:gsub("%s+", " "):match("1: .*Affs at 26") }
   end
-  eq(unsorted, 0, "those on one number are in alphabetical order")
+  for _, case in ipairs({ { 78, 100, nil, 78, 3 }, { 200, 78, nil, 78, 3 }, { 77, nil, nil, 77, 3 }, { nil, nil, nil, 100, 4 },
+    { 200, 200, nil, 100, 4 }, { 200, 200, 150, 150, 6 }, { 60, 60, nil, 60, 2 } }) do
+    local l = layout(case[1], case[2], case[3])
+    local width, columns = case[4], case[5]
+    local name = ("in a window of %d"):format(width)
+    check("no line is too long " .. name, l.long <= width, l.long)
+    eq(l.most, columns, "as many columns as fit " .. name)
+    local wide, off = math.floor((width - 5) / columns), {}
+    for start in pairs(l.starts) do if start % wide ~= 0 then off[#off + 1] = start end end
+    eq(table.concat(off, " "), "", "every name starts a column " .. name)
+    eq(l.unsorted, 0, "those on one number are in alphabetical order " .. name)
+  end
+  local narrow, normal = layout(10), layout(100)
+  eq(narrow.most, 1, "a window too narrow for one column has one")
+  check("and still lists everything", normal.items ~= nil and narrow.items == normal.items, narrow.items)
+  -- Mudlet's answer for a window it can't find
+  env.getColumnCount = function() return nil, "window not found" end
+  check("a width Mudlet doesn't know is left out", pcall(sk.serverprios_show, "normal"))
+  env.getColumnCount = nil
+
+  -- a stack entry svof made has no arrows, and its name still starts a column
+  sk.serverprios_stackignore("unweavingmind", 4)
+  sk.serverprios_stackignore("unweavingmind", 4)
+  g.sent()
+  local line, start = nil, nil
+  for l in layout(100).text:gmatch("[^\n]+") do
+    start = l:find("unweavingmind(4) (follows unweavingmind)", 1, true)
+    if start then line = l break end
+  end
+  check("this test's premise: the fourth stack follows the plain entry", line ~= nil)
+  -- 23 is a column of a window of 100, 6 the number and 5 the arrows
+  eq(start and (start - 1 - 6 - 5) % 23, 0, "an entry without arrows starts where the others do")
+  svo.serverprios.stackignore = nil
+
+  -- auto mode's list has no arrows at all, so no room is left for them
+  svo.conf.serverprios = "auto"
+  local auto = layout(78).text
+  svo.conf.serverprios = "custom"
+  check("auto's names start right after the number", auto:find("\n   1: %a") ~= nil, auto)
+  local most = 0
+  for l in auto:gmatch("\n( +%d+: [^\n]*)") do
+    most = math.max(most, select(2, l:gsub("%b()", ""):gsub("%a+", "")))
+  end
+  check("and four fit where custom has three", most == 4, most)
   sk.serverprios_show("normal")
   check("an entry at 1 can't go up", not g.linked(up("icebound", 0)))
   check("the whole list doesn't claim the server's order on one number", text:find("not the order the server cures them in", 1, true) ~= nil)

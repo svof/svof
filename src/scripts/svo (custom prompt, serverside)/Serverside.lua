@@ -2901,43 +2901,70 @@ end
 -- side of the one its entry is on, and how many lines a defence list does
 local serverlist_around, serverdeflist_around = 3, 6
 
--- prints afflictions as CURING PRIORITY LIST does: a line for each number and
--- what is on it, by name. levels is {[number] = items}, and each item has a
--- name and may have a mark, why it is where it is. One with own, the
+-- how many characters fit on a line of the main window: a GUI can leave it
+-- narrower than screenwidth, and Mudlet then breaks the line or cuts it off
+local function serverlist_width()
+  local width = conf.screenwidth or 100
+  for _, measure in ipairs({getColumnCount or false, getWindowWrap or false}) do
+    local columns = measure and tonumber((measure("main")))
+    if columns and columns > 0 then width = math.min(width, columns) end
+  end
+  return width
+end
+
+-- prints afflictions as CURING PRIORITY LIST does: each number and what is on
+-- it, by name, but in columns. levels is {[number] = items}, and each item
+-- has a name and may have a mark, why it is where it is. One with own, the
 -- player's number for it, has arrows that move that number, and code for them.
 -- near, when given, is the number the list is cut down to the surroundings of
 local function serverlist_print(levels, near)
-  local width = conf.screenwidth or 100
   local first, last = 1, 26
   if near then
     first, last = math.max(first, near - serverlist_around), math.min(last, near + serverlist_around)
   end
 
-  setFgColor(112, 112, 112)
+  local arrows = false
+  for _, here in pairs(levels) do
+    for _, item in ipairs(here) do
+      if item.own then arrows = true end
+    end
+  end
+
+  -- the least a column takes: the arrows, a name of 16, and a space
+  local least = (arrows and 5 or 0) + 17
+  -- 6 is the number at the start of a line. The last column needs no space
+  -- after it
+  local room = serverlist_width() - 6 + 1
+  local columns = math.max(1, math.floor(room / least))
+  local wide = math.max(least, math.floor(room / columns))
+
   for number = first, last do
     local here = levels[number] or {}
     table.sort(here, function(x, y) return x.name < y.name end)
+    setFgColor(unpack(svo.getDefaultColorNums))
     echo(string.format("  %2d: ", number))
-    local column = 6
-    for i, item in ipairs(here) do
-      local mark = item.mark and " (" .. item.mark .. ")" or ""
+    setFgColor(112, 112, 112)
+    -- the columns taken on this line, and how far the text has got
+    local taken, at = 0, 0
+    for _, item in ipairs(here) do
+      local text = item.name .. (item.mark and " (" .. item.mark .. ")" or "")
       -- 5 is the arrows and the space after them
-      local length = (item.own and 5 or 0) + #item.name + #mark
-      if i > 1 then
-        -- a long number carries on under itself, and an arrow stays with its
-        -- name. 2 is the comma and space before the next one
-        if column + length + 2 > width then
-          echo(",\n      ")
-          column = 6
-        else
-          echo(", ")
-        end
+      local length = (arrows and 5 or 0) + #text
+      -- one too long for its column takes the next ones too
+      local takes = math.min(columns, math.ceil((length + 1) / wide))
+      if taken + takes > columns then
+        echo("\n      ")
+        taken, at = 0, 0
       end
-      column = column + length + 2
-
-      if item.own then serverlist_arrows(item.name, item.own, 26, item.code) end
-      echo(item.name)
-      if item.mark then echo(mark) end
+      echo(string.rep(" ", taken * wide - at))
+      if item.own then
+        serverlist_arrows(item.name, item.own, 26, item.code)
+      elseif arrows then
+        echo("     ")
+      end
+      echo(text)
+      at = taken * wide + length
+      taken = taken + takes
     end
     echo("\n")
   end
