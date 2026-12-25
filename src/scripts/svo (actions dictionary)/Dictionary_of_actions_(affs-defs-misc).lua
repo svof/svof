@@ -1195,6 +1195,38 @@ if not next(svo.dict) then
         end,
       },
     },
+    -- mending cures it, and it wears off after 60 seconds (AFFLICTION SHOW)
+    dazzled = {
+      prompttag = "dazz",
+      treecures = true,
+      salve = { applycure = {'mending'}, actions = {"apply mending to head"} },
+      waitingfor = {
+        customwait = 60,
+
+        isadvisable = function()
+          return false
+        end,
+
+        onstart = function() end,
+
+        ontimeout = function()
+          svo.rmaff('dazzled')
+        end,
+
+        oncompleted = function()
+          svo.rmaff('dazzled')
+          svo.make_gnomes_work()
+        end
+      },
+      -- onadded and not aff.oncompleted, because GMCP adds it with addaffdict
+      -- and never runs the aff action.
+      onadded = function()
+        if not svo.actions.dazzled_waitingfor then svo.doaction(svo.dict.dazzled.waitingfor) end
+      end,
+      onremoved = function()
+        if svo.actions.dazzled_waitingfor then svo.killaction(svo.dict.dazzled.waitingfor) end
+      end,
+    },
     guilt = {
       prompttag = "gui",
       treecures = true,
@@ -1667,6 +1699,14 @@ if not next(svo.dict) then
           sk.valerian_smokepuff()
         end
       },
+    },
+    -- AFFLICTION SHOW gives no message for getting dazed, dazzled or
+    -- internalbleeding, and svof has no trigger for one, so GMCP and DIAGNOSE are
+    -- what add them
+    dazed = {
+      prompttag = "daz",
+      treecures = true,
+      smoke = { smokecure = {'elm', 'cinnabar'} },
     },
     deadening = {
       prompttag = "dea",
@@ -2511,6 +2551,10 @@ if not next(svo.dict) then
           svo.rmaff('mildtrauma')
         end
       }
+    },
+    internalbleeding = {
+      prompttag = "ible",
+      salve = { applycure = {'restoration'}, actions = {"apply restoration to torso", "apply restoration"} },
     },
     mildtrauma = {
       prompttag = "t1",
@@ -8079,14 +8123,11 @@ if not next(svo.dict) then
       blindness = false,
       bruisedribs = false,
       conflagration = false,
-      dazed = false,
-      dazzled = false,
       deafness = false,
       enlightenment = false,
       entropy = false,
       hindered = false,
       insomnia = false,
-      internalbleeding = false,
       isolation = false,
       kaisurge = false,
       lapsingconsciousness = false,

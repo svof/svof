@@ -19,12 +19,12 @@
     },
     {
       "id": "added|Script|svo (alias and defence functions)|Custom definitions/Custom afflictions",
-      "digest": "d15463f1bff4ed04",
+      "digest": "f4086ed7c23c326e",
       "text": "Script   svo (alias and defence functions) Custom definitions/Custom afflictions [only in the package]"
     },
     {
       "id": "added|Script|svo (alias and defence functions)|Custom definitions/Custom defences",
-      "digest": "6a2a0d0613b9ef38",
+      "digest": "19ce0f461eabfc20",
       "text": "Script   svo (alias and defence functions) Custom definitions/Custom defences [only in the package]"
     },
     {
@@ -106,6 +106,11 @@
       "id": "added|Trigger|svo (aliases, triggers)|svo/Dragoncraft/Enmeshment freed",
       "digest": "075c83fe6d55356e",
       "text": "Trigger  svo (aliases, triggers) svo/Dragoncraft/Enmeshment freed [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/Applied salve/svo cured dazzled",
+      "digest": "00820fe8234495e0",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Applied salve/svo cured dazzled [only in the package]"
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Ate/svo cured depression",
@@ -206,6 +211,16 @@
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/General cures/svo already blind generic",
       "digest": "89a0eb3febdf23ce",
       "text": "Trigger  svo (aliases, triggers) svo/General/General cures/svo already blind generic [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/General cures/svo cure dazed generic",
+      "digest": "f4d572863a3f7e1d",
+      "text": "Trigger  svo (aliases, triggers) svo/General/General cures/svo cure dazed generic [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/General cures/svo cure dazzled generic",
+      "digest": "0312337c6fd2e9d3",
+      "text": "Trigger  svo (aliases, triggers) svo/General/General cures/svo cure dazzled generic [only in the package]"
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/General cures/svo cure depression generic",
@@ -318,9 +333,24 @@
       "text": "Trigger  svo (aliases, triggers) svo/General/Sip/svo sipped latched [only in the package]"
     },
     {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/Smoke/svo cured dazed",
+      "digest": "c8e48d4199b583cb",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Smoke/svo cured dazed [only in the package]"
+    },
+    {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Smoke/svo cured earworm",
       "digest": "7cb08acc64150895",
       "text": "Trigger  svo (aliases, triggers) svo/General/Smoke/svo cured earworm [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/Tree cures/svo cure dazed tree",
+      "digest": "7d8ee09ab2f111d0",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Tree cures/svo cure dazed tree [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/Tree cures/svo cure dazzled tree",
+      "digest": "4853b9af4f349ccd",
+      "text": "Trigger  svo (aliases, triggers) svo/General/Tree cures/svo cure dazzled tree [only in the package]"
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/Tree cures/svo cure depression tree",
@@ -423,6 +453,16 @@
       "text": "Trigger  svo (aliases, triggers) svo/General/svo constricted woreoff [only in the package]"
     },
     {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/svo cure internalbleeding",
+      "digest": "aec15aaf8407b47d",
+      "text": "Trigger  svo (aliases, triggers) svo/General/svo cure internalbleeding [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/svo dazzled woreoff",
+      "digest": "da671873f528b20e",
+      "text": "Trigger  svo (aliases, triggers) svo/General/svo dazzled woreoff [only in the package]"
+    },
+    {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/svo diag/concussion",
       "digest": "033cb7624ca18953",
       "text": "Trigger  svo (aliases, triggers) svo/General/svo diag/concussion [only in the package]"
@@ -443,9 +483,24 @@
       "text": "Trigger  svo (aliases, triggers) svo/General/svo diag/daeggerimpale [only in the package]"
     },
     {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/svo diag/dazed",
+      "digest": "fcc3d04885028520",
+      "text": "Trigger  svo (aliases, triggers) svo/General/svo diag/dazed [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/svo diag/dazzled",
+      "digest": "0725c6348a13a32a",
+      "text": "Trigger  svo (aliases, triggers) svo/General/svo diag/dazzled [only in the package]"
+    },
+    {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/svo diag/enmesh",
       "digest": "36e71596a9343973",
       "text": "Trigger  svo (aliases, triggers) svo/General/svo diag/enmesh [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (aliases, triggers)|svo/General/svo diag/internalbleeding",
+      "digest": "f755e857a88fd03f",
+      "text": "Trigger  svo (aliases, triggers) svo/General/svo diag/internalbleeding [only in the package]"
     },
     {
       "id": "added|Trigger|svo (aliases, triggers)|svo/General/svo diag/pyre",
@@ -519,8 +574,8 @@
     },
     {
       "id": "count|Trigger|svo (aliases, triggers)|svo",
-      "digest": "522b2fb5771c5645",
-      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2525 in merged"
+      "digest": "84e78e298fee56b6",
+      "text": "Trigger  svo (aliases, triggers) / 'svo': 2533 items originally, 2536 in merged"
     },
     {
       "id": "count|Trigger|svo (namedb)|Data Capture",
@@ -1144,17 +1199,17 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "83b1517880a6e107",
+      "digest": "e115020fe6dbe45f",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Alias functions|script",
-      "digest": "f22f977f50e7dd0c",
+      "digest": "25ae94954f1d3389",
       "text": "Script   svo (alias and defence functions) Alias functions [script]"
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Defences|script",
-      "digest": "dcdf5fb000d3f316",
+      "digest": "b86f2a6ee9e453b7",
       "text": "Script   svo (alias and defence functions) Defences [script]"
     },
     {
@@ -1179,7 +1234,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Curing skeleton|script",
-      "digest": "93f6a63be64f3d35",
+      "digest": "e67c46b844c7ab5f",
       "text": "Script   svo (curing skeleton, controllers, action system) Curing skeleton [script]"
     },
     {
@@ -1189,7 +1244,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "78db88785e475655",
+      "digest": "4edce332b99a0e75",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
@@ -1314,7 +1369,7 @@
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Config system|script",
-      "digest": "a549e0ac25421944",
+      "digest": "ebc295d52ccfecb1",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Config system [script]"
     },
     {
@@ -1334,7 +1389,7 @@
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Priorities|script",
-      "digest": "4752064326714f27",
+      "digest": "e240ec9881b22398",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Priorities [script]"
     },
     {
@@ -1444,7 +1499,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Empty cure handling|script",
-      "digest": "58bc0e807093d7f0",
+      "digest": "191db84616b41dc8",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Empty cure handling [script]"
     },
     {
@@ -1454,12 +1509,12 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Miscellaneous functions|script",
-      "digest": "3038094e0787f65a",
+      "digest": "51731d3c3eedbee2",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Miscellaneous functions [script]"
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Setup|script",
-      "digest": "4a767b77a9554506",
+      "digest": "91ccb8d3ad764f44",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Setup [script]"
     },
     {
@@ -1474,7 +1529,7 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "0e8239a0c2b3053e",
+      "digest": "ccd4f179328a95c2",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {

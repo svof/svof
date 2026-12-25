@@ -454,8 +454,8 @@ do
   -- means a rename lost one. blindness and deafness aren't here although the
   -- actions' gamename is blind and deaf: sk.serverlistnames has the names
   -- the game lists them under.
-  local UNMAPPED = "dazed, diminished, fratricide, frostbite, grievouswounds, icebound, "
-    .. "internalbleeding, kkractlebrand, stridulating"
+  local UNMAPPED = "diminished, fratricide, frostbite, grievouswounds, icebound, "
+    .. "kkractlebrand, stridulating"
   g.lines(LIST_STACK)
   eq(table.concat(g.sk.serverunmapped("normal"), ", "), UNMAPPED, "the list's names svof has no action for")
   eq(#g.sk.serverunmapped("slowcuring"), 0, "a set that wasn't read has none")

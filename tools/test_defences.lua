@@ -108,10 +108,10 @@ local function echoed(w, text)
 end
 
 -- a row of vcustomdef's screen: its label, then its value, echoed apart so
--- each takes its own colour
+-- each takes its own colour. A long value goes on under where it starts
 local function row_echoed(w, label, value)
   for i = 1, #w.echoes - 1 do
-    if w.echoes[i]:find(label, 1, true) and w.echoes[i + 1]:find(value, 1, true) == 1 then return true end
+    if w.echoes[i]:find(label, 1, true) and w.echoes[i + 1]:gsub("\n +", " "):find(value, 1, true) == 1 then return true end
   end
   return false
 end
@@ -1577,9 +1577,9 @@ do
   w.advance(10) -- which doesn't answer here
   local typed = false
   for _, l in ipairs(w.links) do
-    if l:find('printCmdLine("vcustomdef shimmer command ")', 1, true) then typed = true end
+    if l:find('printCmdLine("vcustomdef shimmer command shimmer on")', 1, true) then typed = true end
   end
-  eq(typed, true, "customdef: its change links type a vcustomdef command")
+  eq(typed, true, "customdef: its change buttons put the part on the command line")
   eq(d and d.class, "monk", "customdef: for the class you are in")
   cmd("shimmer got You begin to shimmer.")
   cmd("shimmer lost You stop shimmering.")
@@ -1599,8 +1599,8 @@ do
   eq(table.concat(links, ","), "tekura,kaido,telepathy,shikudo", "customdef: a link for each of the Monk's skillsets")
   w.run([[svo.defences.custom_set("shimmer", 'skillset', "tekura")]])
   eq(d and d.skillset, "tekura", "customdef: clicking one sets it")
-  eq(row_echoed(w, string.rep("-", 70), "  Actions:"), true,
-    "customdef: the screen's links come under a line, labelled Actions (the user's ask, 2026-10-17)")  cmd("shimmer test")
+  eq(echoed(w, "-- Actions ---"), true,
+    "customdef: the screen's buttons come under a line, labelled Actions (the user's ask, 2026-10-17)")  cmd("shimmer test")
   eq(echoed(w, "shimmer, for Monk, under Tekura:"), true, "customdef: test says where it's shown")
   eq(echoed(w, "It's ready to install."), true, "customdef: test says it is ready")
   eq(svo.defs_data.shimmer, nil, "customdef: a draft changes nothing in play")
@@ -1722,7 +1722,7 @@ do
   for i = links + 1, #w.links do
     if w.links[i]:find('^vcustomdef .* printCmdLine%("vcustomdef ') then forms = forms + 1 end
   end
-  eq(forms, 14, "usage: each a link that types it")
+  eq(forms, 15, "usage: each a link that types it")
   for _, typed in ipairs({ "<name>", "shimmer got <line>", "shimmer class|skillset|command|gmcp <value>",
       "export [file]|import <file>", "export [file]", "shimmer fetch [game name]" }) do
     local before = #w.echoes
@@ -1952,6 +1952,57 @@ do
   eq(svo.defences.custom_problem("shimmering", d), "it has no command to raise it",
     "DEFENCE SHOW: which leaves only the command to set")
 
+  -- a defence with no description: the game puts DefMsg on Description's
+  -- line (the user's log, 2026-12-22)
+  cmd("epitomise")
+  game("Defence:            Epitomise (epitomise)")
+  game("Description:        DefMsg:             You are epitomising martial perfection.")
+  game("EnactMsg:           You stand tall, an image of perfection with every flawless move ")
+  game("and counter.")
+  game("FadeMsg:            You are no longer epitomising martial perfection.")
+  game("Profession:         No")
+  game("Strippable:         No")
+  d = svo.defences.custom_drafts.epitomise or { on = {}, off = {} }
+  eq(d.def, "You are epitomising martial perfection.", "DEFENCE SHOW: DefMsg after an empty Description is the DEF line")
+  eq(d.on[1], "You stand tall, an image of perfection with every flawless move and counter.",
+    "DEFENCE SHOW: and the gain line after it is whole")
+  eq(d.off[1], "You are no longer epitomising martial perfection.", "DEFENCE SHOW: and the loss line")
+
+  -- one whose DefMsg wraps there, and whose last label follows an empty one
+  cmd("glower")
+  game("Defence:            Glower (glower)")
+  game("Description:        DefMsg:             You are glowering at ")
+  game("everyone.")
+  game("EnactMsg:           FadeMsg:            You stop glowering.")
+  game("Profession:         Strippable:         No")
+  d = svo.defences.custom_drafts.glower or { on = {}, off = {} }
+  eq(d.def, "You are glowering at everyone.", "DEFENCE SHOW: that DEF line is joined where it wrapped")
+  eq(#d.on, 0, "DEFENCE SHOW: an empty EnactMsg gives no gain line")
+  eq(d.off[1], "You stop glowering.", "DEFENCE SHOW: and FadeMsg after it is the loss line")
+  eq(listening(), false, "DEFENCE SHOW: Strippable after an empty label still ends the reply")
+
+  -- one with neither a gain nor a loss line, as 37 of the game's are
+  cmd("glisten")
+  game("Defence:            Glisten (glisten)")
+  game("DefMsg:             Warning: you are glistening.")
+  game("EnactMsg:           FadeMsg:            Profession:         No")
+  game("Strippable:         No")
+  d = svo.defences.custom_drafts.glisten or { on = {}, off = {} }
+  eq(#d.on + #d.off, 0, "DEFENCE SHOW: two empty labels in a row give no lines")
+  eq(d.class, "all", "DEFENCE SHOW: and Profession after them is read")
+  eq(d.def, "Warning: you are glistening.", "DEFENCE SHOW: a word and a colon starting a value isn't a label")
+
+  -- the same on a narrow screen, where Profession's value wraps
+  cmd("gloam")
+  game("Defence:            Gloam (gloam)")
+  game("DefMsg:             You are gloaming.")
+  game("EnactMsg:           FadeMsg:            Profession:         ")
+  game("No")
+  game("Strippable:         No")
+  d = svo.defences.custom_drafts.gloam or { on = {}, off = {} }
+  eq(#d.on + #d.off, 0, "DEFENCE SHOW: nor when the line wraps after them")
+  eq(d.class, "all", "DEFENCE SHOW: and Profession's value is read from the next line")
+
   -- a reply that ends at the prompt
   cmd("gleam")
   game("Defence:            Gleam (gleam)")
@@ -2073,6 +2124,432 @@ do
   eq(coloured.install, "0,204,0", "links: install green")
 end
 
+-- the look of vcustomdef's screens (the user's ask, 2026-12-22)
+do
+  local w = world.new({ class = "Monk" })
+  local svo = w.svo
+  local cmd = svo.defences.customdef_command
+  w.env.rex = world.rex_stub
+  -- what's shown, as the player sees it, and the colour of each piece
+  local shown, colour, colours, typed = {}, nil, {}, nil
+  local function put(text) shown[#shown + 1] = text colours[text] = colour end
+  w.env.echo, w.env.echoLink = put, put
+  w.env.setFgColor = function (r, g, b) colour = table.concat({ r, g, b }, ",") end
+  w.env.resetFormat = function () colour = nil end
+  w.env.printCmdLine = function (text) typed = text end
+  local function screen(command)
+    shown, colours = {}, {}
+    cmd(command)
+    return table.concat(shown)
+  end
+  local function has(s, text, why) eq(s:find(text, 1, true) ~= nil, true, "look: " .. why) end
+
+  cmd("glint class all")
+  w.advance(10)
+  cmd("glint got You stand tall, an image of perfection with every flawless move and counter, every evasion.")
+  cmd("glint got You glint.")
+  cmd("glint def You are glinting.")
+  cmd("glint lostpattern ^You (\\w+)\\.$")
+  local s = screen("glint")
+  has(s, "  Class         every class  (change)\n", "a button is in brackets")
+  has(s, "  Command       (not set)  (set)\n", "a part with nothing yet is set, not changed")
+  has(s, "\n  Gained when   You stand tall, an image of perfection with every flawless move\n"
+    .. "                and counter, every evasion.  (edit) (x)\n                You glint.  (edit) (x)\n"
+    .. "                add:  (from the screen) (type it) (pattern)\n\n",
+    "a long line goes on under where it starts, each has edit then x, and one row adds more")
+  has(s, "\n  Lost when     (no line)\n    or matches  ^You (\\w+)\\.$  (edit) (x)\n", "a pattern has them too")
+  has(s, "\n  DEF shows     You are glinting.  (edit) (x)\n                or:  (from the screen) (pattern) (DEF doesn't list it)\n",
+    "DEF's one line can be edited, removed or replaced")
+  has(s, "  Status        can't be installed yet: it has no command to raise it\n", "the status says what's missing")
+  eq(colours["can't be installed yet: it has no command to raise it"], "255,99,71", "look: in red")
+
+  -- the theme's colour, whichever it is
+  svo.conf.echotype = "Ashtan"
+  svo.updatevecho()
+  screen("glint")
+  eq(colours["  Class         "], "159,128,180", "look: a label takes the theme's colour")
+  eq(colours["  -- Basics " .. string.rep("-", 60) .. "\n"], "159,128,180", "look: and a heading")
+  svo.conf.echotype = "Eleusis"
+  svo.updatevecho()
+  screen("glint")
+  eq(colours["  Class         "], "62,245,62", "look: another theme, another colour")
+  eq(colours["edit"], "255,255,255", "look: links stay white")
+
+  -- the window's width
+  w.env.getWindowWrap = function () return 60 end
+  w.env.getColumnCount = function () return 200 end
+  for l in screen("glint"):gmatch("[^\n]+") do
+    if l:find("^ ") and not l:find("^  %-%-") then eq(#l < 60, true, "look: fits where Mudlet wraps: " .. l) end
+  end
+  w.env.getWindowWrap, w.env.getColumnCount = nil, nil
+
+  -- edit puts the line on the command line, and sent back changed it
+  -- replaces that one, in its place
+  local edit
+  w.env.echoLink = function (text, code) put(text) if text == "edit" and not edit then edit = code end end
+  screen("glint")
+  w.env.echoLink = put
+  w.run(edit)
+  eq(typed, "vcustomdef glint edit got 1 You stand tall, an image of perfection with every flawless move and counter, every evasion.",
+    "look: edit puts the line on the command line")
+  local d = svo.defences.custom_drafts.glint
+  cmd("glint edit got 1 You stand tall.")
+  eq(table.concat(d.on, "|"), "You stand tall.|You glint.", "look: and sent, it replaces that line")
+  cmd("glint edit lostpattern 1 ^You (\\w+) away\\.$")
+  eq(d.offr[1], "^You (\\w+) away\\.$", "look: as it does a pattern")
+  cmd("glint edit def 1 You glint brightly.")
+  eq(d.def, "You glint brightly.", "look: and DEF's line")
+  cmd("glint edit got 3 You gleam.")
+  eq(echoed(w, "glint doesn't have a got number 3 to edit."), true, "look: an edit past the last line is refused")
+  eq(table.concat(d.on, "|"), "You stand tall.|You glint.", "look: changes nothing")
+  cmd("glint edit got 1")
+  cmd("glint edit nosuch 1 You gleam.")
+  eq(table.concat(d.on, "|"), "You stand tall.|You glint.", "look: nor does one with no line, or no such kind")
+  cmd("glint edit got 2 You stand tall.")
+  eq(table.concat(d.on, "|"), "You stand tall.", "look: one the same as another leaves one of them")
+  cmd("glint edit lostpattern 1 ^You (dim$")
+  eq(d.offr[1], "^You (\\w+) away\\.$", "look: a pattern that can't be read is refused")
+  w.run('svo.defences.custom_unset("glint", "def", 1)')
+  eq(d.def, nil, "look: x takes DEF's line out")
+  cmd("glint edit got 1st place is yours.")
+  cmd("glint edit got 1 <line>")
+  eq(table.concat(d.on, "|"), "You stand tall.", "look: a number run into the line, or <line> itself, is refused")
+
+  -- the buttons of a screen from before another line was taken out
+  local codes
+  local function buttons(command)
+    codes = { edit = {}, x = {} }
+    w.env.echoLink = function (text, code) put(text) if codes[text] then table.insert(codes[text], code) end end
+    screen(command)
+    w.env.echoLink = put
+    return codes
+  end
+  local on = d.on
+  local function lines(...) d.on = { ... } return buttons("glint") end
+  local old = lines("A line.", "B line.", "C line.")
+  w.run(old.x[1])
+  eq(table.concat(d.on, "|"), "B line.|C line.", "look: x takes its line out")
+  w.run(old.x[1])
+  eq(table.concat(d.on, "|"), "B line.|C line.", "look: and clicked again takes out no other")
+  w.run(old.edit[2])
+  eq(typed, "vcustomdef glint edit got 1 B line.", "look: an older screen's edit has the number its line has now")
+  cmd("glint edit got 1 B line.")
+  eq(table.concat(d.on, "|"), "B line.|C line.", "look: sent as it is changes nothing")
+  cmd("glint edit got 1 B line changed.")
+  eq(table.concat(d.on, "|"), "B line changed.|C line.", "look: and changed, changes its own line")
+  cmd("glint edit got 1 B line changed again.")
+  eq(table.concat(d.on, "|"), "B line changed again.|C line.", "look: as it does when sent again")
+  typed = nil
+  w.run(old.edit[2])
+  eq(typed, nil, "look: one whose line has gone puts nothing on the command line")
+  eq(echoed(w, 'glint doesn\'t have "B line." any more, so there\'s nothing to edit.'), true, "look: and says so")
+  cmd("glint edit got 2 C line changed.")
+  eq(d.on[2], "C line changed.", "look: and doesn't get in the way of the next")
+
+  -- a line before it taken out between the click and sending it
+  old = lines("A line.", "B line.", "C line.")
+  w.run(old.edit[2])
+  w.run(old.x[1])
+  cmd("glint edit got 2 B line changed.")
+  eq(table.concat(d.on, "|"), "B line.|C line.", "look: an edit whose line has moved since changes nothing")
+  eq(echoed(w, '"B line." is number 1 now, so nothing was changed.'), true, "look: says so")
+  eq(typed, "vcustomdef glint edit got 1 B line changed.", "look: and has the number it needs on the command line")
+  cmd("glint edit got 1 B line changed.")
+  eq(table.concat(d.on, "|"), "B line changed.|C line.", "look: which changes its own line")
+  -- and sent again from the history once it has been changed
+  old = lines("A line.", "B line.", "C line.")
+  w.run(old.edit[2])
+  cmd("glint edit got 2 B line changed.")
+  w.run(old.x[1])
+  cmd("glint edit got 2 B line changed again.")
+  eq(table.concat(d.on, "|"), "B line changed.|C line.", "look: nor does one sent again")
+  -- its own line taken out
+  old = lines("A line.", "B line.", "C line.")
+  w.run(old.edit[2])
+  w.run(old.x[2])
+  cmd("glint edit got 2 B line changed.")
+  eq(table.concat(d.on, "|"), "A line.|C line.", "look: nor one whose line was taken out")
+  eq(echoed(w, 'glint doesn\'t have "B line." any more, so nothing was changed. Number 2 is "C line." now'), true,
+    "look: which says what that number is")
+  cmd("glint edit got 2 C line changed.")
+  eq(table.concat(d.on, "|"), "A line.|C line changed.", "look: and sent again, changes that")
+
+  d.offr = { "^A$", "^B$", "^C$" }
+  old = buttons("glint")
+  w.run('svo.defences.custom_unset("glint", "offr", 1, "^A$")')
+  w.run(old.edit[#d.on + 2])
+  eq(typed, "vcustomdef glint edit lostpattern 1 ^B$", "look: a pattern's too")
+  d.offr = { "^You (\\w+) away\\.$" }
+
+  -- a line's outer spaces, which the command loses
+  old = lines("  You glint. ")
+  w.run(old.edit[1])
+  cmd(typed:match("^vcustomdef (.*)$"))
+  eq(d.on[1], "  You glint. ", "look: a line's outer spaces stay when it's sent as it is")
+  cmd("glint edit got 1 You gleam.")
+  eq(d.on[1], "  You gleam. ", "look: and when it's changed")
+  d.on = on
+
+  -- one that isn't defined
+  w.sent = {}
+  cmd("glnt edit got 1 You glint.")
+  eq(svo.defences.custom_drafts.glnt, nil, "look: editing a mistyped name doesn't start a definition")
+  eq(#w.sent, 0, "look: or ask the game about it")
+  cmd("glint edit def 1 none")
+  eq(d.def, nil, "look: there's no DEF line to edit")
+  eq(d.notondef, true, "look: but none says DEF doesn't list it, as def none does")
+  cmd("glint def You are glinting.")
+  cmd("glint edit def 1 none")
+  eq(d.def, nil, "look: with a line there too, rather than a line saying none")
+  d.notondef = nil
+
+  -- ready, then installed
+  cmd("glint edit lostpattern 1 ^You wane\\.$")
+  has(screen("glint command glint on"), "  Status        ready to install\n", "ready once nothing's missing")
+  eq(colours["ready to install"], "0,204,0", "look: in green")
+  cmd("glint install")
+  has(screen("glint"), "  Status        installed and in use\n", "installed")
+  has(screen(""), "glint: every class, in use  (test)  (delete)\n", "looking at it doesn't make it a change in the list")
+  has(screen("glint command glint up"), "  Status        changes ready to install\n", "a change waits for install")
+  has(screen(""), "glint: every class, changes not installed  (test)  (delete)\n", "and the list says so")
+
+  -- a change to svof's own
+  cmd("alertness edit got 1 You perk up.")
+  s = screen("alertness")
+  has(s, "  Gained when   You perk up.  (edit) (x)\n", "a line of svof's own can be edited")
+  has(s, "\n    Svof's      You prick up your ears.\n", "with svof's under it")
+  has(s, "  Status        changes ready to install\n", "and its status")
+  eq(svo.defs_data.alertness.on[1] ~= "You perk up.", true, "look: svof's own stays until it's installed")
+end
+
+-- every kind of line's edits and buttons, on a definition and on a change to
+-- svof's own, then what the status row says
+do
+  local w = world.new({ class = "Monk" })
+  local svo = w.svo
+  local cmd = svo.defences.customdef_command
+  w.env.rex = world.rex_stub
+  local typed
+  w.env.printCmdLine = function (text) typed = text end
+  local links, shown
+  local function screen(command)
+    links, shown = {}, {}
+    local echo, echoLink = w.env.echo, w.env.echoLink
+    w.env.echo = function (text) shown[#shown + 1] = text end
+    w.env.echoLink = function (text, code) shown[#shown + 1] = text links[#links + 1] = { text, code } end
+    cmd(command)
+    w.env.echo, w.env.echoLink = echo, echoLink
+    return table.concat(shown)
+  end
+  -- what a button's links put on the command line, in the screen's order
+  local function types(text)
+    local t = {}
+    for _, l in ipairs(links) do
+      if l[1] == text then
+        typed = nil
+        w.run(l[2])
+        t[#t + 1] = tostring(typed)
+      end
+    end
+    return table.concat(t, "|")
+  end
+  local kinds = { { 'on', 'got' }, { 'onr', 'gotpattern' }, { 'off', 'lost' }, { 'offr', 'lostpattern' },
+    { 'def', 'def' }, { 'defr', 'defpattern' } }
+  local function fill(d, onedef)
+    for _, k in ipairs(kinds) do d[k[1]] = { k[2] .. " a", k[2] .. " b" } end
+    if onedef then d.def = "def a" end
+  end
+  local function field(d, f) return type(d[f]) == 'table' and table.concat(d[f], ",") or tostring(d[f]) end
+
+  cmd("glint class all")
+  w.advance(10)
+  local own = svo.defences.edit_draft_of("alertness")
+  for _, case in ipairs({ { "glint", svo.defences.custom_drafts.glint, true }, { "alertness", own } }) do
+    local name, d, onedef = case[1], case[2], case[3]
+    for _, k in ipairs(kinds) do
+      fill(d, onedef)
+      cmd(string.format("%s edit %s 1 changed", name, k[2]:upper()))
+      for _, other in ipairs(kinds) do
+        local one = onedef and other[1] == 'def'
+        local want = other == k and (one and "changed" or "changed," .. k[2] .. " b")
+          or one and "def a" or other[2] .. " a," .. other[2] .. " b"
+        eq(field(d, other[1]), want, string.format("look: %s's %s after an edit of its %s", name, other[1], k[2]))
+      end
+    end
+    eq(type(d.def), onedef and 'string' or 'table', "look: " .. name .. "'s DEF line is kept as it was")
+
+    fill(d, onedef)
+    screen(name)
+    local edits, removes, adds, patterns = {}, {}, {}, {}
+    for _, k in ipairs(kinds) do
+      for i, letter in ipairs({ "a", "b" }) do
+        if not (onedef and k[1] == 'def' and i == 2) then
+          edits[#edits + 1] = string.format("vcustomdef %s edit %s %d %s %s", name, k[2], i, k[2], letter)
+          removes[#removes + 1] = string.format("svo.defences.custom_unset(%q, %q, %d, %q)", name, k[1], i, k[2] .. " " .. letter)
+        end
+      end
+      if k[2]:find("pattern$") then patterns[#patterns + 1] = string.format("vcustomdef %s %s ", name, k[2])
+      elseif not (onedef and k[1] == 'def') then adds[#adds + 1] = string.format("vcustomdef %s %s ", name, k[2]) end
+    end
+    eq(types("edit"), table.concat(edits, "|"), "look: each of " .. name .. "'s edit buttons is for its own line")
+    local x = {}
+    for _, l in ipairs(links) do if l[1] == 'x' then x[#x + 1] = l[2] end end
+    eq(table.concat(x, "|"), table.concat(removes, "|"), "look: and each x")
+    eq(types("pattern"), table.concat(patterns, "|"), "look: and each pattern button")
+    local typeit = types("type it")
+    eq(typeit:sub(-#table.concat(adds, "|")), table.concat(adds, "|"), "look: and each type it")
+    -- clicked twice on an older screen, an (x) takes out only its own
+    w.run(removes[3])
+    w.run(removes[3])
+    eq(field(d, 'onr'), "gotpattern b", "look: " .. name .. "'s x, clicked twice")
+    fill(d, onedef)
+    -- (x) on a pattern takes out that pattern
+    w.run(removes[4])
+    eq(field(d, 'onr') .. ";" .. field(d, 'on'), "gotpattern a;got a,got b", "look: x on " .. name .. "'s pattern")
+
+    cmd(name .. " edit gotpattern 1 ^You (dim$")
+    eq(echoed(w, "Can't use ^You (dim$ as a pattern"), true, "look: a pattern " .. name .. " can't have is refused, saying so")
+    cmd(name .. " edit lost 3 changed")
+    eq(echoed(w, name .. " doesn't have a lost number 3 to edit."), true, "look: and a line it doesn't have")
+    cmd(name .. " edit got 1 You glint (a little")
+    eq(d.on[1], "You glint (a little", "look: a line isn't read as a pattern")
+  end
+  cmd("glint edit got")
+  eq(echoed(w, "vcustomdef glint edit takes got, lost, def"), true, "look: an edit with parts missing says what it takes")
+  cmd("acrobaticz edit got 1 You flip.")
+  eq(echoed(w, "You haven't defined acrobaticz."), true, "look: and one of a name that isn't defined says so")
+
+  -- (change) puts there what's there now, or for Balance the other of its two
+  local d = { class = 'all', command = "glint on", gmcp = "glint", on = { "You glint." }, off = {}, def = "You are glinting." }
+  svo.defences.custom_drafts.glint = d
+  svo.defences.gmcp_confirmed.glint = true
+  screen("glint")
+  eq(types("change"), "vcustomdef glint class all|vcustomdef glint command glint on|vcustomdef glint balanceless yes|vcustomdef glint gmcp glint",
+    "look: change puts what's there now on the command line")
+  d.balanceless = true
+  screen("glint")
+  eq(types("change"):find("balanceless no", 1, true) ~= nil, true, "look: and for Balance, the other of its two")
+  d.balanceless = nil
+  svo.defences.edit_drafts.alertness = nil
+  screen("alertness")
+  eq(types("change"), "vcustomdef alertness command alertness on|vcustomdef alertness gmcp alertness", "look: for svof's own too")
+
+  -- the buttons of one since deleted
+  screen("glint")
+  local old = links
+  svo.defences.custom_delete("glint")
+  w.sent, typed = {}, nil
+  for _, l in ipairs(old) do if l[1] == 'x' or l[1] == 'edit' then w.run(l[2]) end end
+  eq(svo.defences.custom_drafts.glint, nil, "look: a deleted one's buttons don't start it again")
+  eq(#w.sent, 0, "look: or ask the game")
+  eq(typed, nil, "look: or put anything on the command line")
+  svo.defences.custom_drafts.glint = d
+
+  -- the status row, on one line
+  w.env.getWindowWrap, w.env.getColumnCount = function () return 400 end, function () return 400 end
+  local function status(name) return (screen(name):match("\n  Status        ([^\n]+)")) end
+  eq(status("glint"), "ready to install", "status: a new one")
+  cmd("glint install")
+  eq(status("glint"), "installed and in use", "status: installed")
+  for f, value in pairs({ skillset = 'tekura', command = "glint up", balanceless = true, gmcp = false,
+      notondef = true, on = { "You gleam." }, off = { "You dim." }, def = "You gleam.", onr = { "^You gl$" },
+      offr = { "^You d$" }, defr = { "^You g$" } }) do
+    svo.defences.custom_drafts.glint = nil
+    screen("glint")
+    svo.defences.custom_drafts.glint[f] = value or nil
+    eq(status("glint"), "changes ready to install", "status: changed in its " .. f)
+  end
+  svo.defences.custom_drafts.glint = nil
+  local installed = svo.defences.custom.glint
+  svo.defences.unregister("glint")
+  svo.defences.custom_registered.glint = nil
+  eq(status("glint"), "installed, but not in use until you install it again or Svof next loads", "status: one not in play")
+  eq(screen(""):find("glint: every class, installed, not in use", 1, true) ~= nil, true, "status: and in the list")
+  svo.defences.custom_drafts.glint = nil
+  installed.on = { "You prick up your ears." }
+  eq(status("glint"):find("installed, but not in use: ", 1, true) and status("glint"):find("alertness", 1, true) ~= nil, true,
+    "status: one that clashes says with what")
+  svo.defences.custom_drafts.glint = nil
+  installed.class = 'druid'
+  eq(status("glint"), "installed, for another class", "status: another class's")
+  svo.conf.customdefinitions = false
+  eq(status("glint"), "installed, but not in use, as vconfig customdefinitions is off", "status: with customdefinitions off")
+  svo.conf.customdefinitions = true
+
+  eq(status("alertness"), "nothing changed yet", "status: svof's own")
+  local a = svo.defences.edit_draft_of("alertness")
+  a.on, a.gmcp = {}, nil
+  eq(status("alertness"):find("can't be installed yet: it needs a line", 1, true), 1, "status: a change that can't be installed")
+  svo.defences.edit_drafts.alertness = nil
+  cmd("alertness edit got 1 You perk up.")
+  svo.defences.edit_install("alertness", true)
+  eq(status("alertness"), "your change is in use", "status: a change in use")
+  cmd("alertness edit got 1 You perk right up.")
+  eq(screen(""):find("alertness: every class, changes not installed", 1, true) ~= nil, true,
+    "status: in the list too, one changed since")
+  cmd("alertness edit got 1 You perk up.")
+  eq(screen(""):find("alertness: every class, in use", 1, true) ~= nil, true, "status: and put back")
+  local saved = svo.defences.edits.all and svo.defences.edits.all.alertness or svo.defences.edits.monk.alertness
+  saved.gmcp = "shield"
+  svo.defences.edit_drafts.alertness = nil
+  eq(status("alertness"), "your change is in use, but GMCP's shield is Svof's shield", "status: but for a GMCP name another has")
+  saved.gmcp = nil
+  svo.defences.edit_drafts.alertness = nil
+  -- one installed over it with customdefinitions off is only saved
+  svo.conf.customdefinitions = false
+  cmd("alertness edit got 1 You wake up.")
+  svo.defences.edit_install("alertness", true)
+  eq(svo.defs_data.alertness.on[1], "You perk up.", "status: the change before it is the one in play")
+  eq(status("alertness"), "your change is saved, but not in use, as vconfig customdefinitions is off", "status: and it says so")
+  eq(screen(""):find("not in use, as vconfig customdefinitions is off", 1, true) ~= nil, true, "status: as the list does")
+  svo.conf.customdefinitions = true
+  eq(status("alertness"), "your change is saved, but not in use until you install it again or Svof next loads",
+    "status: until it's installed, once that's on again")
+end
+
+-- a list of names goes on to another line between them, not inside one
+do
+  local w = world.new({ class = "Monk" })
+  local shown = {}
+  w.env.echo = function (t) shown[#shown + 1] = t end
+  w.env.echoLink = w.env.echo
+  w.env.getWindowWrap = function () return 41 end
+  w.svo.defences.ui.list({ "brokenleftleg (crippledleftleg)", { "burning", "x()", "" }, "corruption (corrupted)" })
+  eq(table.concat(shown), "  brokenleftleg (crippledleftleg),\n  burning, corruption (corrupted)\n",
+    "look: a list breaks between names")
+end
+
+-- DEF: the key to the marks goes under everything, the additional defences
+-- too (the user's log, 2026-12-22)
+do
+  local w = world.new({ class = "Monk" })
+  local svo = w.svo
+  svo.defences.custom_registered.shimmer = nil
+  local cmd = svo.defences.customdef_command
+  cmd("glint class all")
+  w.advance(10)
+  cmd("glint got You glint.")
+  cmd("glint command glint on")
+  cmd("glint install")
+  local function def_output(additional)
+    for name in pairs(additional) do svo.defences.nodef_list[name] = true end
+    local from = #w.echoes
+    svo.defs.defprompt()
+    local s = table.concat(w.echoes, "", from + 1):gsub("<%d+,%d+,%d+>", "")
+    local _, keys = s:gsub("you defined it", "")
+    return s, keys, s:find("* you defined it", 1, true) or 0, s:find("Additional defences", 1, true)
+  end
+  local extra
+  for name, rec in svo.defs_data:iter() do if rec.nodef then extra = name break end end
+  eq(extra ~= nil, true, "DEF: svof has a defence shown as an additional one")
+  local _, keys, key, more = def_output({ [extra] = true })
+  eq(keys, 1, "DEF: the key shows once")
+  eq(more ~= nil and key > more, true, "DEF: under the additional defences")
+  _, keys, _, more = def_output({})
+  eq(keys, 1, "DEF: and shows without any")
+  eq(more, nil, "DEF: which aren't mentioned then")
+end
+
 -- An element's lord and lady are one class: svof gives both the same
 -- skillset (the user, 2026-10-14)
 do
@@ -2107,7 +2584,7 @@ do
 end
 
 -- DEFENCE LIST names every defence the game reports, a page at a time, and
--- vcustomdef game shows the ones Svof doesn't track
+-- vcustomdef fetch shows the ones Svof doesn't track
 do
   local w = world.new({ class = "Monk" })
   local svo = w.svo
@@ -2120,8 +2597,8 @@ do
   end
   svo.defences.custom.avoid = { class = "all", command = "avoid", gmcp = "avoid", on = { "x" } }
 
-  cmd("game")
-  eq(w.sent[#w.sent], "defence list", "DEFENCE LIST: vcustomdef game asks for it")
+  cmd("fetch")
+  eq(w.sent[#w.sent], "defence list", "DEFENCE LIST: vcustomdef fetch asks for it")
   game("You snap your head up as you break your meditation.")
   game("All defences")
   game("------------------------------------------------")
@@ -2152,7 +2629,7 @@ do
 
   -- the last page ends with MORE, and MORE past the end gets the game's
   -- whisper (the user, 2026-10-10), which ends the list at once, whole
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Shimmering")
   game("[Type MORE if you wish to continue reading. (100% shown)]")
@@ -2166,7 +2643,7 @@ do
   eq(#w.sent, mores, "DEFENCE LIST: and no more MOREs are sent")
 
   -- no list at all
-  cmd("game")
+  cmd("fetch")
   w.advance(20)
   eq(echoed(w, "The game didn't send its list of defences."), true, "DEFENCE LIST: says when nothing came")
   w.advance(120) -- and it never comes, so svof stops waiting for its page
@@ -2179,7 +2656,7 @@ do
   svo.deleteLineP = function () gagged[#gagged + 1] = w.env.line end
   local send, echoes_command = w.env.send, nil
   w.env.send = function (c, e) echoes_command = e return send(c, e) end
-  cmd("game")
+  cmd("fetch")
   w.env.send = send
   game("All defences")
   game("------------------------------------------------")
@@ -2428,7 +2905,7 @@ do
   local function names() return svo.defences.game_defences and svo.defences.game_defences.names or {} end
 
   -- the next page doesn't come in time
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("------------------------------------------------")
   game("Accursedresolve")
@@ -2456,11 +2933,11 @@ do
   eq(#gagged, before, "late pages: and gags nothing more")
 
   -- no page in time, and asked again: the first page owed answers it
-  cmd("game")
+  cmd("fetch")
   sent = #w.sent
   w.advance(10)
   eq(echoed(w, "The game didn't send its list of defences."), true, "late pages: no page came")
-  cmd("game")
+  cmd("fetch")
   eq(#w.sent, sent, "late pages: asked again, svof waits for the first page owed rather than ask twice")
   game("All defences")
   game("Accursedresolve")
@@ -2471,11 +2948,11 @@ do
 
   -- asked again while the first page owed is coming: that page is gagged
   -- to its end, and the new list asks for its own
-  cmd("game")
+  cmd("fetch")
   w.advance(10)
   before = #gagged
   game("All defences")
-  cmd("game")
+  cmd("fetch")
   eq(w.sent[#w.sent], "defence list", "late pages: asked again once the page owed has started, svof asks")
   game("Accursedresolve")
   prompt()
@@ -2486,7 +2963,7 @@ do
   eq(names().aiming == true and names().accursedresolve == nil, true, "late pages: the new list reads its own")
 
   -- a first page late, with no list asked since, is gagged too
-  cmd("game")
+  cmd("fetch")
   w.advance(10)
   before = #gagged
   sent = #w.sent
@@ -2500,7 +2977,7 @@ do
 
   -- a page owed that turns out not to be the list's, such as another text
   -- continued by MORE: gagging stops at its first line no page has
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Accursedresolve")
   game("[Type MORE if you wish to continue reading. (50% shown)]")
@@ -2515,13 +2992,13 @@ do
 
   -- a list asked while a page after MORE is owed: the page comes first,
   -- and is gagged, and the new list reads its own
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Accursedresolve")
   game("[Type MORE if you wish to continue reading. (50% shown)]")
   prompt()
   w.advance(10)
-  cmd("game")
+  cmd("fetch")
   eq(w.sent[#w.sent], "defence list", "late pages: a new list asks for it")
   before = #gagged
   game("[File continued via MORE]")
@@ -2537,13 +3014,13 @@ do
     "late pages: and the new list is its own")
 
   -- the page owed never comes: the new list's first page shows it won't
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Accursedresolve")
   game("[Type MORE if you wish to continue reading. (50% shown)]")
   prompt()
   w.advance(10)
-  cmd("game")
+  cmd("fetch")
   game("All defences")
   game("Aiming")
   game("[Type MORE if you wish to continue reading. (50% shown)]")
@@ -2557,7 +3034,7 @@ do
     "late pages: and the new list reads its next page")
 
   -- svof waits two minutes for a page owed
-  cmd("game")
+  cmd("fetch")
   w.advance(10)
   eq(listening(), true, "late pages: waiting for the first page owed")
   w.advance(120)
@@ -2943,7 +3420,7 @@ do
   eq(echoed(w, "alertness, Svof's own defence:"), true, "changes: vcustomdef with svof's own name shows svof's own")
   eq(echoed(w, "A change replaces Svof's version, and Svof's updates to alertness don't reach you while it's in use."),
     true, "changes: and what a change does")
-  eq(row_echoed(w, string.rep("-", 70), "  Actions:"), true, "changes: its links come under a line, labelled Actions")
+  eq(echoed(w, "-- Actions ---"), true, "changes: its links come under a line, labelled Actions")
   local d = svo.defences.edit_drafts.alertness or { on = {} }
   eq(#d.on, 3, "changes: the change starts from svof's own lines")
 
@@ -2956,7 +3433,7 @@ do
     true, "changes: the first install warns what it does")
   eq(phys.action, "alertness on", "changes: and changes nothing until it's confirmed")
   local writes = #w.writes
-  if link("(change it)") then w.run(link("(change it)")) end
+  if link("change it") then w.run(link("change it")) end
   eq(phys.action, "alertness up", "changes: confirmed, svof raises it with the new command")
   eq(svo.sys.input_to_actions["alertness up"], phys, "changes: and takes that command for its own when it's typed")
   eq(svo.sys.input_to_actions["alertness on"], nil, "changes: and not the old one")
@@ -2990,11 +3467,11 @@ do
   eq(echoed(w, "Can't change rebounding's command: Svof raises it with smoke, so it has no command to change."), true,
     "changes: a defence svof raises another way keeps its command")
   cmd("rebounding")
-  eq(row_echoed(w, "or matches:", svo.defs_data.rebounding.offr[1]), true,
+  eq(row_echoed(w, "or matches", svo.defs_data.rebounding.offr[1]), true,
     "changes: the screen shows svof's patterns, which a change can change (section 19)")
   eq(echoed(w, "the wait for it after its command"), true, "changes: and its wait")
   cmd("riding")
-  eq(echoed(w, "Svof's action for it is written by hand, so a change can't replace its command"), true,
+  eq(row_echoed(w, "Command", "Svof's action for it is written by hand, so a change can't replace its command"), true,
     "changes: riding's action is written by hand, so its command stays")
   eq(echoed(w, "its own handling of its lines"), true, "changes: and its loss lines have a handler of their own")
   cmd("alertness class all")
@@ -3010,7 +3487,7 @@ do
   -- a class's defence is the class's change
   cmd("astralform got You become a being of light.")
   cmd("astralform install")
-  if link("(change it)") then w.run(link("(change it)")) end
+  if link("change it") then w.run(link("change it")) end
   eq(svo.defences.edits.occultist and svo.defences.edits.occultist.astralform ~= nil, true,
     "changes: astralform, an Occultism defence, is the Occultist's change")
 
@@ -3105,7 +3582,7 @@ do -- a change is put into play as svof loads, and says when svof's own changed 
   svo.classchange("Monk")
   eq(echoed(w, "Svof doesn't have oldward any more, so your change to it isn't used."), true,
     "changes: a change to a defence svof dropped is said")
-  if link("(forget it)") then w.run(link("(forget it)")) end
+  if link("forget it") then w.run(link("forget it")) end
   eq(svo.defences.edits.all.oldward, nil, "changes: and can be deleted")
 
   -- reset
@@ -3161,10 +3638,10 @@ do -- a change can move a class's defence to another skillset, as a class
   svo.ignoreskill("astralform", true)
 
   cmd("astralform")
-  eq(row_echoed(w, "skillset:", "occultism"), true, "skillset change: the screen shows its skillset")
+  eq(row_echoed(w, "Skillset", "occultism"), true, "skillset change: the screen shows its skillset")
   eq(link("tarot"), [[svo.defences.custom_set("astralform", 'skillset', "tarot")]],
     "skillset change: with a link to each of the class's others")
-  eq(link("type one") ~= nil, true, "skillset change: and one to type one")
+  eq(link("type it") ~= nil, true, "skillset change: and one to type one")
   cmd("astralform skillset Tarot")
   eq(svo.defences.edit_drafts.astralform.skillset, "tarot", "skillset change: vcustomdef <name> skillset sets it")
   eq(svo.defs_data.astralform.type, "occultism", "skillset change: which waits for install")
@@ -3198,7 +3675,7 @@ do -- a change can move a class's defence to another skillset, as a class
   eq(echoed(w, "Svof's own alertness is a general defence, which every class has, so its skillset stays."), true,
     "skillset change: a general defence's skillset stays")
   cmd("alertness")
-  eq(row_echoed(w, "skillset:", "general, which every class has, so it stays there"), true,
+  eq(row_echoed(w, "Skillset", "general, which every class has, so it stays there"), true,
     "skillset change: and its screen says so")
 end
 
@@ -3235,8 +3712,8 @@ do -- a definition saved in another class, where svof has its own by that
   svo.classchange("Occultist")
   eq(echoed(w, "Svof has its own astralform in this class, so the one you defined isn't used."), true,
     "clash: as an Occultist, svof says its own is used")
-  eq(link("(delete it)") ~= nil, true, "clash: with a link to delete the definition")
-  if link("(make it a change to Svof's own)") then w.run(link("(make it a change to Svof's own)")) end
+  eq(link("delete it") ~= nil, true, "clash: with a link to delete the definition")
+  if link("make it a change to Svof's own") then w.run(link("make it a change to Svof's own")) end
   local d = svo.defences.edit_drafts.astralform or { on = {} }
   local joined = false
   for _, l in ipairs(d.on) do if l == "You become a being of light." then joined = true end end
@@ -3714,7 +4191,7 @@ do -- a name svof has in other classes is refused, and copied instead
   svo.defences.custom.acrobatics = { class = "monk", skillset = "kaido", command = "flip", on = { "You flip about." }, off = {} }
   svo.defences.custom_drafts.acrobatics = nil
   cmd("acrobatics")
-  eq(link_of(w, "(use Svof's own instead)"), 'svo.defences.copy_offer("acrobatics")',
+  eq(link_of(w, "use Svof's own instead"), 'svo.defences.copy_offer("acrobatics")',
     "copies: a definition of a name svof has elsewhere links to svof's own")
   svo.defences.copy_own("acrobatics", 2)
   d = svo.defences.custom_drafts.acrobatics or { on = {} }
@@ -3726,7 +4203,7 @@ do -- a name svof has in other classes is refused, and copied instead
   -- svof's patterns come with a copy, to see and change: a Serpent's ghost
   local pattern = svo.defences.catalog().ghost[1].offr[1]
   svo.defences.copy_own("ghost", 1)
-  eq(row_echoed(w, "or matches:", pattern), true, "copies: the screen shows svof's loss pattern")
+  eq(row_echoed(w, "or matches", pattern), true, "copies: the screen shows svof's loss pattern")
   eq(svo.defences.custom_drafts.ghost.offr[1], pattern, "copies: as the copy's own")
   -- and its other lines, kept as they are: a Druid's concealment
   svo.defences.copy_own("concealment", 1)
@@ -3842,7 +4319,7 @@ do -- (1) a class with svof's own has nothing to copy, and a copy gives way to i
   reload(svo, "Bard")
   eq(echoed(w, "Svof has its own acrobatics in this class now, so your copy of it isn't used."), true,
     "copies: a copy for the class, once svof has it there, says so")
-  eq(link_of(w, "(delete it)"), 'svo.defences.custom_delete("acrobatics")', "copies: with a link to delete it")
+  eq(link_of(w, "delete it"), 'svo.defences.custom_delete("acrobatics")', "copies: with a link to delete it")
 end
 
 do -- (2, 5) a GMCP name another defence has
@@ -4058,8 +4535,8 @@ do
   cmd("glint gotpattern ^You glint at (\\w+)\\.$")
   local d = svo.defences.custom_drafts.glint
   eq(d.onr and d.onr[1], "^You glint at (\\w+)\\.$", "patterns: gotpattern adds a gain pattern")
-  eq(row_echoed(w, "or matches:", "^You glint at (\\w+)\\.$"), true, "patterns: shown under the gain lines")
-  eq(link_of(w, "add a pattern") ~= nil, true, "patterns: with a link to add one")
+  eq(row_echoed(w, "or matches", "^You glint at (\\w+)\\.$"), true, "patterns: shown under the gain lines")
+  eq(link_of(w, "pattern") ~= nil, true, "patterns: with a link to add one")
   cmd("glint test")
   eq(echoed(w, "It knows it's up from 1 pattern."), true, "patterns: a pattern alone says it's up")
   cmd("glint got You glint.")
@@ -4132,12 +4609,12 @@ do -- a change to svof's own takes patterns too (the user, 2026-10-11)
   local own = type(onr) == "table" and onr[1] or onr
   local new ="^(\\w+)'s guardian surrounds you with a protective shield\\.$"
   cmd("shield")
-  eq(row_echoed(w, "or matches:", own), true, "change patterns: the screen shows svof's gain pattern")
+  eq(row_echoed(w, "or matches", own), true, "change patterns: the screen shows svof's gain pattern")
   w.run('svo.defences.custom_unset("shield", "onr", 1)')
   cmd("shield gotpattern ^(\\w+'s guardian")
   eq(echoed(w, "it isn't a pattern Svof can read"), true, "change patterns: one rex can't read is refused")
   cmd("shield gotpattern " .. new)
-  eq(echoed(w, "Svof's: " .. own), true, "change patterns: and svof's next to a changed one")
+  eq(row_echoed(w, "Svof's", own), true, "change patterns: and svof's next to a changed one")
   w.echoes = {}
   cmd("shield test")
   eq(echoed(w, "Your change replaces its gain patterns."), true, "change patterns: test says what the change replaces")

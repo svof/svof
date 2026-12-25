@@ -4235,7 +4235,7 @@ resource rather than embedded.
 Tracks who is where. `Peopletracker_code.lua` registers five options with
 their own `check`, `onset`, `onenabled`, `ondisabled`, `installstart` and
 `onshow` callbacks (none has `onmenu`), then defines `sys.clean_old_labels()`,
-which deletes only the labels svof drew, by id and text, and
+`sys.clear_labels()` with its local `clearlabels`, and
 `sys.update_people_labels()`. `svo_People_Tracker.lua` holds
 `svo.buildwhosummary()` and its four local renderers `wrapname`,
 `rendergeneral`, `rendergroups` and `renderwatchfor`. This is the other
