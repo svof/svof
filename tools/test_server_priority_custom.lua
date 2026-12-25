@@ -965,6 +965,15 @@ for _, answer in ipairs({"none", "the game's", "svof's", "no lists", "defences"}
   end
 end
 
+-- opens a curingset's list, with the game's answer
+local function opened(g, set, list)
+  g.svo.sk.serverprios_open(set)
+  g.sent(true)
+  if set == "slowcuring" then g.line(SWITCH_SLOW) end
+  g.lines(list)
+  if set == "slowcuring" then g.line(SWITCH_NORMAL) end
+end
+
 -- a choice made in one opened list settles that curingset only: the other one's
 -- numbers still differ, so leaving custom could save old ones
 for _, keep in ipairs({"serverprios_keepgame", "serverprios_keepsvof"}) do
@@ -978,11 +987,49 @@ for _, keep in ipairs({"serverprios_keepgame", "serverprios_keepsvof"}) do
     g.w.advance(16)
     local unchecked = sk.serverread.unchecked or {}
     check(keep .. " " .. set .. ": this test's premise: both sets differ", unchecked.normal and unchecked.slowcuring)
+    opened(g, set, set == "normal" and LIST_PLAIN or LIST_SLOW)
     sk[keep](set)
     unchecked = sk.serverread.unchecked or {}
     eq(unchecked[set], nil, keep .. " " .. set .. ": that set is settled")
     eq(unchecked[other], true, keep .. " " .. set .. ": the " .. other .. " one isn't")
   end
+end
+
+-- a list opened after the login check settled, that differs by then: leaving
+-- custom waits for a choice, as it does after the login check
+do
+  local g = new_saving()
+  local svo = g.svo
+  local sk = svo.sk
+  svo.serverprios.defences = nil
+  opened(g, "normal", LIST_PLAIN)
+  check("an opened list's warning comes", g.linked('serverprios_keepgame("normal")'))
+  eq((sk.serverread.unchecked or {}).normal, true, "an opened list that differs is unchecked")
+  g.mode("auto")
+  eq(svo.conf.serverprios, "custom", "so the first try to leave stays in custom")
+  eq(g.saves(), 0, "with nothing saved")
+
+  -- the same for the defences
+  g = new_saving()
+  svo, sk = g.svo, g.svo.sk
+  sk.serverdefs_open()
+  g.sent(true)
+  g.defences()
+  check("an opened defence list's warning comes", g.linked("serverdefs_keepgame"))
+  eq((sk.serverread.unchecked or {}).defences, true, "an opened defence list that differs is unchecked")
+
+  -- an opened list's link, used after a login found more: what it didn't tell
+  -- still differs
+  g = new_saving()
+  sk = g.svo.sk
+  g.svo.serverprios.defences = nil
+  opened(g, "normal", LIST_PLAIN)
+  g.login()
+  g.sent(true)
+  g.answer(LIST_SLOW, (LIST_PLAIN:gsub(", stupidity", "", 1):gsub("stupidity, ", "", 1):gsub("\n20: *", "\n20: stupidity, ", 1)))
+  sk.serverprios_keepgame("normal")
+  check("this test's premise: the old link left stupidity", g.svo.serverprios.normal.stupidity ~= 20)
+  eq((sk.serverread.unchecked or {}).normal, true, "an old link doesn't settle what it didn't tell")
 end
 
 -- what settles the login check without a choice: the same numbers, the lists
