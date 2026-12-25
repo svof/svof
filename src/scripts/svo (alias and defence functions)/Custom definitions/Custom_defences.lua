@@ -1080,6 +1080,12 @@ function gamereader.show(o)
     end
     local text = line
     local label, rest = text:match(o.label)
+    -- A label with no value can have the next one follow it on the line, as
+    -- for epitomise, which has no description (the user's log, 2026-12-22):
+    --   Description:        DefMsg:             You are epitomising martial perfection.
+    while o.labels[label] and o.labels[rest:match(o.label)] do
+      label, rest = rest:match(o.label)
+    end
     -- a late reply, gagged to its end
     if late_reply then
       svo.deleteLineP()
@@ -1139,7 +1145,9 @@ function gamereader.show(o)
       fetching.fields[label] = rest
       fetching.last = label
       if label == o.last then done() end
-    elseif fetching.last and o.wraps[fetching.last] then
+    -- a short value too goes to the next line, when labels with no value fill
+    -- the one before it
+    elseif fetching.last and (o.wraps[fetching.last] or not fetching.fields[fetching.last]:find("%S")) then
       local prev = fetching.fields[fetching.last]
       -- a value wrapped at the screen width goes on at the line's start, and
       -- another entry is indented to the values

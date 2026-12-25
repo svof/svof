@@ -1952,6 +1952,57 @@ do
   eq(svo.defences.custom_problem("shimmering", d), "it has no command to raise it",
     "DEFENCE SHOW: which leaves only the command to set")
 
+  -- a defence with no description: the game puts DefMsg on Description's
+  -- line (the user's log, 2026-12-22)
+  cmd("epitomise")
+  game("Defence:            Epitomise (epitomise)")
+  game("Description:        DefMsg:             You are epitomising martial perfection.")
+  game("EnactMsg:           You stand tall, an image of perfection with every flawless move ")
+  game("and counter.")
+  game("FadeMsg:            You are no longer epitomising martial perfection.")
+  game("Profession:         No")
+  game("Strippable:         No")
+  d = svo.defences.custom_drafts.epitomise or { on = {}, off = {} }
+  eq(d.def, "You are epitomising martial perfection.", "DEFENCE SHOW: DefMsg after an empty Description is the DEF line")
+  eq(d.on[1], "You stand tall, an image of perfection with every flawless move and counter.",
+    "DEFENCE SHOW: and the gain line after it is whole")
+  eq(d.off[1], "You are no longer epitomising martial perfection.", "DEFENCE SHOW: and the loss line")
+
+  -- one whose DefMsg wraps there, and whose last label follows an empty one
+  cmd("glower")
+  game("Defence:            Glower (glower)")
+  game("Description:        DefMsg:             You are glowering at ")
+  game("everyone.")
+  game("EnactMsg:           FadeMsg:            You stop glowering.")
+  game("Profession:         Strippable:         No")
+  d = svo.defences.custom_drafts.glower or { on = {}, off = {} }
+  eq(d.def, "You are glowering at everyone.", "DEFENCE SHOW: that DEF line is joined where it wrapped")
+  eq(#d.on, 0, "DEFENCE SHOW: an empty EnactMsg gives no gain line")
+  eq(d.off[1], "You stop glowering.", "DEFENCE SHOW: and FadeMsg after it is the loss line")
+  eq(listening(), false, "DEFENCE SHOW: Strippable after an empty label still ends the reply")
+
+  -- one with neither a gain nor a loss line, as 37 of the game's are
+  cmd("glisten")
+  game("Defence:            Glisten (glisten)")
+  game("DefMsg:             Warning: you are glistening.")
+  game("EnactMsg:           FadeMsg:            Profession:         No")
+  game("Strippable:         No")
+  d = svo.defences.custom_drafts.glisten or { on = {}, off = {} }
+  eq(#d.on + #d.off, 0, "DEFENCE SHOW: two empty labels in a row give no lines")
+  eq(d.class, "all", "DEFENCE SHOW: and Profession after them is read")
+  eq(d.def, "Warning: you are glistening.", "DEFENCE SHOW: a word and a colon starting a value isn't a label")
+
+  -- the same on a narrow screen, where Profession's value wraps
+  cmd("gloam")
+  game("Defence:            Gloam (gloam)")
+  game("DefMsg:             You are gloaming.")
+  game("EnactMsg:           FadeMsg:            Profession:         ")
+  game("No")
+  game("Strippable:         No")
+  d = svo.defences.custom_drafts.gloam or { on = {}, off = {} }
+  eq(#d.on + #d.off, 0, "DEFENCE SHOW: nor when the line wraps after them")
+  eq(d.class, "all", "DEFENCE SHOW: and Profession's value is read from the next line")
+
   -- a reply that ends at the prompt
   cmd("gleam")
   game("Defence:            Gleam (gleam)")

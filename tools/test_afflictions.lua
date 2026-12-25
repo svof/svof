@@ -724,6 +724,26 @@ do
   eq(svo.afflictions.problem("testgust", d), "it needs a line saying you have it, or its GMCP name, or Svof can't tell when you do",
     "and without either, it can't be installed")
 
+  -- one with no description, laid out as DEFENCE SHOW does for a defence
+  -- without one: the next label on Description's line
+  cmd("testmute")
+  game("Affliction:         Testmute")
+  game("Cure(s):            Eat Kelp / Eat Aurum")
+  game("Description:        NoRandomCure:       Yes")
+  prompt()
+  d = svo.afflictions.drafts.testmute or {}
+  eq(d.norandomcure, true, "NoRandomCure is read after an empty Description")
+  eq(d.desc, nil, "which stays empty")
+
+  -- the same on a narrow screen, where NoRandomCure's value wraps
+  cmd("testhush")
+  game("Affliction:         Testhush")
+  game("Description:        NoRandomCure:       ")
+  game("Yes")
+  prompt()
+  d = svo.afflictions.drafts.testhush or {}
+  eq(d.norandomcure, true, "and from the next line when it wraps there")
+
   -- one of svof's own, under the game's name for it
   cmd("testair")
   w.sent = {}
