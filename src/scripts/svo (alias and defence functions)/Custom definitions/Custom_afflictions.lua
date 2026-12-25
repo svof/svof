@@ -390,7 +390,7 @@ end
 -- vcustomaff, the commands for defining an affliction Svof doesn't know
 -- (claude-notes/customaff-plan.md):
 --   vcustomaff [list]                  list them, each a link to change it
---   vcustomaff game                    the game's afflictions Svof doesn't
+--   vcustomaff fetch                   the game's afflictions Svof doesn't
 --                                      know, from AFFLICTION LIST
 --   vcustomaff <name>                  show one, starting it if new, filled
 --                                      in from the game's AFFLICTION SHOW
@@ -400,13 +400,15 @@ end
 --   vcustomaff <name> gainpattern|curedpattern <pattern>
 --   vcustomaff <name> line gain|cured|expire|diag  pick that line off the
 --                                      screen
+--   vcustomaff <name> edit <kind> <number> <line>  put a line or pattern
+--                                      in place of the one there
 --   vcustomaff <name> fetch [game name]  fill it in from AFFLICTION SHOW
 --   vcustomaff <name> test|install|delete
 --   vcustomaff export [file], import <file>
 -- Changes go to a draft, kept until Svof reloads; only install changes play.
 -- The screens are vcustomdef's (svo.defences.ui).
 local ui = svo.defences.ui
-local link, label, unset_text, separator, line_list = ui.link, ui.label, ui.unset_text, ui.separator, ui.line_list
+local link, button, line_list = ui.link, ui.button, ui.line_list
 local pattern_matches = ui.pattern_matches
 
 afflictions.drafts = afflictions.drafts or {}
@@ -415,7 +417,7 @@ afflictions.drafts = afflictions.drafts or {}
 afflictions.confirmed = afflictions.confirmed or {}
 afflictions.unknown = afflictions.unknown or {}
 -- words vcustomaff takes in place of a name
-local reserved = { export = true, import = true, list = true, game = true, help = true }
+local reserved = { export = true, import = true, list = true, fetch = true, help = true }
 -- the new definitions whose screen waits for the game's AFFLICTION SHOW, so
 -- it's shown once, filled in
 local show_waits = {}
@@ -686,6 +688,8 @@ function afflictions.problem(name, spec)
   return afflictions.line_clash(name, spec)
 end
 
+local left_out_reason -- further down
+
 -- the draft of name, started from the installed one or new; nil and why
 -- not when the name can't be a definition
 -- asking: the caller asks the game itself, so a new one doesn't ask by its name
@@ -700,7 +704,7 @@ local function draft(name, asking)
       return nil, "a name is lower-case letters and digits, starting with a letter"
     end
     if reserved[name] then return nil, name .. " is a command here, not a name" end
-    local why = taken(name) or clash(name, {})
+    local why = left_out_reason(name) or taken(name) or clash(name, {})
     if why then return nil, why end
     d = copy({})
     afflictions.drafts[name] = d
@@ -715,6 +719,37 @@ local function draft(name, asking)
 end
 
 local function yes(v) return v and "yes" or "no" end
+
+-- whether a definition's draft differs from the one installed: looking at
+-- one makes a draft of it, with nothing changed
+local function changed(name, d)
+  local installed = afflictions.custom[name]
+  if not installed then return true end
+  for _, field in ipairs({ 'gmcp', 'cures', 'time', 'norandomcure', 'madness' }) do
+    if (d[field] or nil) ~= (installed[field] or nil) then return true end
+  end
+  for _, field in ipairs(line_fields) do
+    if table.concat(line_list(d[field]), "\n") ~= table.concat(line_list(installed[field]), "\n") then return true end
+  end
+  return false
+end
+
+-- whether a definition's draft can go into play, or is in play already, and
+-- whether that's a problem
+local function show_status(name, d)
+  local installed = afflictions.custom[name]
+  if changed(name, d) then
+    local problem = afflictions.problem(name, d)
+    if problem then return "can't be installed yet: " .. problem, true end
+    return installed and "changes ready to install" or "ready to install"
+  end
+  if afflictions.registered[name] then return "installed and in use" end
+  if not svo.conf.customdefinitions then return "installed, but not in use, as vconfig customdefinitions is off", true end
+  -- the lines first: they keep it out as svof loads, and a GMCP name not yet
+  -- confirmed doesn't
+  local problem = afflictions.line_clash(name, d) or afflictions.problem(name, d)
+  return "installed, but not in use" .. (problem and ": " .. problem or " until you install it again or Svof next loads"), true
+end
 
 function afflictions.show(name)
   local d, why = draft(name)
@@ -731,108 +766,65 @@ function afflictions.show(name)
   local installed = afflictions.custom[name]
   svo.echof("%s, an affliction you %s:", name, installed and "defined" or "are defining (not installed)")
   local cmd = "vcustomaff " .. name .. " "
-  local function value(text, missing)
-    if text then echo(text .. "  ") else unset_text(missing .. "  ") end
+  -- a part with one value: a button puts it on the command line, to change
+  local function part(label, text, field, missing, hint)
+    ui.row(label, text or missing, { { text and "change" or "set", ui.to_command_line(cmd .. field .. " " .. (text or "")), hint } },
+      not text and 'unset' or nil)
   end
-  local function row(text_label, text, field, missing)
-    label(text_label)
-    value(text, missing)
-    link("change", string.format("printCmdLine(%q)", cmd .. field .. " "), "Change " .. text_label)
-    echo("\n")
-  end
-  if d.title then
-    label("the game's:")
-    echo(d.title .. "\n")
-  end
-  row("GMCP name:", d.gmcp, "gmcp", "(not set)")
-  label("cures:")
-  value(d.cures, "(not set)")
-  link("change", string.format("printCmdLine(%q)", cmd .. "cures "), "As the game's Cure(s) says, such as Eat Kelp / Eat Aurum")
   echo("\n")
+  ui.heading("Basics")
+  if d.title then ui.row("Game's title", d.title) end
+  if d.desc then ui.row("About", d.desc, nil, 'unset') end
+  part("GMCP name", d.gmcp, "gmcp", "(not set)", "Change its GMCP name")
+  part("Cures", d.cures, "cures", "(not set)", "As the game's Cure(s) says, such as Eat Kelp / Eat Aurum")
   local cures, cure_why = svo.affcures(d.cures)
-  if d.cures and not cures then
-    label("")
-    setFgColor(255, 99, 71)
-    echo(cure_why .. "\n")
-    resetFormat()
-  end
+  if d.cures and not cures then ui.row("", cure_why, nil, 'remove') end
   local game, own = {}, false
   for _, cure in ipairs(cures or {}) do
     if cure.kind == 'game' then game[#game + 1] = cure[1] elseif cure.kind ~= 'time' then own = true end
   end
   if #game > 0 then
-    label("")
-    unset_text(string.format("Svof can't cure with %s, so %s\n", svo.concatand(game),
-      own and "it leaves that to you" or "it only tracks it"))
+    ui.row("", string.format("Svof can't cure with %s, so %s", svo.concatand(game),
+      own and "it leaves that to you" or "it only tracks it"), nil, 'unset')
   end
   local timed = false
   for _, cure in ipairs(cures or {}) do if cure.kind == 'time' then timed = true end end
   -- the game gives no Default time for some, which end on their line or GMCP
   if timed or d.time then
-    row("lasts:", d.time and (d.time .. " seconds"), "time", "no time: its line or GMCP ends it")
+    part("Lasts", d.time and (d.time .. " seconds"), "time", "no time: its line or GMCP ends it", "Change how long it lasts")
   end
-  label("random cures:")
-  echo(d.norandomcure and "don't take it  " or "take it  ")
-  link(d.norandomcure and "they do" or "they don't", string.format("svo.afflictions.set(%q, 'randomcure', %q)", name,
-    d.norandomcure and "yes" or "no"), "Whether tree, shrugging and other random cures take it")
-  echo("\n")
+  ui.row("Random cures", d.norandomcure and "Not curable by random cures" or "Curable by random cures",
+    { { d.norandomcure and "it is" or "it is not",
+    string.format("svo.afflictions.set(%q, 'randomcure', %q)", name, d.norandomcure and "yes" or "no"),
+    "Whether tree, shrugging and other random cures take it" } })
   -- tracked, for focus balance; madness doesn't keep it from curing
-  label("madness:")
-  echo(d.madness and "one of the WhisperingMadness afflictions  " or "not a WhisperingMadness affliction  ")
-  link(d.madness and "it isn't" or "it is", string.format("svo.afflictions.set(%q, 'madness', %q)", name,
-    d.madness and "no" or "yes"), "Whether it's one of the game's WhisperingMadness afflictions")
+  ui.row("Madness", d.madness and "one of the WhisperingMadness afflictions" or "not a WhisperingMadness affliction",
+    { { d.madness and "it isn't" or "it is", string.format("svo.afflictions.set(%q, 'madness', %q)", name,
+      d.madness and "no" or "yes"), "Whether it's one of the game's WhisperingMadness afflictions" } })
   echo("\n")
-  local function lines_rows(field, verb, heading, capture)
-    local l = line_list(d[field])
-    for i, line in ipairs(l) do
-      label(i == 1 and heading or "")
-      echo(line .. "  ")
-      link("x", string.format("svo.afflictions.unset(%q, %q, %d)", name, field, i), "Remove this line", 'remove')
-      echo("\n")
-    end
-    label(#l == 0 and heading or "")
-    if #l == 0 then unset_text("(no line)  ") end
-    if capture then
-      link("add a line from the screen", string.format("svo.afflictions.capture(%q, %q)", name, verb),
-        "Pick the line from what's on screen")
-      echo("  ")
-    end
-    link("type one", string.format("printCmdLine(%q)", cmd .. verb .. " "), "Type or paste the line")
-    echo("\n")
+  ui.heading("Lines")
+  local function lines(label, field, patterns)
+    ui.lines{ label = label, lines = line_list(d[field]), patterns = patterns and line_list(d[field .. 'pattern']) or nil,
+      cmd = cmd, verb = field, pverb = field .. "pattern",
+      edit = function (kind, i, text)
+        return string.format("svo.afflictions.edit_click(%q, %q, %d, %q)", name, kind, i, text)
+      end,
+      unset = function (pattern, i, text)
+        return string.format("svo.afflictions.unset(%q, %q, %d, %q)", name, pattern and field .. 'pattern' or field, i, text)
+      end,
+      capture = string.format("svo.afflictions.capture(%q, %q)", name, field) }
   end
-  local function pattern_rows(field, verb)
-    for i, p in ipairs(line_list(d[field])) do
-      label(i == 1 and "or matches:" or "")
-      echo(p .. "  ")
-      link("x", string.format("svo.afflictions.unset(%q, %q, %d)", name, field, i), "Remove this pattern", 'remove')
-      echo("\n")
-    end
-    label("")
-    link("add a pattern", string.format("printCmdLine(%q)", cmd .. verb .. " "),
-      "For a line that varies: a pattern, as Mudlet's regex triggers take")
-    echo("\n")
-  end
-  lines_rows('gain', 'gain', "gained when:", true)
-  pattern_rows('gainpattern', 'gainpattern')
-  lines_rows('cured', 'cured', "cured when:", true)
-  pattern_rows('curedpattern', 'curedpattern')
-  if timed then lines_rows('expire', 'expire', "wears off:", true) end
-  lines_rows('diag', 'diag', "DIAGNOSE:", true)
-  if d.desc then
-    label("the game says:")
-    unset_text(d.desc .. "\n")
-  end
-  separator()
-  label("Actions:")
-  link("get it from the game", string.format("svo.afflictions.fetch(%q, %q)", name, d.gmcp or name),
-    "Ask the game with AFFLICTION SHOW")
-  echo("  ")
-  link("test", string.format("svo.afflictions.test(%q)", name), "Say what it would do")
-  echo("  ")
-  link("install", string.format("svo.afflictions.install(%q)", name), "Put it into play", 'go')
-  echo("  ")
-  link("delete", string.format("svo.afflictions.delete(%q)", name), "Take it out", 'remove')
-  echo("\n")
+  lines("Gained when", 'gain', true)
+  lines("Cured when", 'cured', true)
+  if timed then lines("Wears off", 'expire') end
+  lines("DIAGNOSE", 'diag')
+  local status, bad = show_status(name, d)
+  ui.actions(status, bad, {
+    { "get it from the game", string.format("svo.afflictions.fetch(%q, %q)", name, d.gmcp or name),
+      "Ask the game with AFFLICTION SHOW" },
+    { "test", string.format("svo.afflictions.test(%q)", name), "Say what it would do" },
+    { "install", string.format("svo.afflictions.install(%q)", name), "Put it into play", 'go' },
+    { "delete", string.format("svo.afflictions.delete(%q)", name), "Take it out", 'remove' } })
 end
 
 function afflictions.set(name, field, value)
@@ -888,9 +880,42 @@ function afflictions.set(name, field, value)
   afflictions.show(name)
 end
 
-function afflictions.unset(name, field, i)
-  local d = draft(name)
-  if d and type(d[field]) == 'table' then table.remove(d[field], i) end
+-- the draft of a definition, installed or being made, or nil: draft starts one
+-- for a name that isn't, such as a mistyped or deleted one
+local function defined_draft(name)
+  if not afflictions.custom then afflictions.load() end
+  return (afflictions.custom[name] or afflictions.drafts[name]) and draft(name) or nil
+end
+
+-- text: the line or pattern the (x) was for, which another may have moved
+function afflictions.unset(name, field, i, text)
+  local d = defined_draft(name)
+  if not d then svo.echof("You haven't defined %s.", name) return end
+  i = type(d[field]) == 'table' and ui.line_place(d[field], i, text)
+  if i then table.remove(d[field], i) end
+  afflictions.show(name)
+end
+
+-- vcustomaff <name> edit <kind> <number> <line>, which the edit buttons put
+-- on the command line: puts the line or pattern in place of the one there
+local edit_kinds = { gain = true, cured = true, expire = true, diag = true, gainpattern = true, curedpattern = true }
+function afflictions.edit_click(name, field, i, text)
+  local d = defined_draft(name)
+  ui.offer_edit(name, "vcustomaff " .. name .. " ", field, i, text, d and line_list(d[field]))
+end
+function afflictions.edit(name, value)
+  local field, i, text = (value or ''):match("^(%S+)%s+(%d+)%s+(.-)%s*$")
+  field = field and field:lower()
+  if not edit_kinds[field] or text == '' or text == '<line>' then
+    svo.echof("vcustomaff %s edit takes gain, cured, expire, diag, gainpattern or curedpattern, then which one, then the new line, such as vcustomaff %s edit gain 1 You feel a terrible hunger.", name, name)
+    return
+  end
+  local d = defined_draft(name)
+  if not d then svo.echof("You haven't defined %s.", name) return end
+  local lines = ui.edit_line(name, "vcustomaff " .. name .. " ", field, tonumber(i), text, line_list(d[field]),
+    field:find("pattern$") and svo.defences.pattern_problem)
+  if not lines then return end
+  d[field] = lines
   afflictions.show(name)
 end
 
@@ -977,6 +1002,40 @@ local function show_after(name)
   if afflictions.drafts[name] then afflictions.show(name) end
 end
 
+-- The game's afflictions svof leaves out (false in sstosvoa), and what
+-- becomes of each, to say why one can't be defined (the user's ask,
+-- 2026-12-22). How they end is AFFLICTION SHOW's Cure(s), Description and
+-- NoRandomCure
+local left_out = {
+  defence = { names = { "blindness", "deafness", "insomnia" } },
+  time = { label = "End with time", why = "it only ends with time", names = { "bruisedribs", "hindered", "kaisurge",
+    "petrified", "scrambledbrains", "trueblind", "vitiated" } },
+  random = { label = "Random cures", why = "it ends with time or a random cure", names = { "lapsingconsciousness",
+    "silver" }, cures = { lapsingconsciousness = "or time", silver = "or time" } },
+  none = { label = "No cure", why = "the game gives no cure for it", names = { "enlightenment", "isolation",
+    "mindclamp", "penitence" } },
+  burning = { label = "With burning", why = "it ends once your burning is cured", names = { "conflagration" } },
+  curable = { label = "Not cured", why = "Svof doesn't cure it, though the game has a cure", names = { "dazed", "dazzled",
+    "internalbleeding" }, cures = { dazed = "smoke elm", dazzled = "mending to the head, or time",
+    internalbleeding = "restoration to the body" } },
+  -- any not named above
+  other = { label = "Others", names = {} },
+}
+local left_out_group = {}
+for group, g in pairs(left_out) do
+  for _, name in ipairs(g.names) do left_out_group[name] = group end
+end
+-- the group of a name svof leaves out, or nil for one it has no more on
+function afflictions.left_out(name) return left_out_group[name] end
+
+-- why a name can't be defined, or nil for one svof doesn't leave out
+function left_out_reason(name)
+  if svo.dict.sstosvoa[name] ~= false then return nil end
+  local group = left_out_group[name]
+  if group == 'defence' then return "Svof tracks it as a defence" end
+  return "Svof leaves it out" .. (group and ", as " .. left_out[group].why or "")
+end
+
 local function fill(name, asked, f, mode)
   local d = name and afflictions.drafts[name]
   if not (f and d) then return end
@@ -990,7 +1049,7 @@ local function fill(name, asked, f, mode)
     svo.echof("The game's %s is Svof's own %s, so there's no need to define it.", asked, mapped)
     return show_after(name)
   elseif mapped == false then
-    svo.echof("Svof reads the game's %s another way on purpose, so it can't be defined.", asked)
+    svo.echof("The game's %s can't be defined: %s.", asked, left_out_reason(asked))
     return show_after(name)
   end
   if whole_words(asked, f.Affliction) or afflictions.gmcp_known(asked) then
@@ -1083,46 +1142,50 @@ local function list_show(names)
     defined[name] = true
     if type(spec.gmcp) == 'string' then defined[spec.gmcp] = true end
   end
-  local unknown, renamed, ignored = {}, {}, {}
+  local unknown, renamed, ignored, same = {}, {}, {}, 0
   for _, name in ipairs(names) do
     local mapped = svo.dict.sstosvoa[name]
     if defined[name] then
       -- (yours)
     elseif mapped == nil then
-      unknown[#unknown + 1] = name
+      unknown[#unknown + 1] = { name, string.format("svo.afflictions.show(%q)", name), "Define " .. name }
     elseif mapped == false then
-      ignored[#ignored + 1] = name
+      local group = left_out_group[name] or 'other'
+      ignored[group] = ignored[group] or {}
+      local cure = (left_out[group].cures or {})[name]
+      table.insert(ignored[group], cure and string.format("%s (%s)", name, cure) or name)
     elseif mapped ~= name then
       renamed[#renamed + 1] = string.format("%s (%s)", name, mapped)
+    else
+      same = same + 1
     end
-  end
-  local function plain(list)
-    echo("  ")
-    for i, text in ipairs(list) do
-      echo(text)
-      if i < #list then echo(i % 5 == 0 and ",\n  " or ", ") end
-    end
-    echo("\n")
   end
   if #unknown == 0 then
     svo.echof("Svof knows all %d afflictions the game lists, or you've defined them.", #names)
   else
     svo.echof("Of the %d afflictions the game lists, Svof doesn't know these %d. Click one to define it:", #names,
       #unknown)
-    echo("  ")
-    for i, name in ipairs(unknown) do
-      link(name, string.format("svo.afflictions.show(%q)", name), "Define " .. name)
-      if i < #unknown then echo(i % 6 == 0 and "\n  " or ", ") end
-    end
-    echo("\n")
+    ui.list(unknown)
   end
+  -- the rest can't be defined, and why
   if #renamed > 0 then
-    svo.echof("Svof knows these under its own names, the game's first:")
-    plain(renamed)
+    svo.echof("Svof has these already, under its own names (the game's first), so they can't be defined:")
+    ui.list(renamed)
   end
-  if #ignored > 0 then
-    svo.echof("Svof reads these another way on purpose:")
-    plain(ignored)
+  if ignored.defence then
+    svo.echof("Svof tracks these as defences, so they can't be defined:")
+    ui.list(ignored.defence)
+  end
+  local said = false
+  for _, group in ipairs({ 'time', 'random', 'none', 'burning', 'curable', 'other' }) do
+    if ignored[group] then
+      if not said then svo.echof("Svof leaves these out, so they can't be defined:") end
+      said = true
+      ui.row(left_out[group].label, table.concat(ignored[group], ", "))
+    end
+  end
+  if same > 0 then
+    svo.echof("Svof has the other %d already, under the game's names, so they can't be defined either.", same)
   end
 end
 
@@ -1311,33 +1374,33 @@ function afflictions.menu()
     svo.echof("Afflictions you defined (click one to see or change it):")
     for _, name in ipairs(names) do
       local state = not afflictions.custom[name] and "not installed"
-        or afflictions.drafts[name] and "changes not installed"
+        or afflictions.drafts[name] and changed(name, afflictions.drafts[name]) and "changes not installed"
         or afflictions.registered[name] and "in use"
         or "installed, not in use"
       echo("  ")
       link(name, string.format("svo.afflictions.show(%q)", name), "See or change " .. name)
       echo(": " .. state .. "  ")
-      link("test", string.format("svo.afflictions.test(%q)", name), "Say what it would do")
+      button("test", string.format("svo.afflictions.test(%q)", name), "Say what it would do")
       echo("  ")
-      link("delete", string.format("svo.afflictions.delete(%q)", name), "Take it out", 'remove')
+      button("delete", string.format("svo.afflictions.delete(%q)", name), "Take it out", 'remove')
       echo("\n")
     end
   end
   if svo.conf.customdefinitions then
     svo.echofn("Svof uses your definitions (vconfig customdefinitions is on). ")
-    link("turn it off", 'svo.config.set("customdefinitions", false, true)',
+    button("turn it off", 'svo.config.set("customdefinitions", false, true)',
       "Leave out your definitions and changes, from when Svof next loads", 'remove')
   else
     svo.echofn("Svof leaves out your definitions (vconfig customdefinitions is off). ")
-    link("turn it on", 'svo.config.set("customdefinitions", true, true)',
+    button("turn it on", 'svo.config.set("customdefinitions", true, true)',
       "Use your definitions and changes, from when Svof next loads", 'go')
   end
   echo("\n")
   echo("  ")
-  link("define a new one", "printCmdLine('vcustomaff <name>')",
+  button("define a new one", "printCmdLine('vcustomaff <name>')",
     "Put vcustomaff <name> on the command line: replace <name> with the game's name for it")
   echo("  ")
-  link("see the game's afflictions Svof doesn't know", "svo.afflictions.gamelist()", "Compare with AFFLICTION LIST")
+  button("see the game's afflictions Svof doesn't know", "svo.afflictions.gamelist()", "Compare with AFFLICTION LIST")
   echo("\n")
   afflictions.usage()
 end
@@ -1349,9 +1412,10 @@ local forms = {
   { "<name> gain|cured|expire|diag <line>", "add a line" },
   { "<name> gainpattern|curedpattern <pattern>", "add a pattern, for a line that varies" },
   { "<name> line gain|cured|expire|diag", "pick that line off the screen" },
+  { "<name> edit <kind> <number> <line>", "put a line or pattern in place of the one there: gain 1, curedpattern 2" },
   { "<name> fetch [game name]", "fill it in from the game's AFFLICTION SHOW" },
   { "<name> test|install|delete", "say what it would do, put it into play, or take it out" },
-  { "game", "the game's afflictions Svof doesn't know" },
+  { "fetch", "the game's afflictions Svof doesn't know" },
   { "export [file]|import <file>", "save your definitions to a file, or read them in" },
 }
 local placeholders = { ["<value>"] = true, ["yes|no"] = true, ["<line>"] = true, ["<pattern>"] = true,
@@ -1381,7 +1445,7 @@ function afflictions.command(rest)
     svo.echof("Replace each <...> with what it stands for, and pick one of each a|b, such as vcustomaff bloodfire cures Eat Kelp.")
     return afflictions.usage()
   end
-  if name == 'game' then return afflictions.gamelist() end
+  if name == 'fetch' then return afflictions.gamelist() end
   if name == 'export' then return afflictions.export(tail) end
   if name == 'import' then return afflictions.import(tail) end
   verb = verb:lower()
@@ -1390,6 +1454,7 @@ function afflictions.command(rest)
   if verb == 'install' then return afflictions.install(name) end
   if verb == 'delete' then return afflictions.delete(name) end
   if verb == 'line' then return afflictions.capture(name, value:lower()) end
+  if verb == 'edit' then return afflictions.edit(name, value) end
   if verb == 'fetch' then
     local d, why = draft(name, true)
     if not d then

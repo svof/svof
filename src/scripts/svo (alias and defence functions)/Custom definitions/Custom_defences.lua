@@ -98,6 +98,19 @@ local function line_list(v)
   return t
 end
 
+-- whether two parts of a defence are the same: lines in any order, and no
+-- GMCP name the same as none
+local function same(a, b)
+  if type(a) ~= 'table' or type(b) ~= 'table' then return (a or nil) == (b or nil) end
+  if #a ~= #b then return false end
+  local x, y = line_list(a), line_list(b)
+  table.sort(x) table.sort(y)
+  for i = 1, #x do
+    if x[i] ~= y[i] then return false end
+  end
+  return true
+end
+
 -- A lord and a lady of one element are one class: svo.knownskills lists
 -- both, with the same skillset. A definition's class is the element's,
 -- whichever the player is
@@ -124,40 +137,273 @@ function defences.custom_applies(spec)
   return spec.class == 'all' or (type(spec.class) == 'string' and class_key(spec.class) == class_key(me.class))
 end
 
--- vcustomdef's screens: links white, ones that take something out red,
--- and ones that put something into play green; labels in the colour of
--- svof's defence lists, and a part not set yet grey
-local link_colours = { remove = { 255, 99, 71 }, go = { 0, 204, 0 } }
-local function custom_link(text, code, hint, kind)
-  local c = link_colours[kind] or { 255, 255, 255 }
-  setUnderline(true)
+-- vcustomdef's and vcustomaff's screens, in the colours of the theme the
+-- player picked (vconfig echotype, or their city's): headings and labels
+-- take its colour (the user's ask, 2026-12-22). Links stay white, ones
+-- that take something out red, and ones that put something into play
+-- green, and a part not set yet grey
+local kind_colours = { remove = { 255, 99, 71 }, go = { 0, 204, 0 }, unset = { 128, 128, 128 } }
+
+local function theme_colour()
+  local c = svo.getDefaultColorNums or { 153, 204, 204 }
+  setFgColor(tonumber(c[1]), tonumber(c[2]), tonumber(c[3]))
+end
+
+local function kind_colour(kind)
+  local c = kind_colours[kind] or { 255, 255, 255 }
   setFgColor(c[1], c[2], c[3])
+end
+
+local function custom_link(text, code, hint, kind)
+  setUnderline(true)
+  kind_colour(kind)
   echoLink(text, code, hint, true)
   resetFormat()
 end
 
+-- a link that does something, rather than a name in a list: in brackets
+local function custom_button(text, code, hint, kind)
+  kind_colour(kind)
+  echo("(")
+  resetFormat()
+  custom_link(text, code, hint, kind)
+  kind_colour(kind)
+  echo(")")
+  resetFormat()
+end
+
+-- where a screen's values start: two spaces, then the label's column
+local label_width = 14
+local value_column = label_width + 2
+
 local function custom_label(text)
-  setFgColor(153, 204, 204)
-  echo(string.format("  %-12s ", text))
+  theme_colour()
+  echo(string.format("  %-" .. label_width .. "s", text))
   resetFormat()
 end
 
-local function custom_unset_text(text)
-  setFgColor(128, 128, 128)
-  echo(text)
-  resetFormat()
-end
-
--- a line between a list or screen and the links under it (the user's ask,
--- 2026-10-17)
+-- a line between a list and the links under it (the user's ask,
+-- 2026-10-17), and one with the name of the part of a screen under it
 local function custom_separator()
-  custom_unset_text("  " .. string.rep("-", 70) .. "\n")
+  theme_colour()
+  echo("  " .. string.rep("-", 70) .. "\n")
+  resetFormat()
+end
+
+local function custom_heading(text)
+  theme_colour()
+  echo(string.format("  -- %s %s\n", text, string.rep("-", 66 - #text)))
+  resetFormat()
+end
+
+-- how many characters to put on a line: up to where Mudlet wraps, or the
+-- window's edge if that comes first, with one to spare
+local function screen_width()
+  local width
+  for _, f in ipairs({ 'getWindowWrap', 'getColumnCount' }) do
+    local ok, n = pcall(rawget(_G, f), "main")
+    n = ok and tonumber(n)
+    if n and n >= 40 then width = math.min(width or n, n) end
+  end
+  return (width or 80) - 1
+end
+
+-- A row of a screen: its label, its value and its buttons, each { text,
+-- code, hint, kind }. A value too long for the line goes on under where it
+-- starts, and so do buttons that don't fit after it. kind colours the
+-- value, as it does a link
+local function custom_row(label, text, buttons, kind)
+  local width, col = screen_width(), value_column
+  local pad = "\n" .. string.rep(" ", value_column)
+  custom_label(label)
+  if text then
+    local out = ""
+    for space, word in text:gmatch("(%s*)(%S+)") do
+      if col > value_column and col + #space + #word > width then
+        out, col = out .. pad, value_column
+      else
+        out, col = out .. space, col + #space
+      end
+      out, col = out .. word, col + #word
+    end
+    if kind then kind_colour(kind) end
+    echo(out)
+    if kind then resetFormat() end
+  end
+  local gap = text and "  " or ""
+  for _, b in ipairs(buttons or {}) do
+    local size = #b[1] + 2
+    if col > value_column and col + #gap + size > width then
+      echo(pad)
+      col = value_column
+    elseif gap ~= "" then
+      echo(gap)
+      col = col + #gap
+    end
+    custom_button(b[1], b[2], b[3], b[4])
+    col, gap = col + size, " "
+  end
+  echo("\n")
+end
+
+-- A list of names, with commas, going on to another line between names
+-- rather than inside one. Each is text, or { text, code, hint } for a link
+local function custom_list(items)
+  local width, col = screen_width(), 2
+  echo("  ")
+  for i, item in ipairs(items) do
+    local islink = type(item) == 'table'
+    local text, comma = islink and item[1] or item, i < #items and "," or ""
+    if col > 2 and col + 1 + #text + #comma > width then
+      echo("\n  ")
+      col = 2
+    elseif col > 2 then
+      echo(" ")
+      col = col + 1
+    end
+    if islink then custom_link(item[1], item[2], item[3]) else echo(text) end
+    if comma ~= "" then echo(comma) end
+    col = col + #text + #comma
+  end
+  echo("\n")
+end
+
+-- code that puts text on the command line, for the player to finish or
+-- change and send
+local function to_command_line(text) return string.format("printCmdLine(%q)", text) end
+
+-- The line an edit or (x) button was for is the ith only until another is
+-- taken out, and an older screen's buttons can still be clicked. So both
+-- know it by its text too, and find it where it is now
+local function line_place(lines, i, text)
+  if text == nil or lines[i] == text then return i end
+  return table.index_of(lines, text)
+end
+
+-- the line the last edit button clicked was for, by the number it had then
+local offered
+
+-- what an edit button does: puts the line on the command line, by the number
+-- it has now. lines is nil once the definition is gone
+local function offer_edit(name, cmd, verb, i, text, lines)
+  i = lines and line_place(lines, i, text)
+  if not i then
+    svo.echof("%s doesn't have \"%s\" any more, so there's nothing to edit.", name, text)
+    return
+  end
+  offered = { cmd = cmd, verb = verb, i = i, text = text }
+  printCmdLine(string.format("%sedit %s %d %s", cmd, verb, i, text))
+end
+
+-- Puts text in place of the ith of lines, for vcustomdef's and vcustomaff's
+-- edit. pattern_problem says why text can't be a pattern, where it is one.
+-- Returns the lines, or nil once it has said why not
+local function edit_line(name, cmd, verb, i, text, lines, pattern_problem)
+  -- the number is another line's once one before it has been removed
+  local o = offered
+  if o and not (o.cmd == cmd and o.verb == verb and o.i == i) then o = nil end
+  if o and lines[i] ~= o.text then
+    local now = table.index_of(lines, o.text)
+    if now then
+      svo.echof("\"%s\" is number %d now, so nothing was changed. The command line has your edit with that number.", o.text, now)
+      o.i = now
+      printCmdLine(string.format("%sedit %s %d %s", cmd, verb, now, text))
+    else
+      svo.echof("%s doesn't have \"%s\" any more, so nothing was changed.%s", name, o.text,
+        lines[i] and string.format(" Number %d is \"%s\" now: send that again to change it.", i, lines[i]) or "")
+      offered = nil
+    end
+    return nil
+  end
+  if not lines[i] then
+    svo.echof("%s doesn't have a %s number %d to edit.", name, verb, i)
+    return nil
+  end
+  -- the spaces around the line, which the command loses, stay: the game's
+  -- line has them, and only the whole line matches
+  local before, old, after = lines[i]:match("^(%s*)(.-)(%s*)$")
+  if text == old then return lines end
+  local why = pattern_problem and pattern_problem(text)
+  if why then
+    svo.echof("Can't use %s as a pattern: %s.", text, why)
+    return nil
+  end
+  text = before .. text .. after
+  -- the same as another of them: that one is enough
+  if table.contains(lines, text) then table.remove(lines, i) else lines[i] = text end
+  -- sent again, it's for the line as it is now
+  if o then o.text = text end
+  return lines
+end
+
+-- The rows for one kind of line: each line and pattern with buttons to
+-- edit it or take it out, then the buttons that add one. o holds:
+--   label             what the lines say
+--   lines, patterns   lists; patterns nil where there can't be any
+--   cmd               the command that sets a part, as "vcustomdef name "
+--   verb, pverb       what adds a line or a pattern, after cmd
+--   edit(verb, i, text)      the code that puts one on the command line
+--   unset(pattern, i, text)  the code that takes one out
+--   capture           the code that picks a line off the screen
+--   single            there's only the one line, so another replaces it
+--   extra             more buttons, after the ones that add
+--   under(pattern)    values to show grey under the lines or the patterns
+local function custom_lines(o)
+  local patterns = o.patterns or {}
+  local function change(verb, pattern, i, text)
+    local what = pattern and "pattern" or "line"
+    return {
+      { "edit", o.edit(verb, i, text),
+        "Put this " .. what .. " on the command line, to change" },
+      { "x", o.unset(pattern, i, text), "Remove this " .. what, 'remove' } }
+  end
+  local add = { { "from the screen", o.capture, "Pick the line from what's on screen" } }
+  if not (o.single and #o.lines > 0) then
+    add[#add + 1] = { "type it", to_command_line(o.cmd .. o.verb .. " "), "Type or paste the line" }
+  end
+  if o.patterns then
+    add[#add + 1] = { "pattern", to_command_line(o.cmd .. o.pverb .. " "),
+      "For a line that varies: a pattern, as Mudlet's regex triggers take" }
+  end
+  for _, b in ipairs(o.extra or {}) do add[#add + 1] = b end
+  local function under(pattern)
+    for i, value in ipairs(o.under and o.under(pattern) or {}) do
+      custom_row(i == 1 and "  Svof's" or "", value, nil, 'unset')
+    end
+  end
+  local bare = #o.lines == 0 and #patterns == 0
+    and not (o.under and (o.under(false) or o.under(true)))
+  if bare then
+    custom_row(o.label, "(no line)", add, 'unset')
+  else
+    if #o.lines == 0 then custom_row(o.label, "(no line)", nil, 'unset') end
+    for i, l in ipairs(o.lines) do
+      custom_row(i == 1 and o.label or "", l, change(o.verb, false, i, l))
+    end
+    under(false)
+    for i, p in ipairs(patterns) do
+      custom_row(i == 1 and "  or matches" or "", p, change(o.pverb, true, i, p))
+    end
+    under(true)
+    custom_row("", o.single and #o.lines > 0 and "or:" or "add:", add, 'unset')
+  end
+  echo("\n")
+end
+
+-- the last part of a screen: whether it can go into play, in green, or
+-- what keeps it from that, in red, then its buttons
+local function custom_actions(status, bad, buttons)
+  custom_heading("Actions")
+  custom_row("Status", status, nil, bad and 'remove' or 'go')
+  custom_row("", nil, buttons)
 end
 
 -- the screen helpers vcustomaff shares (Custom afflictions), and the hide
 -- list in Defences.lua
-defences.ui = { link = custom_link, label = custom_label, unset_text = custom_unset_text,
-  separator = custom_separator, line_list = line_list }
+defences.ui = { link = custom_link, button = custom_button, separator = custom_separator,
+  heading = custom_heading, row = custom_row, list = custom_list, lines = custom_lines, actions = custom_actions,
+  to_command_line = to_command_line, line_list = line_list, line_place = line_place,
+  offer_edit = offer_edit, edit_line = edit_line }
 
 -- Svof's own defences that only some classes have, with each class's
 -- version: tools/defence_catalog.lua writes them, from every class, to
@@ -466,17 +712,17 @@ signals.systemstart:connect(function ()
       -- which is used instead
     elseif copy and svo.defs_data[name] then
       svo.echofn("Svof has its own %s in this class now, so your copy of it isn't used. ", name)
-      custom_link("(delete it)", string.format("svo.defences.custom_delete(%q)", name), "Delete your copy of " .. name,
+      custom_button("delete it", string.format("svo.defences.custom_delete(%q)", name), "Delete your copy of " .. name,
         'remove')
       echo("\n")
     elseif defences.custom_taken(name) and svo.defs_data[name] then
       -- saved in another class, where svof's own didn't show: it can
       -- become a change to svof's own instead
       svo.echofn("Svof has its own %s in this class, so the one you defined isn't used. ", name)
-      custom_link("(make it a change to Svof's own)", string.format("svo.defences.custom_to_change(%q)", name),
+      custom_button("make it a change to Svof's own", string.format("svo.defences.custom_to_change(%q)", name),
         "Put your definition's lines, command and GMCP name into a change to Svof's own " .. name)
       echo(" ")
-      custom_link("(delete it)", string.format("svo.defences.custom_delete(%q)", name),
+      custom_button("delete it", string.format("svo.defences.custom_delete(%q)", name),
         "Delete your definition of " .. name, 'remove')
       echo("\n")
     elseif defences.custom_taken(name) then
@@ -499,7 +745,7 @@ end, 'register the defences the player defined')
 
 -- vcustomdef, the commands for defining one (the repo owner's, 2026-09-22):
 --   vcustomdef [list]                list them, each a link to change it
---   vcustomdef game                  the game's defences Svof doesn't know,
+--   vcustomdef fetch                 the game's defences Svof doesn't know,
 --                                    from DEFENCE LIST
 --   vcustomdef <name>                show one, starting it if new
 --   vcustomdef <name> <field> <text> set class, skillset, command,
@@ -508,6 +754,8 @@ end, 'register the defences the player defined')
 --   vcustomdef <name> gotpattern|lostpattern|defpattern <pattern>
 --                                    add a pattern, for a line that varies
 --   vcustomdef <name> line <got|lost|def>  pick that line off the screen
+--   vcustomdef <name> edit <kind> <number> <line>  put a line or pattern in
+--                                    place of the one there
 --   vcustomdef <name> fetch [game name]  fill its lines from the game's
 --                                    DEFENCE SHOW, which a new definition
 --                                    and a GMCP name do by themselves
@@ -523,7 +771,7 @@ end, 'register the defences the player defined')
 -- Changes go to a draft, kept until Svof reloads; only install changes play.
 defences.custom_drafts = defences.custom_drafts or {}
 -- words vcustomdef takes in place of a name
-local custom_reserved = { export = true, import = true, list = true, game = true, help = true, svof = true }
+local custom_reserved = { export = true, import = true, list = true, fetch = true, help = true, svof = true }
 -- the definitions whose class the player chose, which the game's word on
 -- a defence doesn't change
 local class_chosen = {}
@@ -625,20 +873,24 @@ local function custom_draft(name, asking)
   return d
 end
 
--- the patterns in field, for lines that vary, under the exact lines: each
--- with a link to remove it, then a link to add one with vcustomdef's verb
-local function pattern_rows(name, cmd, patterns, field, verb)
-  for i, p in ipairs(patterns) do
-    custom_label(i == 1 and "or matches:" or "")
-    echo(p .. "  ")
-    custom_link("x", string.format("svo.defences.custom_unset(%q, %q, %d)", name, field, i), "Remove this pattern",
-      'remove')
-    echo("\n")
-  end
-  custom_label("")
-  custom_link("add a pattern", string.format("printCmdLine(%q)", cmd .. verb .. " "),
-    "For a line that varies: a pattern, as Mudlet's regex triggers take")
-  echo("\n")
+-- the rows for one kind of line on a definition's or a change's screen:
+-- field is where its lines are kept, and verb is vcustomdef's word for them.
+-- under is as custom_lines takes
+local function draft_lines(name, d, label, field, verb, under)
+  local isdef = field == 'def'
+  custom_lines{ label = label, lines = line_list(d[field]), patterns = line_list(d[field .. 'r']),
+    cmd = "vcustomdef " .. name .. " ", verb = verb, pverb = verb .. "pattern", under = under,
+    edit = function (kind, i, text)
+      return string.format("svo.defences.custom_edit_click(%q, %q, %d, %q)", name, kind, i, text)
+    end,
+    unset = function (pattern, i, text)
+      return string.format("svo.defences.custom_unset(%q, %q, %d, %q)", name, pattern and field .. 'r' or field, i, text)
+    end,
+    capture = string.format("svo.defences.custom_capture(%q, %q)", name, verb),
+    -- a definition has the one DEF line; a change, which passes under, can have more
+    single = isdef and not under,
+    extra = isdef and { { "DEF doesn't list it", string.format("svo.defences.custom_set(%q, 'def', 'none')", name),
+      "For a defence DEF doesn't show, which DEF then leaves alone" } } or nil }
 end
 
 -- what serverside does about a definition: it knows a defence by its GMCP
@@ -662,6 +914,37 @@ local function custom_server_forget(name)
   sk.priochangecache.slowcuring.physical = sk.priochangecache.slowcuring.physical or {}
   sk.sendpriorityignore(name, 'physical', {}, {}, sk.priochangecache.physical, false)
   sk.sendpriorityignore(name, 'physical', {}, {}, sk.priochangecache.slowcuring.physical, true)
+end
+
+-- whether a definition's draft differs from the one installed: looking at
+-- one makes a draft of it, with nothing changed
+local function custom_changed(name, d)
+  local installed = defences.custom[name]
+  -- one of Svof's own copied in again replaces what the copy keeps too
+  if not installed or (type(d.copy) == 'table' and d.copy ~= installed.copy) then return true end
+  for _, field in ipairs({ 'class', 'skillset', 'command', 'balanceless', 'gmcp', 'notondef' }) do
+    if (d[field] or nil) ~= (installed[field] or nil) then return true end
+  end
+  for _, field in ipairs({ 'on', 'off', 'def', 'onr', 'offr', 'defr' }) do
+    if not same(line_list(d[field]), line_list(installed[field])) then return true end
+  end
+  return false
+end
+
+-- whether a definition's draft can go into play, or is in play already, and
+-- whether that's a problem
+local function custom_status(name, d)
+  local installed = defences.custom[name]
+  if custom_changed(name, d) then
+    local problem = defences.custom_problem(name, d)
+    if problem then return "can't be installed yet: " .. problem, true end
+    return installed and "changes ready to install" or "ready to install"
+  end
+  if defences.custom_registered[name] then return "installed and in use" end
+  if not conf.customdefinitions then return "installed, but not in use, as vconfig customdefinitions is off", true end
+  if not defences.custom_applies(d) then return "installed, for another class" end
+  local problem = defences.custom_problem(name, d)
+  return "installed, but not in use" .. (problem and ": " .. problem or " until you install it again or Svof next loads"), true
 end
 
 function defences.custom_show(name)
@@ -692,101 +975,64 @@ function defences.custom_show(name)
     -- one defined before Svof had it in another class
     if defences.catalog()[name] then
       svo.echofn("Svof has its own %s for %s now. ", name, class_names(defences.catalog()[name]))
-      custom_link("(use Svof's own instead)", string.format("svo.defences.copy_offer(%q)", name),
+      custom_button("use Svof's own instead", string.format("svo.defences.copy_offer(%q)", name),
         "Copy Svof's own " .. name .. ", with your lines")
       echo("\n")
     end
   end
   local cmd = "vcustomdef " .. name .. " "
-  -- a value, or a grey placeholder for one not set
-  local function value(text, missing)
-    if text then echo(text .. "  ") else custom_unset_text(missing .. "  ") end
-  end
-  local function row(label, text, field, missing)
-    custom_label(label)
-    value(text, missing)
-    custom_link("change", string.format("printCmdLine(%q)", cmd .. field .. " "), "Change " .. label)
-    echo("\n")
-  end
-  row("class:", class_title(d.class), "class")
-  -- a class's goes under one of its skillsets: a link for each
-  if d.class ~= 'all' then
-    custom_label("skillset:")
-    value(d.skillset, "(not set)")
-    for _, skillset in ipairs(class_skills(d.class) or {}) do
-      if skillset ~= d.skillset then
-        custom_link(skillset, string.format("svo.defences.custom_set(%q, 'skillset', %q)", name, skillset),
-          "Show it under " .. skillset:title())
-        echo("  ")
-      end
-    end
-    custom_link("type one", string.format("printCmdLine(%q)", cmd .. "skillset "), "One Svof doesn't list for the class")
-    echo("\n")
-  end
-  row("command:", d.command, "command", "(not set)")
-  row("balance:", d.balanceless and "takes none" or "takes balance", "balanceless")
-  row("GMCP name:", d.gmcp, "gmcp", "(not set)")
-  custom_label("serverside:")
-  echo(custom_serverside(name, d))
-  if d.gmcp and defences.custom_registered[name] then
-    echo("  ")
-    custom_link("vshow server", "svo.showserverside()", "Choose whether serverside or Svof raises it")
+  -- a part with one value: a button puts it on the command line, to change
+  local function part(label, text, field, value, missing)
+    custom_row(label, text or missing, { { text and "change" or "set", to_command_line(cmd .. field .. " " .. (value or "")),
+      (text and "Change its " or "Set its ") .. (label == "GMCP name" and label or label:lower()) } }, not text and 'unset' or nil)
   end
   echo("\n")
-  local function patterns(field, verb) pattern_rows(name, cmd, line_list(d[field]), field, verb) end
-  for _, which in ipairs({ { 'on', 'got', "gained when:" }, { 'off', 'lost', "lost when:" } }) do
-    local lines = d[which[1]]
-    for i, line in ipairs(lines) do
-      custom_label(i == 1 and which[3] or "")
-      echo(line .. "  ")
-      custom_link("x", string.format("svo.defences.custom_unset(%q, %q, %d)", name, which[1], i), "Remove this line",
-        'remove')
-      echo("\n")
+  custom_heading("Basics")
+  part("Class", class_title(d.class), "class", d.class)
+  -- a class's goes under one of its skillsets: a button for each
+  if d.class ~= 'all' then
+    local buttons = {}
+    for _, skillset in ipairs(class_skills(d.class) or {}) do
+      if skillset ~= d.skillset then
+        buttons[#buttons + 1] = { skillset, string.format("svo.defences.custom_set(%q, 'skillset', %q)", name, skillset),
+          "Show it under " .. skillset:title() }
+      end
     end
-    custom_label(#lines == 0 and which[3] or "")
-    if #lines == 0 then custom_unset_text("(no line)  ") end
-    custom_link("add a line from the screen", string.format("svo.defences.custom_capture(%q, %q)", name, which[2]), "Pick the line from what's on screen")
-    echo("  ")
-    custom_link("type one", string.format("printCmdLine(%q)", cmd .. which[2] .. " "), "Type or paste the line")
-    echo("\n")
-    patterns(which[1] .. 'r', which[2] .. "pattern")
+    buttons[#buttons + 1] = { "type it", to_command_line(cmd .. "skillset "), "One Svof doesn't list for the class" }
+    custom_row("Skillset", d.skillset or "(not set)", buttons, not d.skillset and 'unset' or nil)
   end
+  part("Command", d.command, "command", d.command, "(not set)")
+  -- it has two values, so its button puts the other one there
+  part("Balance", d.balanceless and "takes none" or "takes balance", "balanceless", d.balanceless and "no" or "yes")
+  part("GMCP name", d.gmcp, "gmcp", d.gmcp, "(not set)")
+  custom_row("Serverside", custom_serverside(name, d), d.gmcp and defences.custom_registered[name]
+    and { { "vshow server", "svo.showserverside()", "Choose whether serverside or Svof raises it" } } or nil)
+  echo("\n")
+  custom_heading("Lines")
+  draft_lines(name, d, "Gained when", 'on', 'got')
+  draft_lines(name, d, "Lost when", 'off', 'lost')
   if d.notondef then
-    custom_label("DEF shows:")
-    echo("nothing, as DEF doesn't list it  ")
-    custom_link("it does", string.format("printCmdLine(%q)", cmd .. "def "), "Type or paste the line DEF shows")
+    custom_row("DEF shows", "nothing, as DEF doesn't list it",
+      { { "it does", to_command_line(cmd .. "def "), "Type or paste the line DEF shows" } })
     echo("\n")
   else
-    custom_label("DEF shows:")
-    value(d.def, "(no line)")
-    custom_link("pick from the screen", string.format("svo.defences.custom_capture(%q, 'def')", name), "Pick the line from what's on screen")
-    echo("  ")
-    custom_link("type it", string.format("printCmdLine(%q)", cmd .. "def "), "Type or paste the line")
-    echo("  ")
-    custom_link("DEF doesn't list it", string.format("svo.defences.custom_set(%q, 'def', 'none')", name),
-      "For a defence DEF doesn't show, which DEF then leaves alone")
-    echo("\n")
-    patterns('defr', "defpattern")
+    draft_lines(name, d, "DEF shows", 'def', 'def')
   end
   -- what a copy keeps from svof's own as it is
   local extra = type(d.copy) == 'table' and type(d.copy.lines) == 'table' and d.copy.lines or {}
   local kept = 0
   for _, field in ipairs(copy_line_fields) do kept = kept + #line_list(extra[field]) end
   if kept > 0 then
-    custom_label("also:")
-    echo(string.format("%d more of Svof's own lines and patterns, kept as they are\n", kept))
+    custom_row("Also", string.format("%d more of Svof's own lines and patterns, kept as they are", kept))
+    echo("\n")
   end
-  custom_separator()
-  custom_label("Actions:")
-  custom_link("get its lines from the game", string.format("svo.defences.custom_fetch(%q, %q)", name, d.gmcp or name),
-    "Ask the game with DEFENCE SHOW")
-  echo("  ")
-  custom_link("test", string.format("svo.defences.custom_test(%q)", name), "Say what it would do")
-  echo("  ")
-  custom_link("install", string.format("svo.defences.custom_install(%q)", name), "Put it into play", 'go')
-  echo("  ")
-  custom_link("delete", string.format("svo.defences.custom_delete(%q)", name), "Take it out", 'remove')
-  echo("\n")
+  local status, bad = custom_status(name, d)
+  custom_actions(status, bad, {
+    { "get its lines from the game", string.format("svo.defences.custom_fetch(%q, %q)", name, d.gmcp or name),
+      "Ask the game with DEFENCE SHOW" },
+    { "test", string.format("svo.defences.custom_test(%q)", name), "Say what it would do" },
+    { "install", string.format("svo.defences.custom_install(%q)", name), "Put it into play", 'go' },
+    { "delete", string.format("svo.defences.custom_delete(%q)", name), "Take it out", 'remove' } })
 end
 
 function defences.custom_set(name, field, value)
@@ -879,10 +1125,51 @@ function defences.custom_set(name, field, value)
   defences.custom_show(name)
 end
 
-function defences.custom_unset(name, which, i)
-  if defences.is_own(name) then return defences.edit_unset(name, which, i) end
+-- whether name is a definition, installed or being made: custom_draft starts
+-- one for a name that isn't, such as a mistyped or deleted one
+local function is_defined(name) return (defences.custom[name] or defences.custom_drafts[name]) ~= nil end
+
+-- text: the line or pattern the (x) was for, which another may have moved
+function defences.custom_unset(name, which, i, text)
+  if defences.is_own(name) then return defences.edit_unset(name, which, i, text) end
+  if not is_defined(name) then svo.echof("You haven't defined %s.", name) return end
   local d = custom_draft(name)
-  if d and d[which] then table.remove(d[which], i) end
+  local lines = line_list(d[which])
+  i = line_place(lines, i, text)
+  if i then
+    table.remove(lines, i)
+    -- DEF's line is the only one
+    if which == 'def' then d.def = lines[1] else d[which] = lines end
+  end
+  defences.custom_show(name)
+end
+
+-- vcustomdef <name> edit <kind> <number> <line>, which the edit buttons put
+-- on the command line: puts the line or pattern in place of the one there
+local edit_kinds = { got = 'on', lost = 'off', def = 'def', gotpattern = 'onr', lostpattern = 'offr', defpattern = 'defr' }
+function defences.custom_edit_click(name, kind, i, text)
+  local d = defences.is_own(name) and defences.edit_draft_of(name) or is_defined(name) and custom_draft(name)
+  offer_edit(name, "vcustomdef " .. name .. " ", kind, i, text, d and line_list(d[edit_kinds[kind]]))
+end
+function defences.custom_edit(name, value)
+  local kind, i, text = (value or ''):match("^(%S+)%s+(%d+)%s+(.-)%s*$")
+  local field = kind and edit_kinds[kind:lower()]
+  if not field or text == '' or text == '<line>' then
+    svo.echof("vcustomdef %s edit takes got, lost, def, gotpattern, lostpattern or defpattern, then which one, then the new line, such as vcustomdef %s edit got 1 You begin to shimmer.", name, name)
+    return
+  end
+  local own = defences.is_own(name)
+  if not (own or is_defined(name)) then
+    svo.echof("You haven't defined %s.", name)
+    return
+  end
+  -- none: DEF doesn't list it
+  if field == 'def' and text:lower() == 'none' then return defences.custom_set(name, 'def', 'none') end
+  local d = own and defences.edit_draft_of(name) or custom_draft(name)
+  local lines = edit_line(name, "vcustomdef " .. name .. " ", kind:lower(), tonumber(i), text, line_list(d[field]),
+    field:sub(-1) == 'r' and defences.pattern_problem)
+  if not lines then return end
+  if field == 'def' and not own then d.def = lines[1] else d[field] = lines end
   defences.custom_show(name)
 end
 
@@ -1557,12 +1844,11 @@ local function list_show(names)
     end
   end
   local function links(list)
-    echo("  ")
+    local items = {}
     for i, name in ipairs(list) do
-      custom_link(name, string.format("svo.defences.custom_show(%q)", name), "Define " .. name)
-      if i < #list then echo(i % 6 == 0 and "\n  " or ", ") end
+      items[i] = { name, string.format("svo.defences.custom_show(%q)", name), "Define " .. name }
     end
-    echo("\n")
+    custom_list(items)
   end
   if #unknown == 0 and #ignored == 0 then
     svo.echof("Svof tracks all %d defences the game lists, or you've defined them.", #names)
@@ -1832,17 +2118,18 @@ function defences.customdef_menu()
     for _, name in ipairs(names) do
       local spec = defences.custom_drafts[name] or defences.custom[name]
       local state = not defences.custom[name] and "not installed"
-        or defences.custom_drafts[name] and "changes not installed"
+        or custom_changed(name, spec) and "changes not installed"
         or defences.custom_registered[name] and "in use"
-        or "installed, for another class"
+        or not defences.custom_applies(spec) and "installed, for another class"
+        or "installed, not in use"
       echo("  ")
       custom_link(name, string.format("svo.defences.custom_show(%q)", name), "See or change " .. name)
       echo(string.format(": %s%s, %s  ", type(spec.copy) == 'table' and "Svof's own, copied, for " or "",
         spec.class == 'all' and "every class"
         or class_title(spec.class) .. (spec.skillset and (" (" .. spec.skillset .. ")") or ""), state))
-      custom_link("test", string.format("svo.defences.custom_test(%q)", name), "Say what it would do")
+      custom_button("test", string.format("svo.defences.custom_test(%q)", name), "Say what it would do")
       echo("  ")
-      custom_link("delete", string.format("svo.defences.custom_delete(%q)", name), "Take it out", 'remove')
+      custom_button("delete", string.format("svo.defences.custom_delete(%q)", name), "Take it out", 'remove')
       echo("\n")
     end
   end
@@ -1851,21 +2138,21 @@ function defences.customdef_menu()
   -- user's ask, 2026-10-16)
   if conf.customdefinitions then
     svo.echofn("Svof uses your definitions and changes (vconfig customdefinitions is on). ")
-    custom_link("turn it off", 'svo.config.set("customdefinitions", false, true)',
+    custom_button("turn it off", 'svo.config.set("customdefinitions", false, true)',
       "Leave out your definitions and changes, from when Svof next loads", 'remove')
   else
     svo.echofn("Svof leaves out your definitions and changes (vconfig customdefinitions is off). ")
-    custom_link("turn it on", 'svo.config.set("customdefinitions", true, true)',
+    custom_button("turn it on", 'svo.config.set("customdefinitions", true, true)',
       "Use your definitions and changes, from when Svof next loads", 'go')
   end
   echo("\n")
   echo("  ")
-  custom_link("define a new one", "printCmdLine('vcustomdef <name>')",
+  custom_button("define a new one", "printCmdLine('vcustomdef <name>')",
     "Put vcustomdef <name> on the command line: replace <name> with its name, or one of Svof's to change it")
   echo("  ")
-  custom_link("change one of Svof's own", "svo.defences.own_list()", "List Svof's own defences for your class")
+  custom_button("change one of Svof's own", "svo.defences.own_list()", "List Svof's own defences for your class")
   echo("  ")
-  custom_link("see the game's defences Svof doesn't know", "svo.defences.custom_gamelist()", "Compare with DEFENCE LIST")
+  custom_button("see the game's defences Svof doesn't know", "svo.defences.custom_gamelist()", "Compare with DEFENCE LIST")
   echo("\n")
   defences.customdef_usage()
 end
@@ -1969,15 +2256,15 @@ function defences.own_list(all)
   custom_separator()
   echo("  ")
   if all then
-    custom_link("show only " .. class_title(me.class) .. "'s defences", "svo.defences.own_list()",
+    custom_button("show only " .. class_title(me.class) .. "'s defences", "svo.defences.own_list()",
       "List Svof's own defences for your class (vcustomdef svof)")
   else
-    custom_link("show every class's defences", "svo.defences.own_list(true)",
+    custom_button("show every class's defences", "svo.defences.own_list(true)",
       "List Svof's own defences for every class, by skillset (vcustomdef svof all)")
   end
   -- hiding them is vshow hidelist's (the user's choice, 2026-10-16)
   echo("  ")
-  custom_link("hide defences", all and "svo.showhidelist(true)" or "svo.showhidelist()",
+  custom_button("hide defences", all and "svo.showhidelist(true)" or "svo.showhidelist()",
     "Choose which skillsets and defences the defence lists show (vshow hidelist)")
   echo("\n")
 end
@@ -1993,12 +2280,13 @@ local customdef_forms = {
   { "<name> def <line>|none", "the line DEF shows, or none if DEF doesn't list it" },
   { "<name> gotpattern|lostpattern|defpattern <pattern>", "add a pattern, for a line that varies" },
   { "<name> line got|lost|def", "pick that line off the screen" },
+  { "<name> edit <kind> <number> <line>", "put a line or pattern in place of the one there: got 1, lostpattern 2" },
   { "<name> fetch [game name]", "fill it in from the game's DEFENCE SHOW" },
   { "<name> test|install|delete", "say what it would do, put it into play, or take it out" },
   { "<name> copy", "copy Svof's own from another class" },
   { "<Svof's name> ...|reset", "change one of Svof's own, or put Svof's back" },
   { "svof [all]", "Svof's own defences to change: your class's, or every class's by skillset" },
-  { "game", "the game's defences Svof doesn't know" },
+  { "fetch", "the game's defences Svof doesn't know" },
   { "export [file]|import <file>", "save your definitions and changes to a file, or read them in" },
 }
 
@@ -2033,7 +2321,7 @@ function defences.customdef_command(rest)
     svo.echof("Replace each <...> with what it stands for, and pick one of each a|b, such as vcustomdef shimmer command shimmer on.")
     return defences.customdef_usage()
   end
-  if name == 'game' then return defences.custom_gamelist() end
+  if name == 'fetch' then return defences.custom_gamelist() end
   if name == 'svof' then
     if verb == '' or verb:lower() == 'all' then return defences.own_list(verb ~= '') end
     svo.echof("vcustomdef svof lists Svof's own defences for your class, and vcustomdef svof all every class's.")
@@ -2053,6 +2341,7 @@ function defences.customdef_command(rest)
     return
   end
   if verb == 'line' then return defences.custom_capture(name, value:lower()) end
+  if verb == 'edit' then return defences.custom_edit(name, value) end
   if verb == 'fetch' then
     if defences.is_own(name) then return defences.edit_fetch(name, value) end
     local d, why = custom_draft(name, true)
@@ -2106,19 +2395,6 @@ end
 function defences.edits_save()
   svo.pl.dir.makepath(getMudletHomeDir() .. "/svo/custom")
   svo.tablesave(edits_path, defences.edits)
-end
-
--- whether two parts of a defence are the same: lines in any order, and no
--- GMCP name the same as none
-local function same(a, b)
-  if type(a) ~= 'table' or type(b) ~= 'table' then return (a or nil) == (b or nil) end
-  if #a ~= #b then return false end
-  local x, y = line_list(a), line_list(b)
-  table.sort(x) table.sort(y)
-  for i = 1, #x do
-    if x[i] ~= y[i] then return false end
-  end
-  return true
 end
 
 -- whose a change to svof's own defence is: one from a class's skillsets is
@@ -2222,7 +2498,7 @@ local function edit_apply(name, edit)
   local snap = { on = rec.on, off = rec.off, def = rec.def, onr = rec.onr, offr = rec.offr, defr = rec.defr,
     invisibledef = rec.invisibledef, gmcp = svo.dict.svotossd[name],
     gamename = type(entry) == 'table' and entry.gamename or nil, command = phys and phys.action,
-    onstart = phys and phys.onstart, type = rec.type }
+    onstart = phys and phys.onstart, type = rec.type, edit = edit }
   defences.own[name] = snap
   for _, field in ipairs({ 'on', 'off', 'def', 'onr', 'offr', 'defr' }) do
     if edit[field] then rec[field] = line_list(edit[field]) end
@@ -2239,6 +2515,14 @@ local function edit_apply(name, edit)
     if edit.gmcp then snap.held = taken end
     set_gmcp(name, edit.gmcp or nil, edit.gmcp or nil)
   end
+end
+
+-- whether edit, the change saved for name, is the one in play, rather than
+-- the one before it or none: with vconfig customdefinitions off, one
+-- installed over it is only saved
+local function edit_in_use(name, edit)
+  local snap = defences.own[name]
+  return snap ~= nil and snap.edit == edit
 end
 
 -- puts svof's own version back
@@ -2342,7 +2626,7 @@ function defences.edit_put(name)
   local clash = defences.clash(name, edit_parts(name, edit))
   if clash then
     svo.echofn("<250,0,0>Didn't%s use your change to Svof's own %s: %s. ", svo.getDefaultColor(), name, clash)
-    custom_link("(see it)", string.format("svo.defences.custom_show(%q)", name), "See your change next to Svof's own")
+    custom_button("see it", string.format("svo.defences.custom_show(%q)", name), "See your change next to Svof's own")
     echo("\n")
     return
   end
@@ -2352,12 +2636,12 @@ function defences.edit_put(name)
   for i, field in ipairs(moved) do moved[i] = edit_labels[field] end
   svo.echofn("Svof has updated the %s of its own %s since you changed it. Yours %s still in use: ",
     svo.concatand(moved), name, #moved == 1 and "is" or "are")
-  custom_link("see both", string.format("svo.defences.custom_show(%q)", name), "See your change next to Svof's own")
+  custom_button("see both", string.format("svo.defences.custom_show(%q)", name), "See your change next to Svof's own")
   echo(", ")
-  custom_link("use Svof's", string.format("svo.defences.edit_reset(%q)", name), "Delete your change and use Svof's",
+  custom_button("use Svof's", string.format("svo.defences.edit_reset(%q)", name), "Delete your change and use Svof's",
     'remove')
   echo(", ")
-  custom_link("keep yours", string.format("svo.defences.edit_keep(%q)", name), "Keep your change, and stop saying so")
+  custom_button("keep yours", string.format("svo.defences.edit_keep(%q)", name), "Keep your change, and stop saying so")
   echo("\n")
 end
 
@@ -2398,7 +2682,7 @@ function defences.edits_start()
       else
         svo.echofn("Svof doesn't have %s any more, so your change to it isn't used. ", name)
       end
-      custom_link("(forget it)", string.format("svo.defences.edit_reset(%q, %q)", name, key),
+      custom_button("forget it", string.format("svo.defences.edit_reset(%q, %q)", name, key),
         "Delete your change to " .. name, 'remove')
       echo("\n")
     end
@@ -2422,6 +2706,7 @@ local function edit_draft(name)
   defences.edit_drafts[name] = d
   return d
 end
+defences.edit_draft_of = edit_draft -- for custom_edit
 
 -- whether a draft is what's installed: the change saved, or svof's own
 local function draft_installed(name, d)
@@ -2526,98 +2811,81 @@ function defences.edit_show(name)
   -- Svof's own, under a part the change differs in
   local function svofs(values)
     if #values == 0 then values = { "(none)" } end
-    for i, value in ipairs(values) do
-      custom_label("")
-      custom_unset_text(string.format("%s %s\n", i == 1 and "Svof's:" or "       ", value))
-    end
+    for i, value in ipairs(values) do custom_row(i == 1 and "  Svof's" or "", value, nil, 'unset') end
   end
+  echo("\n")
+  custom_heading("Basics")
   if phys and phys.sendsaction then
-    custom_label("command:")
-    echo(tostring(d.command) .. "  ")
-    custom_link("change", string.format("printCmdLine(%q)", cmd .. "command "), "Change the command")
-    echo("\n")
+    custom_row("Command", tostring(d.command),
+      { { "change", to_command_line(cmd .. "command " .. tostring(d.command)), "Change the command" } })
     if d.command ~= own.command then svofs({ tostring(own.command) }) end
   else
-    custom_label("command:")
-    echo(fixed_command(name) .. "\n")
+    custom_row("Command", fixed_command(name))
   end
-  custom_label("GMCP name:")
-  if d.gmcp then echo(d.gmcp .. "  ") else custom_unset_text("(none)  ") end
-  custom_link("change", string.format("printCmdLine(%q)", cmd .. "gmcp "), "Change the GMCP name")
-  echo("\n")
+  custom_row("GMCP name", d.gmcp or "(none)", { { d.gmcp and "change" or "set", to_command_line(cmd .. "gmcp " .. (d.gmcp or "")),
+    "Change the GMCP name" } }, not d.gmcp and 'unset' or nil)
   if not same(d.gmcp, own.gmcp) then svofs({ own.gmcp }) end
   -- the skillset it's listed under, which a class update can move it from
-  custom_label("skillset:")
   if edit_key(svo.defs_data[name]) == 'all' then
-    echo(tostring(d.skillset) .. ", which every class has, so it stays there\n")
+    custom_row("Skillset", tostring(d.skillset) .. ", which every class has, so it stays there")
   else
-    echo(tostring(d.skillset) .. "  ")
+    local buttons = {}
     for _, skillset in ipairs(class_skills(me.class) or {}) do
       if skillset ~= d.skillset then
-        custom_link(skillset, string.format("svo.defences.custom_set(%q, 'skillset', %q)", name, skillset),
-          "List it under " .. skillset:title())
-        echo("  ")
+        buttons[#buttons + 1] = { skillset, string.format("svo.defences.custom_set(%q, 'skillset', %q)", name, skillset),
+          "List it under " .. skillset:title() }
       end
     end
-    custom_link("type one", string.format("printCmdLine(%q)", cmd .. "skillset "), "One Svof doesn't list for the class")
-    echo("\n")
+    buttons[#buttons + 1] = { "type it", to_command_line(cmd .. "skillset "), "One Svof doesn't list for the class" }
+    custom_row("Skillset", tostring(d.skillset), buttons)
     if d.skillset ~= own.skillset then svofs({ tostring(own.skillset) }) end
   end
+  echo("\n")
+  custom_heading("Lines")
   local unlisted = "nothing, as DEF doesn't list it"
-  for _, which in ipairs({ { 'on', 'got', "gained when:" }, { 'off', 'lost', "lost when:" }, { 'def', 'def', "DEF shows:" } }) do
-    local lines, isdef = d[which[1]], which[1] == 'def'
+  for _, which in ipairs({ { 'on', 'got', "Gained when" }, { 'off', 'lost', "Lost when" }, { 'def', 'def', "DEF shows" } }) do
+    local field, verb, label = which[1], which[2], which[3]
+    local isdef = field == 'def'
+    -- svof's own lines or patterns, where the change's differ
+    local function under(pattern)
+      local f = pattern and field .. 'r' or field
+      if same(d[f], own[f]) and (pattern or not isdef or same(d.notondef, own.notondef)) then return nil end
+      if isdef and not pattern and own.notondef then return { unlisted } end
+      return #own[f] > 0 and own[f] or { "(none)" }
+    end
     if isdef and d.notondef then
-      custom_label(which[3])
-      echo(unlisted .. "  ")
-      custom_link("it does", string.format("printCmdLine(%q)", cmd .. "def "), "Type or paste the line DEF shows")
+      custom_row(label, unlisted, { { "it does", to_command_line(cmd .. "def "), "Type or paste the line DEF shows" } })
+      if not own.notondef then svofs(own.def) end
       echo("\n")
     else
-      for i, line in ipairs(lines) do
-        custom_label(i == 1 and which[3] or "")
-        echo(line .. "  ")
-        custom_link("x", string.format("svo.defences.custom_unset(%q, %q, %d)", name, which[1], i), "Remove this line",
-          'remove')
-        echo("\n")
-      end
-      custom_label(#lines == 0 and which[3] or "")
-      if #lines == 0 then custom_unset_text("(no line)  ") end
-      custom_link("add a line from the screen", string.format("svo.defences.custom_capture(%q, %q)", name, which[2]),
-        "Pick the line from what's on screen")
-      echo("  ")
-      custom_link("type one", string.format("printCmdLine(%q)", cmd .. which[2] .. " "), "Type or paste the line")
-      if isdef then
-        echo("  ")
-        custom_link("DEF doesn't list it", string.format("svo.defences.custom_set(%q, 'def', 'none')", name),
-          "For a defence DEF doesn't show, which DEF then leaves alone")
-      end
-      echo("\n")
-    end
-    if isdef and not (same(lines, own.def) and same(d.notondef, own.notondef)) then
-      svofs(own.notondef and { unlisted } or own.def)
-    elseif not isdef and not same(lines, own[which[1]]) then
-      svofs(own[which[1]])
-    end
-    -- its patterns, for lines that vary, and svof's own where they differ
-    if not (isdef and d.notondef) then
-      local field = which[1] .. 'r'
-      pattern_rows(name, cmd, d[field], field, which[2] .. "pattern")
-      if not same(d[field], own[field]) then svofs(own[field]) end
+      draft_lines(name, d, label, field, verb, under)
     end
   end
-  for i, note in ipairs(edit_notes(name)) do
-    custom_label(i == 1 and "Svof keeps:" or "")
-    echo(note .. "\n")
+  local notes = edit_notes(name)
+  for i, note in ipairs(notes) do custom_row(i == 1 and "Svof keeps" or "", note) end
+  if #notes > 0 then echo("\n") end
+  local status, bad
+  if not draft_installed(name, d) then
+    bad = edit_problem(name, d)
+    status = bad and "can't be installed yet: " .. bad or "changes ready to install"
+  elseif not edit then
+    status = "nothing changed yet"
+  else
+    bad = edit_problem(name, d)
+    if edit_in_use(name, edit) then
+      -- edit_apply leaves out a GMCP name another defence has
+      status = "your change is in use" .. (bad and ", but " .. bad or "")
+    else
+      status = "your change is saved, but not in use" .. (not conf.customdefinitions
+        and ", as vconfig customdefinitions is off" or bad and ": " .. bad or " until you install it again or Svof next loads")
+      bad = true
+    end
   end
-  custom_separator()
-  custom_label("Actions:")
-  custom_link("get its lines from the game", string.format("svo.defences.edit_fetch(%q)", name), "Ask the game with DEFENCE SHOW")
-  echo("  ")
-  custom_link("test", string.format("svo.defences.custom_test(%q)", name), "Say what it would do")
-  echo("  ")
-  custom_link("install", string.format("svo.defences.custom_install(%q)", name), "Put it into play", 'go')
-  echo("  ")
-  custom_link("reset to Svof's", string.format("svo.defences.edit_reset(%q)", name), "Put Svof's own back", 'remove')
-  echo("\n")
+  custom_actions(status, bad, {
+    { "get its lines from the game", string.format("svo.defences.edit_fetch(%q)", name), "Ask the game with DEFENCE SHOW" },
+    { "test", string.format("svo.defences.custom_test(%q)", name), "Say what it would do" },
+    { "install", string.format("svo.defences.custom_install(%q)", name), "Put it into play", 'go' },
+    { "reset to Svof's", string.format("svo.defences.edit_reset(%q)", name), "Put Svof's own back", 'remove' } })
 end
 
 function defences.edit_set(name, field, value)
@@ -2700,9 +2968,10 @@ function defences.edit_set(name, field, value)
   defences.edit_show(name)
 end
 
-function defences.edit_unset(name, which, i)
+function defences.edit_unset(name, which, i, text)
   local d = edit_draft(name)
-  if d[which] then table.remove(d[which], i) end
+  i = d[which] and line_place(d[which], i, text)
+  if i then table.remove(d[which], i) end
   defences.edit_show(name)
 end
 
@@ -2769,7 +3038,7 @@ function defences.edit_install(name, sure)
   if not edit and not sure then
     svo.echofn("Changing Svof's own %s replaces Svof's version of it, and Svof's updates to %s won't reach you until you reset it. ",
       name, name)
-    custom_link("(change it)", string.format("svo.defences.edit_install(%q, true)", name), "Put your change into play",
+    custom_button("change it", string.format("svo.defences.edit_install(%q, true)", name), "Put your change into play",
       'go')
     echo("\n")
     return false
@@ -2903,8 +3172,8 @@ function defences.edits_menu()
       or edit_stale(c.name, c.key) and "not used any more"
       or not here and "not for this class"
       or defences.edit_drafts[c.name] and not draft_installed(c.name, defences.edit_drafts[c.name]) and "changes not installed"
-      or defences.own[c.name] and "in use"
-      or "not in use, as vconfig customdefinitions is off"
+      or edit_in_use(c.name, defences.edits[c.key][c.name]) and "in use"
+      or "not in use" .. (conf.customdefinitions and "" or ", as vconfig customdefinitions is off")
     echo("  ")
     if here then
       custom_link(c.name, string.format("svo.defences.custom_show(%q)", c.name), "See or change " .. c.name)
@@ -2912,7 +3181,7 @@ function defences.edits_menu()
       echo(c.name)
     end
     echo(string.format(": %s, %s  ", class_title(c.key), state))
-    custom_link(c.draft and "discard" or "reset", string.format("svo.defences.edit_reset(%q, %q)", c.name, c.key),
+    custom_button(c.draft and "discard" or "reset", string.format("svo.defences.edit_reset(%q, %q)", c.name, c.key),
       c.draft and "Throw the change away" or "Delete the change, for Svof's own", 'remove')
     echo("\n")
   end
@@ -3070,7 +3339,7 @@ function defences.copy_offer(name)
     if why then
       echo("can't be copied: " .. why .. "\n")
     else
-      custom_link("copy it", string.format("svo.defences.copy_own(%q, %d)", name, i),
+      custom_button("copy it", string.format("svo.defences.copy_own(%q, %d)", name, i),
         "Copy Svof's own " .. name .. " for " .. class_names({ v }), 'go')
       echo("\n")
     end
@@ -3137,18 +3406,18 @@ function defences.copy_check(name)
   if not v then
     svo.echofn("Svof doesn't have %s for %s any more. Your copy of it is still in use. ", name,
       class_names({ { classes = { tostring(spec.copy.from) } } }))
-    custom_link("(delete it)", string.format("svo.defences.custom_delete(%q)", name), "Delete your copy of " .. name,
+    custom_button("delete it", string.format("svo.defences.custom_delete(%q)", name), "Delete your copy of " .. name,
       'remove')
     echo("\n")
     return
   end
   if copy_same(spec.copy.was or {}, v) then return end
   svo.echofn("Svof has updated its own %s since you copied it. Your copy is still in use: ", name)
-  custom_link("see Svof's", string.format("svo.defences.copy_offer(%q)", name), "See Svof's own " .. name)
+  custom_button("see Svof's", string.format("svo.defences.copy_offer(%q)", name), "See Svof's own " .. name)
   echo(", ")
-  custom_link("copy it again", string.format("svo.defences.copy_own(%q, %d)", name, i), "Copy Svof's own again, to install")
+  custom_button("copy it again", string.format("svo.defences.copy_own(%q, %d)", name, i), "Copy Svof's own again, to install")
   echo(", ")
-  custom_link("keep yours", string.format("svo.defences.copy_keep(%q)", name), "Keep your copy, and stop saying so")
+  custom_button("keep yours", string.format("svo.defences.copy_keep(%q)", name), "Keep your copy, and stop saying so")
   echo("\n")
 end
 
