@@ -54,7 +54,9 @@ function sk.resetserversideprios()
       sk.sendpriocommand("curing priority defence list reset", queue)
     end
   else
-    svo.sendcuringprio("reset","affliction")
+    -- the game keeps trying the old class's defences on its list, so that is
+    -- reset. The affliction numbers don't have that problem, and with
+    -- serverside off nothing sends them back, so they stay the player's own
     svo.sendcuringprio("list reset","defence")
   end
 
