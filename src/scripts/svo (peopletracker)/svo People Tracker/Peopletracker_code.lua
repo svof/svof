@@ -44,6 +44,9 @@ svo.config.setoption("watchfor", {
   end
 })
 
+-- a class change or reinstall runs this again: take off what the last run drew
+if sys.clean_old_labels then sys.clean_old_labels() end
+
 -- area = {label id = text}
 local labels = {}
 
@@ -135,18 +138,18 @@ sys.clean_old_labels = function()
 end
 signals.sysexitevent:connect(sys.clean_old_labels, 'clean up map labels on quit')
 
--- whether a label in () is one that an older svof left in the saved map, and not a mapper's
+-- whether a label in () looks like one that an older svof left in the saved map
 local function is_leftover_label(areaid, labelid)
   local label = getMapLabel(areaid, labelid)
   if type(label) ~= 'table' then return false end
-  -- Mudlet before 4.17 has no temporary labels and doesn't tell enough to be sure
+  -- Mudlet before 4.17 has no temporary labels: ours can be saved, and look like a mapper's
   if label.Temporary == nil then return true end
 
   local bg = label.BgColor
   if label.Temporary or label.Scaling or not label.OnTop or not bg or bg.r + bg.g + bg.b > 0 then return false end
 
   -- drawn with a zoom of 0, their height is infinite, or once Mudlet repairs it, in pixels
-  -- instead of rooms. The mapper asks for a zoom of 30 or so, which is under a room high
+  -- instead of rooms: 15 or so. The mapper script's labels are 2 to 3 rooms high
   return not (label.Height > 0 and label.Height < 8)
 end
 

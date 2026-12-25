@@ -22,7 +22,8 @@ end
 
 unpack = unpack or table.unpack
 
-local created, map, errors, handlers = {}, {}, {}, {}
+-- maps is area = {label id = getMapLabel's properties}
+local created, maps, errors, handlers = {}, { [7] = {}, [8] = {} }, {}, {}
 local INF = 1 / 0
 
 local function signal(name)
@@ -47,18 +48,18 @@ color_table = { white = { 255, 255, 255 }, black = { 0, 0, 0 } }
 -- Alice is in a room with a unique name, Bob and Cara in one of two alike
 local rooms = { [1] = { 5, 6, 0 }, [2] = { 1, 2, 0 }, [3] = { 3, 2, 0 } }
 mmp = {
-  areatabler = { [7] = "Area" },
+  areatabler = { [7] = "Area", [8] = "Other area" },
   currentroom = 1,
   pdb = { Alice = "Unique", Bob = "Alike", Cara = "Alike" },
   pdb_lastupdate = { Alice = true, Bob = true, Cara = true },
   roomexists = function() return true end,
   getnums = function(name) return name == "Unique" and { 1 } or { 2, 3 } end,
 }
-function getRoomArea() return 7 end
+function getRoomArea(id) return id == 1 and 8 or 7 end
 function getRoomCoordinates(id) return unpack(rooms[id]) end
--- puts a label on area 7 under the lowest free id. props are getMapLabel's
-local function add(text, props)
-  local id = 0
+-- puts a label on the area under its lowest free id
+local function add(text, props, area)
+  local map, id = maps[area or 7], 0
   while map[id] do id = id + 1 end
   local label = { Text = text, Height = 0.6, Scaling = false, OnTop = true, Temporary = false, BgColor = { r = 0, g = 0, b = 0 } }
   for k, v in pairs(props or {}) do label[k] = v end
@@ -68,18 +69,20 @@ end
 function createMapLabel(...)
   local l = { ... }
   created[#created + 1] = l
-  return add(l[2], { Height = 18 / l[12], OnTop = l[14], Scaling = not l[15], Temporary = l[19] or false })
+  return add(l[2], { Height = 18 / l[12], OnTop = l[14], Scaling = not l[15], Temporary = l[19] or false }, l[1])
 end
-function deleteMapLabel(area, id) if area == 7 then map[id] = nil end end
+function deleteMapLabel(area, id) maps[area][id] = nil end
 function getMapLabels(area)
   local t = {}
-  if area == 7 then for id, l in pairs(map) do t[id] = l.Text end end
+  for id, l in pairs(maps[area] or {}) do t[id] = l.Text end
   return t
 end
-function getMapLabel(area, id) return area == 7 and map[id] or nil end
+function getMapLabel(area, id) return maps[area][id] end
 local function on_map()
   local t = {}
-  for _, l in pairs(map) do t[#t + 1] = l.Text end
+  for _, map in pairs(maps) do
+    for _, l in pairs(map) do t[#t + 1] = l.Text end
+  end
   table.sort(t)
   return table.concat(t, " ")
 end
@@ -96,7 +99,7 @@ local texts = {}
 for _, l in ipairs(created) do
   local text = l[2]
   texts[text] = l[3] .. "," .. l[4] .. "," .. l[5]
-  eq(l[1], 7, text .. " area")
+  eq(l[1], text == "(Alice)" and 8 or 7, text .. " area")
   eq(type(l[12]) == "number" and l[12] > 0, true, text .. " zoom above 0")
   eq(l[13], 12, text .. " font size")
   eq(l[14], true, text .. " on top")
@@ -119,20 +122,35 @@ eq(on_map(), ours, "redrawn once")
 fire("newarea")
 eq(on_map(), "", "cleared on a new area")
 add("Shop")
+add("Shop", nil, 8)
 svo.sys.update_people_labels()
-eq(on_map(), ours .. " Shop", "a mapper's label under a reused id stays")
+eq(on_map(), ours .. " Shop Shop", "a mapper's label under a reused id stays")
 
 -- a map loaded over the labels: its own have the ids ours had
-map = {}
+maps = { [7] = {}, [8] = {} }
 for i = 1, 5 do add("Real" .. i) end
 svo.sys.update_people_labels()
 svo.sys.clean_old_labels()
 eq(on_map(), "Real1 Real2 Real3 Real4 Real5", "a newly loaded map keeps its labels")
 
+-- leaving takes them off
+for _, name in ipairs({ "sysexitevent", "quit" }) do
+  maps = { [7] = {}, [8] = {} }
+  svo.sys.update_people_labels()
+  fire(name)
+  eq(on_map(), "", "cleared on " .. name)
+end
+
+-- a class change makes new signals and runs the loader again
+svo.sys.update_people_labels()
+handlers = {}
+svo.loader.peopletracker()
+eq(on_map(), "", "cleared on a class change")
+
 -- labels in (): what an older svof left in the saved map goes, a mapper's stays
-local function after_sweep(props)
-  map = {}
-  add("(Closed)", props)
+local function after_sweep(props, text)
+  maps = { [7] = {}, [8] = {} }
+  add(text or "(Closed)", props, 8)
   fire("newarea")
   return on_map()
 end
@@ -140,16 +158,22 @@ eq(after_sweep({ Height = INF }), "", "leftover, infinite")
 eq(after_sweep({ Height = INF - INF }), "", "leftover, not a number")
 eq(after_sweep({ Height = -1 }), "", "leftover, size lost in a json map")
 eq(after_sweep({ Height = 18 }), "", "leftover, size repaired to pixels")
+eq(after_sweep({ Height = 12 }), "", "leftover in a small font, size repaired to pixels")
 eq(after_sweep(), "(Closed)", "a mapper's, looking just like ours")
+eq(after_sweep({ Height = 3 }), "(Closed)", "a mapper's, in the mapper script's font size")
+for _, text in ipairs({ "Shop", "(Shop", "Shop)" }) do
+  eq(after_sweep({ Height = 18 }, text), text, "not in (): " .. text)
+end
 eq(after_sweep({ Height = 18, Scaling = true }), "(Closed)", "a mapper's, large and scaled")
 eq(after_sweep({ Height = 18, OnTop = false }), "(Closed)", "a mapper's, large and behind the rooms")
 eq(after_sweep({ Height = 18, BgColor = { r = 255, g = 0, b = 0 } }), "(Closed)", "a mapper's, large and red")
 eq(after_sweep({ Height = 18, Temporary = true }), "(Closed)", "another script's temporary label")
 
--- Mudlet before 4.17 says nothing of these, and any label in () goes as before
-map = { [0] = { Text = "(Alice)", Height = 0.6, BgColor = { r = 0, g = 0, b = 0 } } }
+-- getMapLabel before Mudlet 4.17 has no Temporary, Scaling or OnTop, and any label in () goes
+local black = { r = 0, g = 0, b = 0 }
+maps = { [7] = { [0] = { Text = "(Alice)", Height = 0.6, BgColor = black }, { Text = "Shop", Height = 0.6, BgColor = black } }, [8] = {} }
 fire("newarea")
-eq(on_map(), "", "old Mudlet")
+eq(on_map(), "Shop", "old Mudlet")
 eq(errors[1], nil, "no error at the end")
 
 if #failures > 0 then
