@@ -74,8 +74,8 @@ svo.config.setoption('peopletracker', {
 conf.clearlabels = type(conf.clearlabels) == 'nil' and true or conf.clearlabels
 svo.config.setoption('clearlabels', {
   type = 'boolean',
-  onenabled = function () signals.newarea:connect(sys.clear_labels) svo.echof("<0,250,0>Will%s automatically clear old people tracker labels off the map.", svo.getDefaultColor()) end,
-  ondisabled = function ()signals.newarea:disconnect(sys.clear_labels) svo.echof("<250,0,0>Won't%s automatically clear old people tracker labels off the map.", svo.getDefaultColor()) end,
+  onenabled = function () signals.newarea:connect(sys.clean_old_labels) svo.echof("<0,250,0>Will%s automatically clear the people tracker's labels when you change area.", svo.getDefaultColor()) end,
+  ondisabled = function ()signals.newarea:disconnect(sys.clean_old_labels) svo.echof("<250,0,0>Won't%s automatically clear the people tracker's labels when you change area.", svo.getDefaultColor()) end,
   installstart = function () conf.clearlabels = true end,
 })
 
@@ -138,44 +138,8 @@ sys.clean_old_labels = function()
 end
 signals.sysexitevent:connect(sys.clean_old_labels, 'clean up map labels on quit')
 
--- whether a label in () looks like one that an older svof left in the saved map
-local function is_leftover_label(areaid, labelid)
-  local label = getMapLabel(areaid, labelid)
-  if type(label) ~= 'table' then return false end
-  -- Mudlet before 4.17 has no temporary labels: ours can be saved, and look like a mapper's
-  if label.Temporary == nil then return true end
-
-  local bg = label.BgColor
-  if label.Temporary or label.Scaling or not label.OnTop or not bg or bg.r + bg.g + bg.b > 0 then return false end
-
-  -- drawn with a zoom of 0, their height is infinite, or once Mudlet repairs it, in pixels
-  -- instead of rooms: 15 or so. The mapper script's labels are 2 to 3 rooms high
-  return not (label.Height > 0 and label.Height < 8)
-end
-
-sys.clear_labels = function()
-  if not mmp then return end
-  sys.clean_old_labels()
-
-  local function clearlabels(areaid)
-    local t = getMapLabels(areaid)
-    if type(t) ~= 'table' then return end
-
-    local starts, ends = string.starts, string.ends
-    for labelid, text in pairs(t) do
-      if starts(text, '(') and ends(text, ')') and is_leftover_label(areaid, labelid) then
-        deleteMapLabel(areaid, labelid)
-      end
-    end
-  end
-
-  for areaid in pairs(mmp.areatabler or {}) do
-    clearlabels(areaid)
-  end
-end
-
 if conf.clearlabels then
-  signals.newarea:connect(sys.clear_labels)
+  signals.newarea:connect(sys.clean_old_labels)
 end
 
 sys.update_people_labels = function ()
