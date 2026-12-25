@@ -985,6 +985,7 @@ function svo.printorder(balance, limited_around)
   end
 
   if not limited_around then
+    sk.serverprios_ownlistnote('normal')
     svo.echof("Stuff at the top will be cured first, if it's possible to cure it.")
   end
 
@@ -1102,6 +1103,7 @@ function svo.printordersync(limited_around)
   end
 
   if not limited_around then
+    sk.serverprios_ownlistnote('slowcuring')
     svo.echof("Stuff at the top will be cured first, if it's possible to cure it.")
   end
 

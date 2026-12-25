@@ -57,6 +57,10 @@ This covers:
   the switch takes for a defence off svof's list, which the switch takes
   off the game's list, or the game resets, sent to both once it goes on
   the list
+- the clickable lists, vp serveraffs and vp serverdefs: the game's shape,
+  the arrows on every number of the player's, a click sending one number and
+  showing the list again around it, clicks ahead of the game's answer or
+  never answered, vshow's links to them, and the note over svof's own lists
 - a curingset other than svof's two, the game's spam-limit refusal resending
   a batch, a defence list that never comes, and a class change keeping the
   sends that wait for the game
@@ -1163,12 +1167,12 @@ do
     if e == "impaled" and g.w.echoes[i + 1] == " (svof cures it, yours " .. N().impaled .. ")" then marked = true end
   end
   check("with why the game's number isn't the player's", marked)
-  check("and arrows that set the player's number", g.linked('svo.sk.serverprios_vset("paralysis", nil, 3)')
-    and g.linked('svo.sk.serverprios_vset("paralysis", nil, 5)'))
+  check("and arrows that set the player's number", g.linked('^^ svo.sk.serverprios_arrow("normal", "paralysis", 3)')
+    and g.linked('vv svo.sk.serverprios_arrow("normal", "paralysis", 5)'))
   g.w.echoes, g.w.links = {}, {}
   alias(g, "vp", "serveraffs", "slowcuring")
   check("vp serveraffs slowcuring shows that set", g.echoed("Your serverside affliction priorities, slowcuring set:"))
-  check("with arrows for it", g.linked('svo.sk.serverprios_vset("paralysis", "slowcuring",'))
+  check("with arrows for it", g.linked('svo.sk.serverprios_arrow("slowcuring", "paralysis",'))
 
   -- the ss aff column of vp
   eq(sk.serverprios_number("paralysis", "normal"), 4, "the ss aff column has the player's number")
@@ -1216,6 +1220,475 @@ do
   eq(sk.serverprios_importtext("normal = {}"), nil, "and one without both sets")
 end
 
+-- ===== the clickable lists =====
+
+-- clicks a link: runs the code of the one with this text whose code has code
+-- in it. False when nothing has printed one
+local function click(g, text, code)
+  for i = #g.w.links, 1, -1 do
+    local l = g.w.links[i]
+    if l:sub(1, #text + 1) == text .. " " and l:find(code, 1, true) then
+      g.w.run(l:sub(#text + 2), "link")
+      return true
+    end
+  end
+  return false
+end
+-- drops what was printed, and gives what a call prints as one text
+local function printed(g, f)
+  g.w.echoes, g.w.links = {}, {}
+  f()
+  return table.concat(g.w.echoes)
+end
+
+do
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local function N() return svo.serverprios.normal end
+  local function up(entry, number) return ('svo.sk.serverprios_arrow("normal", "%s", %d)'):format(entry, number) end
+
+  -- the whole list, in the game's shape
+  local text = printed(g, function() sk.serverprios_show("normal") end)
+  local lines, last = 0, 0
+  for digits in text:gmatch("\n +(%d+): ") do
+    local number = tonumber(digits)
+    if number == last + 1 then lines = lines + 1 end
+    last = number
+  end
+  eq(lines, 26, "the list has a line for each number, 1 to 26, in order")
+  local arrows = {}
+  for _, l in ipairs(g.w.links) do
+    local entry = l:match('serverprios_arrow%("normal", "([^"]+)"')
+    if entry then arrows[entry] = true end
+  end
+  local without, extra = {}, {}
+  for entry in pairs(N()) do if not arrows[entry] then without[#without + 1] = entry end end
+  for entry in pairs(arrows) do if not N()[entry] then extra[#extra + 1] = entry end end
+  eq(table.concat(without, " "), "", "every one of the player's numbers has arrows")
+  eq(table.concat(extra, " "), "", "and nothing else has")
+  check("svof's own afflictions, such as hoisted, aren't on it", not text:find("hoisted", 1, true))
+  -- a link's text takes up the line too
+  local echoLink = g.w.env.echoLink
+  g.w.env.echoLink = function(t, code) g.w.env.echo(t) return echoLink(t, code) end
+  local wide = printed(g, function() sk.serverprios_show("normal") end)
+  g.w.env.echoLink = echoLink
+  local long, wraps = 0, 0
+  for l in wide:gmatch("\n(  [^\n]*)") do
+    long = math.max(long, #l)
+    if l:find("^      %S") or l:find("^      +[%^v]") then wraps = wraps + 1 end
+  end
+  check("a long number wraps at the screen width", wraps > 0 and long <= svo.conf.screenwidth, wraps .. " wraps, " .. long)
+  local unsorted = 0
+  for row in (text:gsub("\n      ", "")):gmatch("\n +%d+: ([^\n]*)") do
+    local before = ""
+    for name in (row:gsub(" %b()", "") .. ","):gmatch("([%a_]+[%(%d%)]*) *,") do
+      if name < before then unsorted = unsorted + 1 end
+      before = name
+    end
+  end
+  eq(unsorted, 0, "those on one number are in alphabetical order")
+  sk.serverprios_show("normal")
+  check("an entry at 1 can't go up", not g.linked(up("icebound", 0)))
+  check("the whole list doesn't claim the server's order on one number", text:find("not the order the server cures them in", 1, true) ~= nil)
+  for entry, number in pairs(N()) do
+    if number == 26 then check("nor one at 26 down: " .. entry, not g.linked(up(entry, 27))) end
+  end
+
+  -- a click
+  eq(N().paralysis, 2, "this test's premise: paralysis is at 2")
+  g.sent()
+  g.w.echoes = {}
+  check("paralysis has an arrow down", click(g, "vv", up("paralysis", 3)))
+  text = table.concat(g.w.echoes)
+  local sent = g.sent()
+  check("a click sends the number at once", sets(sent, "paralysis", 3), sent)
+  eq(select(2, sent:gsub("curing priority", "")), 1, "in one command")
+  check("and shows the list again with it there, not confirmed yet", text:find("\n   3: [^\n]*paralysis %(sent%)") ~= nil, text)
+  check("around it alone", text:find("\n   6: ") ~= nil and not text:find("\n   7: ", 1, true), text)
+  check("with a link to the whole list", g.linked('... svo.sk.serverprios_show("normal")'))
+  check("and without what the whole list says under it", not text:find("Affs at 26 are ignored", 1, true))
+  text = printed(g, function() sk.serverprios_show("normal", "stupidity") end)
+  local at = N().stupidity
+  check("this test's premise: stupidity is in the middle", at > 5 and at < 22)
+  check("the surroundings are as wide above as below", text:find(("\n  %2d: "):format(at - 3)) ~= nil
+    and not text:find(("\n  %2d: "):format(at - 4)) and text:find(("\n  %2d: "):format(at + 3)) ~= nil
+    and not text:find(("\n  %2d: "):format(at + 4)), text)
+  eq(N().paralysis, 2, "while the table waits for the game")
+  -- a second click before the game answers goes on from the first
+  g.w.links = {}
+  sk.serverprios_show("normal", "paralysis")
+  check("the arrows go on from the number sent", click(g, "vv", up("paralysis", 4)))
+  sent = g.sent()
+  check("so a second click sends the next one", sets(sent, "paralysis", 4), sent)
+  g.confirm("paralysis", 3)
+  eq(N().paralysis, 2, "the first answer isn't where it ends up")
+  g.confirm("paralysis", 4)
+  eq(N().paralysis, 4, "the last one is")
+  eq(any_affliction(g.sent()), nil, "and nothing is sent back")
+  text = printed(g, function() sk.serverprios_show("normal", "paralysis") end)
+  check("confirmed, it has no mark", text:find("paralysis", 1, true) ~= nil and not text:find("(sent)", 1, true), text)
+
+  -- one the game never answers
+  click(g, "^^", up("paralysis", 3))
+  g.w.advance(61)
+  text = printed(g, function() sk.serverprios_show("normal", "paralysis") end)
+  check("a click the game never answers stops standing for the number",
+    text:find("\n   4: [^\n]*paralysis") ~= nil and not text:find("(sent)", 1, true), text)
+  g.sent()
+  g.w.echoes = {}
+  check("so the same arrow is there to click again", click(g, "^^", up("paralysis", 3)))
+  sent = g.sent()
+  check("and sends it again", sets(sent, "paralysis", 3), sent)
+  eq(N().paralysis, 4, "without taking it as set")
+  check("or saying so", not g.echoed("paralysis is 3 in the normal set"))
+  -- twice on one arrow, before the game answers
+  g.w.echoes = {}
+  sk.serverprios_arrow("normal", "paralysis", 3)
+  eq(any_affliction(g.sent()), nil, "a second click on the same arrow sends nothing more")
+  eq(N().paralysis, 4, "and the table still waits for the game")
+  check("and it still shows as sent", table.concat(g.w.echoes):find("paralysis (sent)", 1, true) ~= nil)
+  g.confirm("paralysis", 3)
+  eq(N().paralysis, 3, "until it answers")
+  check("which is said once", g.echoed("paralysis is 3 in the normal set"))
+
+  -- svof's own send of a number on its way, and the player clicks to it
+  svo.setignore("paralysis", true)
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  g.sent()
+  g.confirm("paralysis", 26)
+  svo.unsetignore("paralysis")
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  check("this test's premise: svof puts it back at 3", sets(g.sent(), "paralysis", 3))
+  sk.serverprios_arrow("normal", "paralysis", 3)
+  g.confirm("paralysis", 3)
+  eq(N().paralysis, 3, "a click to a number svof has just sent is taken with it")
+  eq(sk.serverprios_edits.normal.paralysis, nil, "and waits for nothing more")
+
+  -- a click overtaken by one made while svof holds the entry elsewhere
+  sk.serverprios_arrow("normal", "paralysis", 4)
+  g.sent()
+  svo.setignore("paralysis", true)
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  g.w.echoes = {}
+  sk.serverprios_arrow("normal", "paralysis", 7)
+  eq(N().paralysis, 7, "a click on something ignored moves the player's number")
+  check("which the list shows", table.concat(g.w.echoes):find("paralysis (ignored, yours 7)", 1, true) ~= nil)
+  g.confirm("paralysis", 4)
+  eq(N().paralysis, 7, "and a late answer to an earlier click doesn't undo it")
+  g.confirm("paralysis", 26)
+  svo.unsetignore("paralysis")
+  svo.signals["svo ignore changed"]:emit("paralysis")
+  g.sent()
+  g.confirm("paralysis", 7)
+
+  -- stack entries, and the other curingset
+  g.confirm("unweavingmind(2)", 6)
+  g.sent()
+  sk.serverprios_show("normal")
+  check("a stack entry has arrows", click(g, "^^", up("unweavingmind(2)", 5)))
+  sent = g.sent()
+  check("which send it as name and count", sets(sent, "unweavingmind2", 5), sent)
+  -- one svof made, with no number of its own yet but the one just sent
+  g.confirm("unweavingmind(2)", 5)
+  sk.serverprios_stackignore("unweavingmind", 3)
+  g.sent()
+  g.confirm("unweavingmind(3)", 26)
+  sk.serverprios_stackignore("unweavingmind", 3)
+  g.sent()
+  eq(N()["unweavingmind(3)"], nil, "this test's premise: the player gave the third stack no number")
+  sk.serverprios_vset("unweavingmind3", nil, 8)
+  g.sent()
+  sk.serverprios_show("normal")
+  check("a stack entry waiting for its first number has arrows", click(g, "vv", up("unweavingmind(3)", 9)))
+  sent = g.sent()
+  check("that work", sets(sent, "unweavingmind3", 9), sent)
+  sk.serverprios_show("slowcuring")
+  check("the slowcuring list has its own arrows", click(g, "vv", 'serverprios_arrow("slowcuring", "asthma", 5)'))
+  sent = g.sent()
+  check("which send to the slowcuring set", sent:find("curingset switch slowcuring\ncuring priority asthma 5", 1, true) ~= nil, sent)
+  eq(select(2, sent:gsub("asthma", "")), 1, "alone")
+  text = printed(g, function() sk.serverprios_arrow("slowcuring", "asthma", 6) end)
+  check("and show the slowcuring set again", text:find("priorities, slowcuring set:", 1, true) ~= nil, text)
+  check("with its number just sent", text:find("\n   6: [^\n]*asthma %(sent%)") ~= nil, text)
+  check("and the link to the whole of it", g.linked('... svo.sk.serverprios_show("slowcuring")'))
+  g.sent()
+
+  -- one svof keeps at 26: the arrows move the player's number
+  local own = N().impaled
+  text = printed(g, function() sk.serverprios_show("normal") end)
+  check("something svof cures is at 26", text:find("\n  26: .*impaled %(svof cures it, yours " .. own .. "%)") ~= nil)
+  text = printed(g, function() sk.serverprios_arrow("normal", "impaled", own + 1) end)
+  check("and the list shows where the server has it", text:find("\n  26: .*impaled %(svof cures it, yours " .. own + 1 .. "%)") ~= nil, text)
+  eq(N().impaled, own + 1, "its arrows move the player's number")
+  eq(any_affliction(g.sent()), nil, "and send nothing")
+
+  -- 25 to 26 is a click, so it warns as an edit in game does
+  g.confirm("asthma", 25)
+  g.sent()
+  sk.serverprios_show("normal", "asthma")
+  g.w.echoes = {}
+  click(g, "vv", up("asthma", 26))
+  g.sent()
+  check("nothing is said before the game takes it", not g.echoed("so nothing cures it"))
+  g.confirm("asthma", 26)
+  check("a click to 26 on what the server cures warns that nothing cures it",
+    g.echoed("asthma is at 26 in the normal set, so nothing cures it"))
+  for _, name in ipairs({ "unweavingmind", "unweavingmind(2)" }) do
+    sk.serverprios_arrow("normal", name, 26)
+    g.sent()
+    g.w.echoes = {}
+    g.confirm(name, 26)
+  end
+  check("so does a click on a stack entry", g.echoed("so nothing cures it"))
+  sk.serverprios_arrow("slowcuring", "paralysis", 26)
+  g.sent()
+  g.w.echoes = {}
+  g.line("You will now cure using the slowcuring set.")
+  g.confirm("paralysis", 26)
+  check("and one in the slowcuring set", g.echoed("in the slowcuring set, so nothing cures it"))
+  g.line("You will now cure using the normal set.")
+
+  -- an arrow in an old list
+  g.w.links = {}
+  sk.serverprios_show("normal")
+  N().prone = nil
+  g.w.echoes = {}
+  click(g, "vv", '"normal", "prone"')
+  check("an arrow for an entry that is gone says so", g.echoed("Svof has no number for prone in the normal set any more"))
+  svo.conf.serverprios = "auto"
+  g.w.links, g.w.echoes = {}, {}
+  sk.serverprios_arrow("normal", "asthma", 5)
+  check("and one clicked after the switch to auto does nothing", g.echoed("in auto mode, Svof works out the server's numbers"))
+  eq(any_affliction(g.sent()), nil, "sending nothing")
+  sk.serverprios_show("normal")
+  check("auto's list has no arrows", not g.linked("serverprios_arrow"))
+end
+
+-- clicks on what pva swaps
+do
+  local g = new_custom()
+  local sk = g.sk
+  sk.serverprios_toggle("pva")
+  g.sent()
+  g.w.echoes = {}
+  sk.serverprios_arrow("normal", "paralysis", 26)
+  check("a click to 26 on something swapped warns that nothing cures it", g.echoed("so nothing cures it"))
+end
+
+-- a click to the number the swap has just sent, before the game answers: the
+-- other one swapped takes the new number. Each in turn, as either can be
+-- confirmed first
+for _, order in ipairs({ { "paralysis", "asthma" }, { "asthma", "paralysis" } }) do
+  local g = new_custom()
+  local sk = g.sk
+  local function N() return g.svo.serverprios.normal end
+  local name, other = order[1], order[2]
+  local to = N()[other]
+  check("this test's premise: pva swaps two numbers", to ~= N()[name])
+  -- the game's numbers, as it is told them
+  local game = {}
+  local function answer(first)
+    local sent, took = g.sent(), {}
+    for _, entry in ipairs(order) do
+      for number in sent:gmatch("%f[%w]" .. entry .. " (%d+)") do took[entry] = tonumber(number) end
+    end
+    for _, entry in ipairs({ first, first == name and other or name }) do
+      if took[entry] then game[entry] = took[entry] g.confirm(entry, took[entry]) end
+    end
+    return next(took) ~= nil
+  end
+  sk.serverprios_toggle("pva")
+  sk.serverprios_arrow("normal", name, to)
+  answer(other)
+  for _ = 1, 5 do if not answer(name) then break end end
+  eq(N()[name], to, name .. " is the player's number")
+  eq(game[name], to, "the game has what the swap gives " .. name)
+  eq(game[other], to, "and " .. other .. " its new number")
+end
+
+-- the defence list, as the player pasted it from the game (2026-12-24)
+local DEFLIST = [[
+insomnia       : 7
+cloak          : 6
+dragonbreath   : 25
+kola           : 1
+fangbarrier    : 17
+temperance     : 2
+poisonresist   : 4
+speed          : 3
+levitating     : 5
+insulation     : 25
+antiforce      : 25
+alertness      : 25
+belltattoo     : 25
+hypersight     : 25
+durability     : 25
+skywatch       : 25
+precision      : 25
+mindseye       : 16
+deathsight     : 25
+nightsight     : 17
+dragonarmour   : 12
+deafness       : 25
+blindness      : 25
+airpocket      : 25]]
+
+do
+  local g = new_game()
+  local svo, sk = g.svo, g.sk
+  for _, action in ipairs({ "insomnia", "cloak", "kola", "frost", "speed", "mindseye" }) do
+    check("this test's premise: svof has a defence " .. action, svo.dict[action] ~= nil)
+    svo.defkeepup.basic[action], svo.serverignore[action] = true, true
+  end
+  g.sent()
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.line("Your defence priorities for curing set normal:")
+  g.lines(DEFLIST)
+  g.line("", true)
+  g.sent()
+  function g.linked(code)
+    for _, l in ipairs(g.w.links) do if l:find(code, 1, true) then return true end end
+    return false
+  end
+  local function M() return svo.serverprios.defences.basic end
+  local expected = sk.serverdefs_expected("normal")
+  eq(expected.speed, 3, "the pasted list's numbers are what svof expects")
+  eq(expected.temperance, 2, "by the game's names")
+  -- a number that happens to be Svof's own place for it isn't the player's,
+  -- and the places can differ from run to run, so these two are set
+  M().speed, M().temperance = 3, 2
+  sk.serverdefs_sendall()
+  g.sent()
+
+  local text = printed(g, function() sk.serverdefs_show() end)
+  local order, last, sorted = {}, 0, true
+  for name, number in text:gmatch("([%w_]+)%s+: (%d+)") do
+    order[name] = tonumber(number)
+    if order[name] < last then sorted = false end
+    last = order[name]
+  end
+  check("the defence list has a line for each defence, as the game's does",
+    order.cloak == 6 and order.insomnia == 7 and order.mindseye == 16 and order.speed == 3 and order.temperance == 2, text)
+  check("in the order of their numbers", sorted, text)
+  check("none is on it that keepup doesn't have", order.dragonarmour == nil and order.fangbarrier == nil, text)
+  check("nothing goes above 1", order.kola == 1 and not g.linked('serverdefs_arrow("kola", 0, "basic")'))
+
+  g.w.echoes = {}
+  check("speed has an arrow down", click(g, "vv", 'svo.sk.serverdefs_arrow("speed", 4, "basic")'))
+  text = table.concat(g.w.echoes)
+  eq(M().speed, 4, "a click sets the mode's number")
+  local sent = g.sent()
+  check("and sends it at once, to both curingsets", select(2, sent:gsub("priority defence speed 4", "")) == 2, sent)
+  check("and shows the list again", text:find("speed%s+: 4") ~= nil and g.linked("... svo.sk.serverdefs_show()"), text)
+  check("the game's name reaches the defence svof has under another", click(g, "vv", 'serverdefs_arrow("temperance", 3, "basic")'))
+  sent = g.sent()
+  check("temperance is frost's", sets(sent, "temperance", 3), sent)
+
+  -- arrows in a list printed in another defence mode, whatever its name is
+  local modes = svo.serverprios.defences
+  sk.serverdefs_show()
+  svo.defs.mode, modes.combat = "combat", { speed = 20 }
+  g.w.echoes = {}
+  check("an old list's arrow is still there", click(g, "vv", 'serverdefs_arrow("speed", 5, "basic")'))
+  eq(modes.combat.speed, 20, "it doesn't change the mode in use now")
+  eq(modes.basic.speed, 4, "or the one it was printed in")
+  check("and says why", g.echoed("that list was for basic mode, and you're in combat mode"))
+  check("with a list to use instead", g.echoed("Your serverside defence numbers in combat mode"))
+  g.sent()
+  svo.defs.mode, modes['50% "odd"'] = '50% "odd"', { speed = 20 }
+  svo.defkeepup['50% "odd"'], svo.defdefup['50% "odd"'] = { speed = true }, {}
+  g.w.links = {}
+  sk.serverdefs_show()
+  check("a mode's name can have anything in it", click(g, "vv", 'serverdefs_arrow("speed", 21'))
+  eq(modes['50% "odd"'].speed, 21, "and its arrows work")
+  svo.defs.mode, modes['50% "odd"'], modes.combat = "basic", nil, nil
+  svo.defkeepup['50% "odd"'], svo.defdefup['50% "odd"'] = nil, nil
+  g.sent()
+  printed(g, function() sk.serverdefs_arrow("nosuchdefence", 4, "basic") end)
+  check("an arrow for a defence svof no longer has names it", g.echoed("nosuchdefence isn't a defence Svof knows"))
+
+  M().speed = 25
+  g.w.links = {}
+  sk.serverdefs_show()
+  check("nothing goes below 25", g.linked('serverdefs_arrow("speed", 24, "basic")') and not g.linked('serverdefs_arrow("speed", 26, "basic")'))
+  -- a list longer than what a click shows of it
+  for _, action in ipairs({ "dragonbreath", "sileris", "venom", "levitation", "caloric", "deathsight", "nightsight",
+    "deaf", "blind" }) do
+    svo.defkeepup.basic[action], svo.serverignore[action] = true, true
+  end
+  for name in pairs(sk.serverdefs_expected("normal")) do M()[name] = 20 end
+  local function rows(around)
+    local names = {}
+    for name in printed(g, function() sk.serverdefs_show(around) end):gmatch("([%w_]+)%s+: %d+") do names[#names + 1] = name end
+    return names
+  end
+  local all = rows()
+  check("this test's premise: more defences than a click shows", #all > 14, #all)
+  local inorder = {}
+  for i, name in ipairs(all) do inorder[i] = name end
+  table.sort(inorder)
+  eq(table.concat(all, " "), table.concat(inorder, " "), "defences on one number are in alphabetical order")
+  eq(table.concat(rows(all[8]), " "), table.concat(all, " ", 2, 14), "a click shows six either side of the one clicked")
+  check("and not what the whole list says under it", not g.echoed("To change one, click its arrows"))
+  M().speed = nil
+  text = printed(g, function() sk.serverdefs_show() end)
+  check("a defence with no number of the player's says it has Svof's order", text:find("speed%s+: %d+ %(Svof's order%)") ~= nil, text)
+
+  svo.conf.serverprios = "auto"
+  g.w.links = {}
+  text = printed(g, function() sk.serverdefs_show() end)
+  check("auto's defence list has no arrows", not g.linked("serverdefs_arrow"))
+  check("or marks", not text:find("(Svof's order)", 1, true), text)
+  text = printed(g, function() sk.serverdefs_arrow("speed", 5, "basic") end)
+  check("an arrow clicked after the switch to auto is refused", text:find("in auto mode, Svof works out", 1, true) ~= nil, text)
+  check("without the list again", not text:find("speed", 1, true), text)
+end
+
+-- vshow's entry, and the note over svof's own lists
+do
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  local text = printed(g, svo.ashow)
+  check("vshow in custom mode manages the server's priorities", text:find("Manage serverside priorities: ", 1, true) ~= nil)
+  check("and calls the lists by balance Svof's own", text:find("Svof's own priorities (", 1, true) ~= nil
+    and not text:find("View priorities", 1, true))
+  check("keeping them and parry", g.linked("herb tempTimer") and g.linked("parry tempTimer"))
+  for _, link in ipairs({ { "afflictions", "affliction priorities, normal set:" },
+    { "aeon/retardation", "affliction priorities, slowcuring set:", "serverprios_show" },
+    { "defences", "Your serverside defence numbers in basic mode" } }) do
+    g.w.echoes = {}
+    check("vshow has a link for " .. link[1], click(g, link[1], link[3] or "svo.sk.server"))
+    g.w.advance(0)
+    check("which opens that list", g.echoed(link[2]))
+  end
+
+  -- svof's intlen uses math.log10, as above
+  local math_ = g.w.env.math
+  if not math_.log10 then
+    g.w.env.math = setmetatable({ log10 = function(x) return math.log(x, 10) end }, { __index = math_ })
+  end
+  printed(g, function() svo.printorder("herb") end)
+  check("vp herb says it is Svof's own list", g.echoed("This is Svof's own list"))
+  check("and that defences without a number still go by it",
+    g.echoed("goes by the order here only for defences you gave no number"))
+  check("with a link to the server's", g.linked('your serverside priorities svo.sk.serverprios_show("normal")'))
+  printed(g, function() svo.printordersync() end)
+  check("and so does vp slowcuring", g.echoed("This is Svof's own list")
+    and g.linked('your serverside priorities svo.sk.serverprios_show("slowcuring")'))
+
+  printed(g, function() svo.printorder("herb", 5) svo.printordersync(5) end)
+  check("a few lines of either don't repeat it", not g.echoed("This is Svof's own list"))
+
+  svo.conf.serverprios = "auto"
+  text = printed(g, svo.ashow)
+  check("in auto mode vshow is as it was", text:find("View priorities (", 1, true) ~= nil
+    and not text:find("serverside priorities", 1, true) and not g.linked("serverprios_show"))
+  printed(g, function() svo.printorder("herb") end)
+  check("and vp herb too", not g.echoed("This is Svof's own list"))
+end
+
 -- ===== review fixes: narrow saves, pending defences, vimportprio server =====
 
 -- counts the full saves and the narrow one
@@ -1241,6 +1714,21 @@ do
   eq(g.svo.serverprios.normal.paralysis, 5, "an edit in game goes into the table")
   eq(c.narrow, 3, "and is saved with the narrow save")
   eq(c.full, 0, "not with signals.saveconfig")
+  g.sent()
+
+  -- the player's edits from svof: a click, one of a number svof holds
+  -- elsewhere, and a defence's
+  g.sk.serverprios_arrow("normal", "paralysis", 6)
+  g.sent()
+  eq(c.narrow, 3, "a click saves nothing before the game takes it")
+  g.confirm("paralysis", 6)
+  eq(c.narrow, 4, "then once, with the narrow save")
+  g.sk.serverprios_arrow("normal", "impaled", 7)
+  eq(c.narrow, 5, "so does one that only moves the player's number")
+  g.svo.defkeepup.basic.cloak, g.svo.serverignore.cloak = true, true
+  g.sk.serverdefs_arrow("cloak", 9, "basic")
+  eq(c.narrow, 6, "and one in the defence list")
+  eq(c.full, 0, "none of them with signals.saveconfig")
 end
 
 do
@@ -1467,7 +1955,9 @@ do
   g.w.echoes = {}
   sk.serverdefs_show()
   check("vp serverdefs shows the mode's numbers", g.echoed("Your serverside defence numbers in basic mode"))
-  check("with each defence at its number", g.echoed("   5: cloak"))
+  local listed = false
+  for _, e in ipairs(g.w.echoes) do if e:find("^cloak%s+: 5$") then listed = true end end
+  check("with each defence at its number", listed)
   check("and the ones off keepup", g.echoed("Off your keepup, so not on the server's list: " .. other .. " (4)"))
 
   -- the check at login

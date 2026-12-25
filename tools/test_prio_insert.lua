@@ -255,6 +255,7 @@ local function new_svof(opts)
   -- vset and vswapslow remind custom mode's players of the server forms;
   -- serverside is off here, so they say nothing
   svo.sk.serverprios_remind = function() end
+  svo.sk.serverprios_ownlistnote = function() end
   for _, e in ipairs(ENTRIES) do
     svo.dict[e[1]] = svo.dict[e[1]] or {}
     svo.dict[e[1]][e[2]] = { spriority = e[3], aspriority = e[4] }
@@ -289,7 +290,7 @@ local function new_svof(opts)
     "\nend\n", true), "slow_curing_entry")
   load_into(env, "local sk = svo.sk\n" .. (opts.snapshots or SNAPSHOTS), "priority snapshots")
   load_into(env, "local sk = svo.sk\n" .. (opts.slowswap or SLOWSWAP), "prio_slowswap")
-  load_into(env, PRINTORDERSYNC, "printordersync")
+  load_into(env, "local sk = svo.sk\n" .. PRINTORDERSYNC, "printordersync")
   load_into(env, opts.priorities or PRIORITIES, "Priorities")
   svo.loader.prio()
 
