@@ -23,20 +23,25 @@ end
 unpack = unpack or table.unpack
 
 -- maps is area = {label id = text}
-local created, maps, errors, handlers = {}, { [7] = {}, [8] = {} }, {}, {}
+local created, maps, errors, handlers, options = {}, { [7] = {}, [8] = {} }, {}, {}, {}
 
 local function signal(name)
   return {
     connect = function(_, f) handlers[name] = handlers[name] or {} table.insert(handlers[name], f) end,
-    disconnect = function() end,
+    disconnect = function(_, f)
+      for i = #(handlers[name] or {}), 1, -1 do
+        if handlers[name][i] == f then table.remove(handlers[name], i) end
+      end
+    end,
   }
 end
-local function fire(name) for _, f in ipairs(handlers[name]) do f() end end
+local function fire(name) for _, f in ipairs(handlers[name] or {}) do f() end end
 
 svo = {
   sys = {}, me = {}, sk = {}, loader = {},
   conf = { labelsfont = 12, labelcolor = "white", clearlabels = true },
-  config = { setoption = function() end },
+  config = { setoption = function(name, option) options[name] = option end },
+  echof = function() end, getDefaultColor = function() return "" end,
   signals = setmetatable({}, { __index = function(t, k) t[k] = signal(k) return t[k] end }),
 }
 color_table = { white = { 255, 255, 255 }, black = { 0, 0, 0 } }
@@ -120,10 +125,10 @@ eq(on_map(), ours .. " Shop Shop", "a mapper's label under a reused id stays")
 
 -- a map loaded over the labels: its own have the ids ours had
 maps = { [7] = {}, [8] = {} }
-for i = 1, 5 do add("Real" .. i) end
+for i = 1, 5 do add("(Real" .. i .. ")") end
 svo.sys.update_people_labels()
 svo.sys.clean_old_labels()
-eq(on_map(), "Real1 Real2 Real3 Real4 Real5", "a newly loaded map keeps its labels")
+eq(on_map(), "(Real1) (Real2) (Real3) (Real4) (Real5)", "a newly loaded map keeps its labels")
 
 -- leaving takes them off
 for _, name in ipairs({ "sysexitevent", "quit" }) do
@@ -145,6 +150,22 @@ add("(Closed)")
 add("(Zed)", 8)
 fire("newarea")
 eq(on_map(), "(Closed) (Zed)", "labels in () that aren't ours")
+
+-- clearlabels off leaves ours on a change of area, also from the next load on
+maps = { [7] = {}, [8] = {} }
+options.clearlabels.ondisabled()
+svo.sys.update_people_labels()
+fire("newarea")
+eq(on_map(), ours, "clearlabels turned off")
+options.clearlabels.onenabled()
+fire("newarea")
+eq(on_map(), "", "clearlabels turned on")
+handlers = {}
+svo.conf.clearlabels = false
+svo.loader.peopletracker()
+svo.sys.update_people_labels()
+fire("newarea")
+eq(on_map(), ours, "loaded with clearlabels off")
 eq(errors[1], nil, "no error at the end")
 
 if #failures > 0 then
