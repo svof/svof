@@ -3341,7 +3341,7 @@ do
   g.lines(g.model.list("slowcuring"))
   g.deflist("slowcuring")
   check("a slowcuring defence list with svof's own places shows no difference",
-    not g.echoed("Your serverside defences in the game aren't"))
+    not g.echoed("your serverside defences in the game aren't"))
   check("nor one for cloak", not g.echoed("cloak is"))
   g.svo.sys.sync = false
 end
@@ -3432,8 +3432,8 @@ for _, def in ipairs({ "insomnia", "deathsight", "thirdeye" }) do
     g.lines(g.model.list(set))
     g.deflist(set)
     check(def .. ": the login check takes its other place in the " .. set .. " set as svof's",
-      not g.echoed("Your serverside defences in the game aren't"))
-    g.sk.serverdefs_keepsvof(set, true)
+      not g.echoed("your serverside defences in the game aren't"))
+    g.sk.serverdefs_keepsvof(set, nil, true)
     local more = playout(g, game)
     eq(more:find(" " .. def .. " ", 1, true), nil, def .. ": and keeping svof's sends nothing for it (" .. set .. ")")
     g.svo.sys.sync = false
