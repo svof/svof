@@ -207,9 +207,9 @@ empty.shrugging  = empty.tree
 empty.smoke_elm = function()
   -- earworm, unweavingspirit and tension were missing. Each entry says
   -- smokecure = {'elm', 'cinnabar'} and calls this handler, so elm curing
-  -- nothing rules them out the same way it rules out the other two.
+  -- nothing rules them out the same way it rules out the others.
   -- madness left: the game cures it with lobelia.
-  presume_cured({'deadening', 'aeon', 'earworm', 'unweavingspirit', 'tension'})
+  presume_cured({'dazed', 'deadening', 'aeon', 'earworm', 'unweavingspirit', 'tension'})
 end
 
 empty.smoke_valerian = function()
@@ -238,7 +238,7 @@ empty.apply_epidermal_body = function ()
 end
 
 empty.apply_mending_head = function()
-  presume_cured({'crushedthroat'})
+  presume_cured({'crushedthroat', 'dazzled'})
 end
 
 -- The handlers below call svo.rmaff themselves rather than presume_cured,

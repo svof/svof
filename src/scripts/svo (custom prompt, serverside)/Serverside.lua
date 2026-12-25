@@ -1719,8 +1719,9 @@ function sk.serverprios_dropunsent()
 end
 
 -- afflictions the game has that its list can lack: a reset set's list has
--- neither
-local serverunlisted = {blindness = true, deafness = true}
+-- neither blindness nor deafness, and no captured list has dazzled, though
+-- CURING PRIORITY takes it (the user, 2026-12-22)
+local serverunlisted = {blindness = true, deafness = true, dazzled = true}
 
 -- vignore <aff> <count> in custom mode: the server leaves one stack of a
 -- counted affliction alone. svo.serverprios.stackignore has them by the game's
@@ -2278,9 +2279,16 @@ function sk.serverprios_keepsvof()
 
   local toserver, toaction = sk.serverprionames()
   for _, set in ipairs(serversets) do
-    local numbers, made = svo.serverprios[set], servermade(set)
+    local numbers, made, auto = svo.serverprios[set], servermade(set), sk.autoserverprios(set)
     for entry, number in pairs(read.sets[set] or {}) do
-      if not numbers[entry] and not made[entry] and not serverstackignored(entry) then numbers[entry] = number end
+      if not numbers[entry] and not made[entry] and not serverstackignored(entry) then
+        -- svof's own 26 isn't the player's number: auto mode's is kept, as
+        -- sk.serverprios_take does
+        local name, stack = sk.serverentry(entry)
+        local action = toaction[name]
+        if number == 26 and not stack and action and serverkeeps26(action) then number = auto[action] or 26 end
+        numbers[entry] = number
+      end
     end
     -- what was sent stands for what the game listed, so only what differs goes
     serverprios_sendset(set, toserver, toaction)
@@ -2307,6 +2315,15 @@ function sk.serverlist_read(set, asked)
     sk.serverprios_lastmoved[set] = serverprios_moved(set, (sk.serverprionames()))
     read.logindiffs = read.logindiffs or {}
     read.logindiffs[set] = serverprios_compare(set)
+
+    -- one the list can lack may not be at the 26 svof needs, and the list can't
+    -- say. Sending it also has svof know to give it a number again later
+    local _, toaction = sk.serverprionames()
+    for name in pairs(serverunlisted) do
+      if toaction[name] and not read.sets[set][name] and serverkeeps26(toaction[name]) then
+        serverprios_sendentry(set, name, 26)
+      end
+    end
     if read.asked and not read.asked.normal and not read.asked.slowcuring then
       read.asked = nil
       if read.askedtimer then killTimer(read.askedtimer); read.askedtimer = nil end
@@ -4418,6 +4435,16 @@ sk.svof_handles_by_default = {
   selfishness   = true, -- doesn't take selfish off
 }
 
+-- Afflictions svof didn't have when a list was saved, which the game cures by
+-- itself: each starts as the one named was, which has the same cure, so it goes to
+-- whoever cured that one. svo.unsetserverignore keeps false for them, as
+-- with none they'd start over
+sk.added_to_serverside = {
+  dazed            = 'deadening',
+  dazzled          = 'crushedthroat',
+  internalbleeding = 'serioustrauma',
+}
+
 function svo.setup_default_serverignore()
   if not next(svo.serverignore) then
     local list = sk.getallserversideactions()
@@ -4429,6 +4456,10 @@ function svo.setup_default_serverignore()
     for action in pairs(sk.svof_handles_by_default) do
       svo.serverignore[action] = false
     end
+  end
+
+  for action, as in pairs(sk.added_to_serverside) do
+    if svo.serverignore[action] == nil then svo.serverignore[action] = svo.serverignore[as] or false end
   end
 end
 

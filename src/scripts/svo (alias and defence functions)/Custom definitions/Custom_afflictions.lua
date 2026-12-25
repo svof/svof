@@ -1015,9 +1015,6 @@ local left_out = {
   none = { label = "No cure", why = "the game gives no cure for it", names = { "enlightenment", "isolation",
     "mindclamp", "penitence" } },
   burning = { label = "With burning", why = "it ends once your burning is cured", names = { "conflagration" } },
-  curable = { label = "Not cured", why = "Svof doesn't cure it, though the game has a cure", names = { "dazed", "dazzled",
-    "internalbleeding" }, cures = { dazed = "smoke elm", dazzled = "mending to the head, or time",
-    internalbleeding = "restoration to the body" } },
   -- any not named above
   other = { label = "Others", names = {} },
 }
@@ -1177,7 +1174,7 @@ local function list_show(names)
     ui.list(ignored.defence)
   end
   local said = false
-  for _, group in ipairs({ 'time', 'random', 'none', 'burning', 'curable', 'other' }) do
+  for _, group in ipairs({ 'time', 'random', 'none', 'burning', 'other' }) do
     if ignored[group] then
       if not said then svo.echof("Svof leaves these out, so they can't be defined:") end
       said = true

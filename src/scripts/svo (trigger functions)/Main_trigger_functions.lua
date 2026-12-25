@@ -1440,7 +1440,7 @@ end
 
 
 do
-  local afflist = {'hamstring', 'galed', 'voided', 'inquisition', 'flamefisted', 'icing', 'phlogistication', 'vitrification', 'corrupted', 'rixil', 'palpatar', 'cadmus', 'hecate', 'ninkharsag', 'swellskin', 'pinshot', 'dehydrated', 'timeflux', 'lullaby', 'numbedleftarm', 'numbedrightarm', 'unconsciousness', 'degenerate', 'deteriorate', 'hatred', 'ensorcelled', 'latency', 'indifference', 'revealed', 'scalded', 'enmesh', 'constricted', 'snared', 'vinewreathed', 'condemned'}
+  local afflist = {'hamstring', 'galed', 'voided', 'inquisition', 'flamefisted', 'icing', 'phlogistication', 'vitrification', 'corrupted', 'rixil', 'palpatar', 'cadmus', 'hecate', 'ninkharsag', 'swellskin', 'pinshot', 'dehydrated', 'timeflux', 'lullaby', 'numbedleftarm', 'numbedrightarm', 'unconsciousness', 'degenerate', 'deteriorate', 'hatred', 'ensorcelled', 'latency', 'indifference', 'revealed', 'scalded', 'enmesh', 'constricted', 'snared', 'vinewreathed', 'condemned', 'dazzled'}
   if svo.haveskillset('metamorphosis') then
     afflist[#afflist+1] = 'cantmorph'
   end
@@ -1472,6 +1472,18 @@ valid[aff..'_cured'] = function()
     lifevision.add(actions['curing'..aff..'_waitingfor'].p)
   end
 end
+end
+
+-- the game's only line for internal bleeding ending. With none of svof's restorations
+-- for it in progress, it still says the affliction is gone
+function svo.valid.internalbleeding_cured()
+  svo.checkaction(svo.dict.curinginternalbleeding.waitingfor)
+  if actions.curinginternalbleeding_waitingfor then
+    lifevision.add(actions.curinginternalbleeding_waitingfor.p)
+  else
+    svo.checkaction(svo.dict.internalbleeding.gone, true)
+    lifevision.add(actions.internalbleeding_gone.p)
+  end
 end
 
 function svo.valid.aeon_woreoff()
@@ -2838,7 +2850,7 @@ end
 for salve, regeneration in pairs({
   caloric   = {'frozen', 'shivering', 'caloric'},
   epidermal = {'anorexia', 'itching', 'stuttering', 'slashedthroat', 'blindaff', 'deafaff'},
-  mending   = {'crushedthroat','selarnia', 'crippledleftarm', 'crippledleftleg', 'crippledrightarm', 'crippledrightleg', 'ablaze', 'unknowncrippledarm', 'unknowncrippledleg', 'unknowncrippledlimb'}}) do
+  mending   = {'crushedthroat', 'dazzled', 'selarnia', 'crippledleftarm', 'crippledleftleg', 'crippledrightarm', 'crippledrightleg', 'ablaze', 'unknowncrippledarm', 'unknowncrippledleg', 'unknowncrippledlimb'}}) do
   local other_regeneration_affs = {}
 
   for _, aff in pairs(regeneration) do

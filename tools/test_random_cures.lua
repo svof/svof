@@ -31,7 +31,7 @@ end
 local TREE = ([[
   ablaze addiction aeon agoraphobia anorexia asthma blackout claustrophobia clumsiness confusion
   crackedribs crippledleftarm crippledleftleg crippledrightarm crippledrightleg crushedthroat
-  darkshade deadening dementia depression disloyalty dizziness earworm epilepsy fear flushings
+  darkshade dazed dazzled deadening dementia depression disloyalty dizziness earworm epilepsy fear flushings
   frozen fulminated generosity guilt haemophilia hallucinations healthleech hellsight
   hypersomnia hypochondria illness impatience indifference inlove itching justice lethargy
   loneliness manaleech masochism mycalium pacifism paralysis paranoia parasite peace
