@@ -1104,7 +1104,7 @@
     },
     {
       "id": "item|Alias|svo (aliases, triggers)|svo/Show priority lists|script",
-      "digest": "e5ce3422d6dcdc44",
+      "digest": "7820ed8f7c759a84",
       "text": "Alias    svo (aliases, triggers) svo/Show priority lists [script]"
     },
     {
@@ -1149,12 +1149,12 @@
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Alias functions|script",
-      "digest": "7da1fa1b076b49b8",
+      "digest": "34b38aeb62f8786a",
       "text": "Script   svo (alias and defence functions) Alias functions [script]"
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Defences|script",
-      "digest": "dcdf5fb000d3f316",
+      "digest": "0930e8f72ee12e8a",
       "text": "Script   svo (alias and defence functions) Defences [script]"
     },
     {
@@ -1189,7 +1189,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "078d8b2f34c9df8e",
+      "digest": "873fec45b6a3d2a4",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {
