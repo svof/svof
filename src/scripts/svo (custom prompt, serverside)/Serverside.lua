@@ -2403,7 +2403,15 @@ function sk.serverprios_keepgame(only)
   serverprios_refreshoverridden(toserver, toaction)
   sk.serverprios_applymoves()
   signals.saveconfig:emit()
-  serverprios_checked(unpack(serversets_compared(only)))
+  for _, set in ipairs(sets) do
+    -- an old list's link takes only what that list told, and more can differ
+    -- by now
+    local left = false
+    for _, diff in ipairs(only and serverprios_compare(set) or {}) do
+      if (diff[2] or diff[3]) and not serverprios_onway(set, diff[1]) then left = true end
+    end
+    serverprios_compared(set, left)
+  end
   svo.echof("Kept the game's serverside priorities.")
   local names = sk.serverprionames()
   for action in pairs(names) do sk.serverprios_checknocure(action, names) end
@@ -3405,7 +3413,11 @@ function sk.serverdefs_show(around, diffs, set)
     for _, diff in ipairs(diffs or {}) do
       if serverdefaction(diff[1]) then known[#known+1] = diff end
     end
-    if known[1] then serverdefs_showdiffs(set, known) end
+    if known[1] then
+      -- as with the affliction numbers, before leaving custom
+      serverprios_compared('defences', true)
+      serverdefs_showdiffs(set, known)
+    end
   else
     svo.echof("To set these yourself, use vconfig serverprios custom.")
   end
@@ -3799,6 +3811,8 @@ function sk.serverprios_opened(set)
   end
   sk.serverread.told = sk.serverread.told or {}
   sk.serverread.told[set] = told
+  -- leaving custom would save svof's, so the player has to choose first
+  if diffs[1] then serverprios_compared(set, true) end
   diffs.sending = serverlist_unsent(pending, listed)
   sk.serverprios_show(set, nil, diffs)
 end
