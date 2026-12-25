@@ -30,11 +30,11 @@ local function words(text) return (text:gsub("%s+", " "):gsub("^ ", "")) end
 local SAME = words([[
   addiction aeon agoraphobia amnesia anorexia asthma blackout blistered bound calcifiedskull
   calcifiedtorso claustrophobia clumsiness concussion condemned confusion constricted
-  crackedribs crescendo crushedthroat daeggerimpale damagedhead darkshade deadening deepsleep
+  crackedribs crescendo crushedthroat daeggerimpale damagedhead darkshade dazed dazzled deadening deepsleep
   degenerate dehydrated dementia depression deteriorate disloyalty dissonance dizziness earworm
   enmesh ensorcelled epilepsy fear flamefisted flushings frozen fulminated generosity guilt
   haemophilia hallucinations hatred healthleech heartseed hellsight horror hypersomnia
-  hypochondria hypothermia impatience indifference inquisition itching justice laceratedthroat
+  hypochondria hypothermia impatience indifference inquisition internalbleeding itching justice laceratedthroat
   latched lethargy loneliness manaleech mangledhead masochism mildtrauma mindravaged mycalium
   numbedleftarm numbedrightarm paralysis paranoia parasite peace pinshot pressure prone
   pyramides pyre rebbies recklessness retribution revealed sandfever scalded selarnia
@@ -65,8 +65,8 @@ local UNREPORTED = words([[
   parestoarms parestolegs retardation stun unknownany unknowncrippledarm unknowncrippledleg
   unknowncrippledlimb unknowncure unknownmental]])
 local LEFT_OUT = words([[
-  blindness bruisedribs conflagration dazed dazzled deafness enlightenment entropy hindered
-  insomnia internalbleeding isolation kaisurge lapsingconsciousness mindclamp penitence
+  blindness bruisedribs conflagration deafness enlightenment entropy hindered
+  insomnia isolation kaisurge lapsingconsciousness mindclamp penitence
   petrified scrambledbrains silver trueblind vitiated]])
 
 local function joined(t) table.sort(t) return table.concat(t, " ") end

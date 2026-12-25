@@ -25,6 +25,7 @@ local DICT = "src/scripts/svo (actions dictionary)/Dictionary_of_actions_(affs-d
 
 local GAME_TIME = {
   condemned = 40,
+  dazzled = 60,
   flamefisted = 15,
   galed = 15,       -- the game's airfisted
   icing = 15,       -- icefisted

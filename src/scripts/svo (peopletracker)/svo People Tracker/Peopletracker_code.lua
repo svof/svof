@@ -179,6 +179,11 @@ sys.update_people_labels = function ()
 
     local getRoomArea, createMapLabel, getRoomCoordinates, concat, sort = getRoomArea, createMapLabel, getRoomCoordinates, table.concat, table.sort
 
+    local function createPeopleLabel(area, text, x, y, z)
+      return createMapLabel(area, text, x, y, z, fr, fg, fb, br, bg, bb,
+        30, conf.labelsfont, true, true, "", 255, 50, true) -- temporary overlay
+    end
+
     -- if we have a unique location, draw fancy labels in all rooms on 60% opacity
     for room, persons in pairs(r) do
       sort(persons)
@@ -208,9 +213,9 @@ sys.update_people_labels = function ()
 
           if rightmost[l[3]] and roomid == rightmost[l[3]][2] then
             -- doesn't account for multiplescount overflowing atm
-            labels[area][#labels[area]+1] = createMapLabel(area, '('..multiplegroups[multiplescount].." "..concat(persons, ", ")..')', l[1],l[2],l[3], fr, fg, fb, br, bg, bb, 0,conf.labelsfont)
+            labels[area][#labels[area]+1] = createPeopleLabel(area, '('..multiplegroups[multiplescount].." "..concat(persons, ", ")..')', l[1],l[2],l[3])
           else
-            labels[area][#labels[area]+1] = createMapLabel(area, '('..multiplegroups[multiplescount]..')', l[1],l[2],l[3], fr, fg, fb, br, bg, bb, 0,conf.labelsfont)
+            labels[area][#labels[area]+1] = createPeopleLabel(area, '('..multiplegroups[multiplescount]..')', l[1],l[2],l[3])
           end
         end
         multiplescount = multiplescount +1
@@ -222,7 +227,7 @@ sys.update_people_labels = function ()
         if area then -- somehow area can still be returned as nil
           labels[area] = labels[area] or {}
 
-          labels[area][#labels[area]+1] = createMapLabel(area, '('..concat(persons, ", ")..')', x,y,z, fr, fg, fb, br, bg, bb, 0,conf.labelsfont)
+          labels[area][#labels[area]+1] = createPeopleLabel(area, '('..concat(persons, ", ")..')', x,y,z)
         end
       end
     end

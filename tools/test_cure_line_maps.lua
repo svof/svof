@@ -52,7 +52,7 @@ local OLD = {
 -- old tables left out
 local JOINED = {
   herb = { ginseng = {'unweavingbody'}, goldenseal = {'unweavingmind'} },
-  smoke = { elm = {'unweavingspirit'} },
+  smoke = { elm = {'unweavingspirit', 'dazed'} },
 }
 local UPVALUE = { herb = "herbname", smoke = "pipe" }
 -- handlers written out by hand, which no group makes: insomnia is a defence

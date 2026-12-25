@@ -543,6 +543,9 @@ local moved = {
 local added = {
   -- seriousconcussion stood for concussion too
   { action = 'concussion', balance = 'salve', after = 'mangledhead', slowafter = 'crippledleftleg_salve' },
+  { action = 'dazed', balance = 'smoke', after = 'rebounding', slowafter = 'doparry_physical' },
+  { action = 'dazzled', balance = 'salve', after = 'frozen', slowafter = 'shield_physical' },
+  { action = 'internalbleeding', balance = 'salve', after = 'serioustrauma', slowafter = 'confusion_focus' },
 }
 
 -- puts the renamed afflictions in i, a saved list as read, under their new
