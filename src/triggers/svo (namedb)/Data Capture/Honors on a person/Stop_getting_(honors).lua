@@ -1,6 +1,8 @@
 setTriggerStayOpen("Honors", 0)
 disableTrigger("Honors")
 
+-- set aside by Deeds, if they had a deeds section
+temp_name_list, ndb.honorsread = temp_name_list or ndb.honorsread, nil
 if not temp_name_list then return end
 
 if ndb.gaghonours then
