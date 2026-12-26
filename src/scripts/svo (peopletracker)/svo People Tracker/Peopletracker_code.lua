@@ -44,7 +44,10 @@ svo.config.setoption("watchfor", {
   end
 })
 
--- area = {labels}
+-- a class change or reinstall runs this again: take off what the last run drew
+if sys.clean_old_labels then sys.clean_old_labels() end
+
+-- area = {label id = text}
 local labels = {}
 
 -- default to numerals when we run out
@@ -71,8 +74,8 @@ svo.config.setoption('peopletracker', {
 conf.clearlabels = type(conf.clearlabels) == 'nil' and true or conf.clearlabels
 svo.config.setoption('clearlabels', {
   type = 'boolean',
-  onenabled = function () signals.newarea:connect(sys.clear_labels) svo.echof("<0,250,0>Will%s automatically clear map labels that are surrounded by ().", svo.getDefaultColor()) end,
-  ondisabled = function ()signals.newarea:disconnect(sys.clear_labels) svo.echof("<250,0,0>Won't%s automatically clear map labels that are surrounded by ().", svo.getDefaultColor()) end,
+  onenabled = function () signals.newarea:connect(sys.clean_old_labels) svo.echof("<0,250,0>Will%s automatically clear the people tracker's labels when you change area.", svo.getDefaultColor()) end,
+  ondisabled = function ()signals.newarea:disconnect(sys.clean_old_labels) svo.echof("<250,0,0>Won't%s automatically clear the people tracker's labels when you change area.", svo.getDefaultColor()) end,
   installstart = function () conf.clearlabels = true end,
 })
 
@@ -123,35 +126,20 @@ end
 
 sys.clean_old_labels = function()
   for areanum, arealabels in pairs(labels) do
-    for _, label in pairs(arealabels) do
-      deleteMapLabel(areanum, label)
+    local current = getMapLabels(areanum)
+    for label, text in pairs(arealabels) do
+      -- Mudlet reuses the ids of deleted labels, so this one can be someone else's by now
+      if type(current) == 'table' and current[label] == text then
+        deleteMapLabel(areanum, label)
+      end
     end
   end
   labels = {}
 end
 signals.sysexitevent:connect(sys.clean_old_labels, 'clean up map labels on quit')
 
-sys.clear_labels = function()
-  if not mmp then return end
-  local function clearlabels(areaid)
-    local t = getMapLabels(areaid)
-    if type(t) ~= 'table' then return end
-
-    local starts, ends = string.starts, string.ends
-    for labelid, text in pairs(t) do
-      if starts(text, '(') and ends(text, ')') then
-        deleteMapLabel(areaid, labelid)
-      end
-    end
-  end
-
-  for areaid in pairs(mmp.areatabler or {}) do
-    clearlabels(areaid)
-  end
-end
-
 if conf.clearlabels then
-  signals.newarea:connect(sys.clear_labels)
+  signals.newarea:connect(sys.clean_old_labels)
 end
 
 sys.update_people_labels = function ()
@@ -179,9 +167,12 @@ sys.update_people_labels = function ()
 
     local getRoomArea, createMapLabel, getRoomCoordinates, concat, sort = getRoomArea, createMapLabel, getRoomCoordinates, table.concat, table.sort
 
+    -- zoom (30) must not be 0: Mudlet divides the label's size by it
     local function createPeopleLabel(area, text, x, y, z)
-      return createMapLabel(area, text, x, y, z, fr, fg, fb, br, bg, bb,
+      local id = createMapLabel(area, text, x, y, z, fr, fg, fb, br, bg, bb,
         30, conf.labelsfont, true, true, "", 255, 50, true) -- temporary overlay
+      labels[area] = labels[area] or {}
+      labels[area][id] = text
     end
 
     -- if we have a unique location, draw fancy labels in all rooms on 60% opacity
@@ -209,13 +200,12 @@ sys.update_people_labels = function ()
         -- now, draw!
         for roomid, l in pairs(coords) do
           local area = l[4]
-          labels[area] = labels[area] or {}
 
           if rightmost[l[3]] and roomid == rightmost[l[3]][2] then
             -- doesn't account for multiplescount overflowing atm
-            labels[area][#labels[area]+1] = createPeopleLabel(area, '('..multiplegroups[multiplescount].." "..concat(persons, ", ")..')', l[1],l[2],l[3])
+            createPeopleLabel(area, '('..multiplegroups[multiplescount].." "..concat(persons, ", ")..')', l[1],l[2],l[3])
           else
-            labels[area][#labels[area]+1] = createPeopleLabel(area, '('..multiplegroups[multiplescount]..')', l[1],l[2],l[3])
+            createPeopleLabel(area, '('..multiplegroups[multiplescount]..')', l[1],l[2],l[3])
           end
         end
         multiplescount = multiplescount +1
@@ -225,9 +215,7 @@ sys.update_people_labels = function ()
         local area = getRoomArea(ids[1])
 
         if area then -- somehow area can still be returned as nil
-          labels[area] = labels[area] or {}
-
-          labels[area][#labels[area]+1] = createPeopleLabel(area, '('..concat(persons, ", ")..')', x,y,z)
+          createPeopleLabel(area, '('..concat(persons, ", ")..')', x,y,z)
         end
       end
     end
