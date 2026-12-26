@@ -9,7 +9,7 @@ local function getGender()
   end
 end
 
-temp_name_list = {}
+temp_name_list, ndb.honorsread = {}, nil
 temp_name_list[1] = {name = ndb.honorsname, city = "", city_rank = 0, dragon = 0,
   gender = getGender(), mark = "",
 }
@@ -23,8 +23,9 @@ local foundname
 local startline = getLineNumber()
 for i = 1, 10 do -- word wrapping can mess it up, go so back a fair bit in case of small screen
 
-  -- work backwards until the line with the name is located
-  if string.find(getCurrentLine(), "%f[%a]"..ndb.honorsname.."%f[%A]") then
+  -- work backwards until the line with the name is located. A title of their own,
+  -- "~ Bane of the Magister ~", sits under that line and can have the name in it too
+  if not getCurrentLine():find("^%s*~.*~%s*$") and string.find(getCurrentLine(), "%f[%a]"..ndb.honorsname.."%f[%A]") then
     -- pick up the race as it is listed
     local race = getCurrentLine():match("%(male (.-)%)") or getCurrentLine():match("%(female (.-)%)") or 
     getCurrentLine():match("%(non-binary (.-)%)") or ""

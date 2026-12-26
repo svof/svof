@@ -316,6 +316,172 @@ do -- quiet, as the queue asks: hidden as it's read, and read the same
   end
 end
 
+-- a title of their own under the name, and the line that says they're an enemy. From a
+-- captured reply with invented names, but its arms are cut to one line: the real
+-- ones wrapped onto a second, which the Arms trigger doesn't read
+local TITLED = [[
+Lord Example, Danar Sample, the Shadowmancer (male Xoran).
+                 ~ Bane of the Magister ~
+-----------------------------------------------------------
+His date of birth is hidden by the sand of Aeon.
+He is ranked 106th in Achaea.
+He is the 21st ranked combatant with a rating of 212.
+He is an extremely credible character.
+He is not known for acts of infamy.
+He is an enemy of your city.
+He is a member of the Quisalis Mark.
+He is an Arcanum in Hashan.
+He is the Shadow Centurion(6) in the army of Hashan.
+He is a member of the Blademaster class.
+He is sworn to Earth, with the rank of Cacharann.
+He is considered to be approximately 120% of your might.
+He is a Guardian of Moghedu.
+He is a mentor and able to take on proteges.
+His motto: 'An example, to fill the line.'
+He bears the arms: Sable, six seven-pointed stars.
+-----------------------------------------------------------
+See HONOURS DEEDS DANAR to view his 16 special honours.]]
+
+do
+  local fields = {
+    name = "Danar", gender = "male", race = "xoran", birth_hidden = 1, xp_rank = 106, combat_rank = 21,
+    combat_rating = 212, infamous = 0, cityenemy = 1, mark = "Quisalis", city = "Hashan", city_soldier = -2,
+    army_rank = 6, class = "blademaster", might = 120, motto = "An example, to fill the line.",
+    arms = "Sable, six seven-pointed stars",
+  }
+  for label, text in pairs({
+    ["titled"] = TITLED,
+    -- the title line isn't the name line, whatever it says
+    ["titled with the name"] = (TITLED:gsub("Bane of the Magister", "Danar the Bane")),
+  }) do
+    for _, type in ipairs({ "manual", "quiet" }) do
+      local w = world()
+      w.ndb.honors("danar", type)
+      local person = w.reply(text)
+      for field, value in pairs(fields) do
+        eq(person and person[field], value, label .. ", " .. type .. ": " .. field)
+      end
+      eq(person and person.houseenemy, nil, label .. ", " .. type .. ": the house flag is left alone")
+      eq(person and person.orderenemy, nil, label .. ", " .. type .. ": the order flag is left alone")
+      eq(#w.saved, 1, label .. ", " .. type .. ": saved once")
+      eq(#w.sent, 1, label .. ", " .. type .. ": sent once")
+    end
+  end
+end
+
+do -- the line names each of the three they're an enemy of: "city, House, and Order" and
+  -- "city and Order" are captured, the rest follow their wording
+  for wording, flags in pairs({
+    ["city, House, and Order"] = { city = 1, house = 1, order = 1 },
+    ["city and Order"] = { city = 1, order = 1 },
+    ["city and House"] = { city = 1, house = 1 },
+    ["House and Order"] = { house = 1, order = 1 },
+    ["House"] = { house = 1 },
+    ["Order"] = { order = 1 },
+  }) do
+    local w = world()
+    w.ndb.honors("danar", "manual")
+    local person = w.reply((TITLED:gsub("enemy of your city", "enemy of your " .. wording)))
+    for _, kind in ipairs({ "city", "house", "order" }) do
+      eq(person and person[kind .. "enemy"], flags[kind], "an enemy of your " .. wording .. ": " .. kind .. "enemy")
+    end
+  end
+end
+
+-- a captured reply with invented names, with a title as wide as the page and the
+-- deeds section. The last deed is made up, to be lines the triggers would take
+local DEEDS = [[
+Sohtanate Danar Example (male Fayad).
+~ The High Sohtanate of the Inner Planes ~
+------------------------------------------
+He is 651 years old.
+He was born on the 12th of Mayan, 370 years after the fall of the 
+Seleucarian Empire.
+He is ranked 28th in Achaea.
+He is the 4th ranked combatant with a rating of 297.
+He is an extremely credible character.
+He is not known for acts of infamy.
+He is an enemy of your city and Order.
+He is the Silent Executioner in the Quisalis Mark.
+He is a Patrician in Ashtan.
+He is of the Eldritch Elite(5) in the army of Ashtan.
+He is the High Sohtanate of the Inner Planes.
+He is a member of the Alchemist class.
+He is sworn to Earth, with the rank of Cacharann.
+He is considered to be approximately 155% of your might.
+He is a mentor and able to take on proteges.
+His warcry: 'An example, to fill the line.'
+
+------------ DEEDS OF RENOWN -------------
+
+He was the first mortal to possess the Gauntlet of the Roaring Wave.
+
+He shook the foundations of the Underworld by slaying Lord Ugrach, King of 
+the Undead.
+
+He is a Duke in Cyrene.
+He is not known for acts of infamy.
+He is ranked 3rd in Achaea.
+He is an enemy of your House.
+
+See HONOURS DEEDS DANAR to view his 19 special honours.]]
+
+for _, type in ipairs({ "manual", "quiet" }) do -- the deeds don't change what was read above them
+  local w = world()
+  w.ndb.honors("danar", type)
+  local person = w.reply(DEEDS)
+  for field, value in pairs({
+    name = "Danar", race = "fayad", birth_day = 12, birth_year = 370, xp_rank = 28, combat_rank = 4,
+    combat_rating = 297, infamous = 0, cityenemy = 1, orderenemy = 1, mark = "Quisalis", city = "Ashtan",
+    city_soldier = -2, army_rank = 5, class = "alchemist", might = 155, warcry = "An example, to fill the line.",
+  }) do
+    eq(person and person[field], value, "deeds, " .. type .. ": " .. field)
+  end
+  eq(person and person.houseenemy, nil, "deeds, " .. type .. ": an enemy line among the deeds isn't read")
+  eq(#w.saved, 1, "deeds, " .. type .. ": saved once")
+  eq(#w.sent, 1, "deeds, " .. type .. ": sent once")
+  eq(w.events[1] and w.events[1][3], type, "deeds, " .. type .. ": and it finishes")
+  eq(w.ndb.honorsread, nil, "deeds, " .. type .. ": with nothing left over")
+
+  -- the next one, without deeds, is its own
+  w.ndb.honors("danar", type)
+  person = w.reply(BASIC)
+  eq(person and person.city, "Hashan", "after deeds, " .. type .. ": the next reply is read afresh")
+  eq(person and person.cityenemy, nil, "after deeds, " .. type .. ": without the last one's enemy flags")
+end
+
+do -- a dragon with a title, who's an enemy of all three
+  local w = world()
+  w.ndb.honors("quinna", "manual")
+  local person = w.reply([[
+Imperial Sommelier Quinna (male Elder Blue Dragon).
+                   ~ Tinkerer ~
+---------------------------------------------------
+He is 391 years old.
+He was born on the 22nd of Chronos, 630 years after the fall of the 
+Seleucarian Empire.
+He is ranked 18th in Achaea.
+He is an enemy of your city, House, and Order.
+He is a Duke in Cyrene.
+He is a Warlord of the Reaches(5) in the army of Cyrene.
+He is a member of the Dragon class.
+---------------------------------------------------
+See HONOURS DEEDS QUINNA to view his 63 special honours.]])
+  for field, value in pairs({ dragon = 1, birth_year = 630, xp_rank = 18, cityenemy = 1, houseenemy = 1,
+      orderenemy = 1, city = "Cyrene", army_rank = 5 }) do
+    eq(person and person[field], value, "titled dragon: " .. field)
+  end
+end
+
+do -- without the line the flags are left as they were, not cleared
+  local w = world()
+  w.ndb.honors("danar", "manual")
+  local person = w.reply(BASIC)
+  for _, kind in ipairs({ "city", "house", "order" }) do
+    eq(person and person[kind .. "enemy"], nil, "no enemy line leaves " .. kind .. "enemy alone")
+  end
+end
+
 for _, type in ipairs({ "manual", "quiet" }) do -- a reply NameDB doesn't know
   local w = world()
   w.ndb.honors("danar", type)

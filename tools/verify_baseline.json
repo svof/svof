@@ -553,6 +553,16 @@
       "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Class [only in the package]"
     },
     {
+      "id": "added|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/Deeds",
+      "digest": "ed2b62a61044e9fa",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Deeds [only in the package]"
+    },
+    {
+      "id": "added|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/Enemy",
+      "digest": "4af9f457d65311bd",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Enemy [only in the package]"
+    },
+    {
       "id": "count|Alias|svo (aliases, triggers)|svo",
       "digest": "54fafd06c004bb94",
       "text": "Alias    svo (aliases, triggers) / 'svo': 121 items originally, 123 in merged"
@@ -579,8 +589,8 @@
     },
     {
       "id": "count|Trigger|svo (namedb)|Data Capture",
-      "digest": "403ecdcbc653d92d",
-      "text": "Trigger  svo (namedb) / 'Data Capture': 65 items originally, 66 in merged"
+      "digest": "c0dd148e031e1ccb",
+      "text": "Trigger  svo (namedb) / 'Data Capture': 65 items originally, 68 in merged"
     },
     {
       "id": "gone|Script|svo (install me in module manager)|Check for system updates/svo_downloaded_file",
@@ -3533,13 +3543,28 @@
       "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/City soldier [script]"
     },
     {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/Infamous|script",
+      "digest": "dc74f8dd2b60f05a",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Infamous [script]"
+    },
+    {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/Not Infamous|script",
+      "digest": "bbc746d77c1a5538",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Not Infamous [script]"
+    },
+    {
+      "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors/Stop getting (honors)|script",
+      "digest": "b2dc67d6069fa9e0",
+      "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors/Stop getting (honors) [script]"
+    },
+    {
       "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors|patterns",
       "digest": "998e8a6ccac22ac7",
       "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors [patterns]"
     },
     {
       "id": "item|Trigger|svo (namedb)|Data Capture/Honors on a person/Honors|script",
-      "digest": "87ad21f47fa9ed94",
+      "digest": "bec9b60a3178a95b",
       "text": "Trigger  svo (namedb) Data Capture/Honors on a person/Honors [script]"
     },
     {
