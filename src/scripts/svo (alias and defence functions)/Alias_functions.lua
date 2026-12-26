@@ -531,6 +531,20 @@ function svo.ashow()
   resetFormat()
   echo"\n"
 
+  -- shown in custom mode only: auto mode always uses the slowcuring set in
+  -- aeon, for its own slow curing numbers
+  if conf.serverprios == 'custom' then
+    local on = conf.slowcuringset ~= false
+    local toggle = on and 'false' or 'true'
+    svo.echofn("Slowcuring set:   ")
+    setFgColor(unpack(svo.getDefaultColorNums))
+    setUnderline(true)
+    echoLink(on and 'enabled' or 'disabled', "svo.config.set('slowcuringset', "..toggle..", true); svo.ashow()",
+      on and "Click to keep the game on the normal curingset during aeon and retardation" or
+        "Click to switch the game to the slowcuring curingset during aeon and retardation", true)
+    resetFormat()
+    echo"\n"
+  end
 
   svo.echofn("Anti-illusion:    ")
   setFgColor(unpack(svo.getDefaultColorNums))

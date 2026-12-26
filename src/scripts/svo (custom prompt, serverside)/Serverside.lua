@@ -47,7 +47,7 @@ function sk.resetserversideprios()
     sk.affqueue, sk.defqueue, sk.affqueueslow, sk.defqueueslow = {}, {}, {}, {}
     sk.priolength = {affqueue = 0, affqueueslow = 0, defqueue = 0, defqueueslow = 0}
     sk.clearpriocommands()
-    send("curingset switch "..(sys.sync and "slowcuring" or "normal"), false)
+    send("curingset switch "..sk.keptcuringset(), false)
     for _, queue in ipairs({"normal", "slow"}) do
       -- the affliction numbers are the player's own in custom mode
       if not sk.customserverprios() then sk.sendpriocommand("curing priority reset", queue) end
@@ -1501,6 +1501,36 @@ function sk.customserverprios()
   return (conf.serverside and conf.serverprios == 'custom') and true or false
 end
 
+-- the curingset svof keeps the game on: slowcuring during aeon and
+-- retardation, which auto mode needs for its own slow curing numbers. In
+-- custom mode vconfig slowcuringset off keeps it on normal, and svof visits
+-- slowcuring only to send what belongs there. conf.serverprios is what
+-- counts, not whether serverside is on, so it answers for the mode being
+-- switched to, even before serverside is on
+function sk.keptcuringset()
+  if not sys.sync then return 'normal' end
+  if conf.serverprios == 'custom' and conf.slowcuringset == false then return 'normal' end
+  return 'slowcuring'
+end
+
+-- the other of the two
+function sk.otherserverset()
+  return sk.keptcuringset() == 'slowcuring' and 'normal' or 'slowcuring'
+end
+
+-- the queue whose reset reaches the set auto keeps the game on: in aeon the
+-- game may be on normal, if custom mode was keeping it there, and the slow
+-- queue switches to slowcuring first and stays
+function sk.autoresetqueue()
+  return sys.sync and "slow" or "current"
+end
+
+-- puts the game on the curingset svof keeps it on
+function sk.curingset_update()
+  if not conf.serverside then return end
+  svo.sendc("curingset switch "..sk.keptcuringset())
+end
+
 local serversets = {'normal', 'slowcuring'}
 
 -- whether svof keeps an affliction action at 26 on the server: the test the
@@ -2202,8 +2232,7 @@ function sk.serverprios_ask(why)
     sk.serverprios_offerrestore()
   end)
 
-  local inuse, other = 'normal', 'slowcuring'
-  if sys.sync then inuse, other = other, inuse end
+  local inuse, other = sk.keptcuringset(), sk.otherserverset()
   -- the defence list too, of the set in use only: the player's numbers are
   -- the same in both, and auto's places in it stay auto's (sk.serverdefs_read).
   -- A reset in game leaves the defences alone. It has a wait of its own, as
@@ -3811,6 +3840,10 @@ function sk.serverpriosmode()
     svo.echof("Reading your serverside priorities from the game...")
     serverprios_forgetsent()
     sk.serverprios_ask('switch')
+    -- in aeon, a switch queued by an aeon that started in auto this tick was
+    -- worked out for auto: queue the right one behind it. Harmless when none
+    -- is pending
+    if sys.sync then sk.curingset_update() end
     sk.serversettings_ask()
     return
   end
@@ -3851,6 +3884,9 @@ function sk.serverpriosmode()
   -- auto's numbers replace the game's, so what differed is gone
   sk.serverread.refused, sk.serverread.unchecked = nil, nil
   sk.serverslick = {}
+  -- in aeon, a switch queued by an aeon that started in custom this tick was
+  -- worked out for custom: queue auto's behind it
+  if sys.sync then sk.curingset_update() end
 
   if not conf.serverside then
     svo.echof("Svof will work out your serverside priorities from its own lists once serverside is on.")
@@ -3867,7 +3903,7 @@ function sk.serverpriosmode()
   -- only custom mode ignores single stacks: they get their numbers back. The
   -- set in use is reset next, so only the other one needs them sent
   local stackignores = sk.serverprios_stackignores()
-  local other = sys.sync and 'normal' or 'slowcuring'
+  local other = sk.otherserverset()
   local numbers = svo.serverprios[other] or {}
   for _, ignored in ipairs(stackignores) do
     local name, entry = ignored[1], ignored[1] .. "(" .. ignored[2] .. ")"
@@ -3878,7 +3914,7 @@ function sk.serverpriosmode()
 
   -- what vconfig serverside on does for priorities
   serverprios_forgetsync()
-  sk.sendpriocommand("curing PRIORITY RESET", "current")
+  sk.sendpriocommand("curing PRIORITY RESET", sk.autoresetqueue())
   sk.priochangetimer = true
   sk.updateserversideprios()
 
@@ -3898,7 +3934,7 @@ function sk.serverpriosmode()
   end
   if stacks then
     svo.echof("The stack priorities you set are gone from the %s set, which was reset, and stay in the other. "
-      .."Svof sends them again if you go back to custom.", sys.sync and "slowcuring" or "normal")
+      .."Svof sends them again if you go back to custom.", sk.keptcuringset())
   end
 end
 
@@ -3964,13 +4000,7 @@ end, "autoslick in custom server priorities")
 --[[ register all signals needed for this to work ]]
 
 signals.sync:connect(function ()
-  if not conf.serverside then return end
-
-  if sys.sync then
-    svo.sendc("curingset switch slowcuring")
-  else
-    svo.sendc("curingset switch normal")
-  end
+  sk.curingset_update()
 end, 'update curingset on aeon/retardation')
 
 -- the game's switches svof needs on in auto mode, which it has no option for:
@@ -4079,7 +4109,7 @@ signals["svo config changed"]:connect(function(config)
     -- sync everything
     sk.priosbeforechange = sk.getblankbeforestateprios()
     if not sk.customserverprios() then
-      sk.sendpriocommand("curing PRIORITY RESET", "current")
+      sk.sendpriocommand("curing PRIORITY RESET", sk.autoresetqueue())
     elseif serverprios_have() then
       -- the player's own numbers, and 26 for what svof keeps there
       sk.serverprios_send()

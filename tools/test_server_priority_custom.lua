@@ -63,6 +63,11 @@ This covers:
   the switch takes for a defence off svof's list, which the switch takes
   off the game's list, or the game resets, sent to both once it goes on
   the list
+- vconfig slowcuringset: the game staying on normal in aeon and retardation
+  in custom mode, and auto mode ignoring it. Its switch at each edge of aeon,
+  turning it on and off during aeon, a class change, the lists asked for, the
+  switch to custom and to auto and back, the priority commands of each queue,
+  a game left on slowcuring, an old config without it, and its line in vshow
 - a curingset other than svof's two, the game's spam-limit refusal resending
   a batch, a defence list that never comes, and a class change keeping the
   sends that wait for the game
@@ -3810,6 +3815,391 @@ for _, set in ipairs({ "normal", "slowcuring" }) do
   eq(tostring(game.normal.mindseye) .. " " .. tostring(game.slowcuring.mindseye), places,
     "so back on keepup, the curingset reset gets its place again (" .. set .. ")")
   svo.sys.sync = false
+end
+
+-- ===== vconfig slowcuringset: the curingset svof keeps the game on =====
+
+do
+  -- the line in vshow, in custom mode only, with a link that toggles it
+  local g = new_game()
+  local svo = g.svo
+  local function shown(serverprios, slowcuringset)
+    svo.conf.serverprios, svo.conf.slowcuringset = serverprios, slowcuringset
+    local found, label = {}, nil
+    local env = g.w.env
+    local oldlink, oldfn = env.echoLink, svo.echofn
+    env.echoLink = function(text, code)
+      if code:find("slowcuringset", 1, true) then found[#found + 1] = text .. ": " .. code end
+    end
+    svo.echofn = function(text) if text:find("Slowcuring set", 1, true) then label = text end end
+    svo.ashow()
+    env.echoLink, svo.echofn = oldlink, oldfn
+    return found, label
+  end
+  local mine, label = shown("custom", true)
+  eq(#mine, 1, "vshow in custom mode has one line for slowcuringset")
+  eq(mine[1], "enabled: svo.config.set('slowcuringset', false, true); svo.ashow()", "enabled, with a link to turn it off")
+  eq(label, "Slowcuring set:   ", "its label is padded to 18 characters")
+  mine = shown("custom", false)
+  eq(mine[1], "disabled: svo.config.set('slowcuringset', true, true); svo.ashow()", "disabled, with a link to turn it on")
+  mine = shown("auto", true)
+  eq(#mine, 0, "vshow in auto mode has no such line")
+  mine = shown(nil, true)
+  eq(#mine, 0, "nor before a mode is chosen")
+  mine = shown("custom", nil)
+  eq(mine[1], "enabled: svo.config.set('slowcuringset', false, true); svo.ashow()", "vshow shows an option never saved as enabled")
+  g.w.run("svo.config.set('slowcuringset', false, true)", "vshow link")
+  eq(svo.conf.slowcuringset, false, "the link turns it off")
+end
+
+-- the curingsets the game was switched to, in order, and the one it ends on
+local function switches(sent)
+  local out = {}
+  for set in sent:gmatch("curingset switch (%w+)") do out[#out + 1] = set end
+  return table.concat(out, " "), out[#out]
+end
+-- the position of a command in what was sent, by its start
+local function at(sent, command)
+  return (sent:lower():find(command:lower(), 1, true))
+end
+-- whether both were sent, the first ahead of the second
+local function before(sent, first, second)
+  local a, b = at(sent, first), at(sent, second)
+  return a ~= nil and b ~= nil and a < b
+end
+-- aeon or retardation starting or ending, as the game sets it off
+local function aeon(g, on)
+  g.svo.sys.sync = on
+  g.svo.signals.sync:emit()
+end
+
+do
+  -- the default, and the option off, in custom mode
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  eq(svo.conf.slowcuringset, true, "slowcuringset is on by default")
+  check("the option exists", type(svo.config_dict.slowcuringset) == "table")
+  g.sent()
+  aeon(g, true)
+  eq(switches(g.sent()), "slowcuring", "on: aeon switches the game to slowcuring")
+  aeon(g, false)
+  eq(switches(g.sent()), "normal", "and the end of it back to normal")
+
+  svo.conf.slowcuringset = false
+  aeon(g, true)
+  local sent = g.sent()
+  eq(switches(sent), "normal", "off: aeon keeps the game on normal")
+  eq(sk.keptcuringset(), "normal", "and svof keeps it there")
+  aeon(g, false)
+  eq(switches(g.sent()), "normal", "off: the end of aeon has it on normal")
+
+  -- the option changing during aeon moves the game at once
+  svo.conf.slowcuringset = true
+  aeon(g, true)
+  g.sent()
+  svo.config.set("slowcuringset", false, true)
+  eq(switches(g.sent()), "normal", "turning it off during aeon moves the game to normal")
+  check("and says so", g.echoed("Won't"))
+  svo.config.set("slowcuringset", true, true)
+  eq(switches(g.sent()), "slowcuring", "turning it on during aeon moves the game to slowcuring")
+  aeon(g, false)
+  g.sent()
+  svo.config.set("slowcuringset", false, true)
+  eq(switches(g.sent()), "normal", "turning it off outside aeon leaves the game on normal")
+  svo.config.set("slowcuringset", true, true)
+  eq(switches(g.sent()), "normal", "turning it on outside aeon leaves the game on normal")
+
+  -- serverside off sends nothing
+  aeon(g, true)
+  svo.conf.serverside = false
+  g.sent()
+  svo.config.set("slowcuringset", false, true)
+  eq(switches(g.sent()), "", "with serverside off, the option sends no switch")
+end
+
+do
+  -- a saved config without the option, and the config loading over the defaults
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.conf.slowcuringset = nil
+  svo.sys.sync = true
+  eq(sk.keptcuringset(), "slowcuring", "an option never saved counts as on")
+  svo.conf.slowcuringset, svo.conf.serverside, svo.conf.serverprios = false, false, "custom"
+  eq(sk.keptcuringset(), "normal", "the kept set is worked out from the mode even with serverside off")
+  svo.conf.serverside, svo.conf.serverprios, svo.conf.slowcuringset = true, "custom", nil
+  svo.sys.sync = false
+  svo.loader.config()
+  eq(svo.conf.slowcuringset, true, "and the config loader sets it on")
+  svo.conf.slowcuringset = false
+  svo.loader.config()
+  eq(svo.conf.slowcuringset, false, "but keeps it off when it was saved off")
+end
+
+do
+  -- auto mode ignores it
+  local g = new_game()
+  local svo, sk = g.svo, g.sk
+  svo.conf.slowcuringset = false
+  g.sent()
+  aeon(g, true)
+  eq(switches(g.sent()), "slowcuring", "auto: aeon switches to slowcuring, whatever the option says")
+  eq(sk.keptcuringset(), "slowcuring", "and svof keeps it there")
+  sk.resetserversideprios()
+  local list, last = switches(g.sent())
+  eq(list:match("^(%w+)") .. " " .. last, "slowcuring slowcuring", "auto: a class change starts and ends on slowcuring")
+  g.sent()
+  sk.sendpriocommand("curing priority paralysis 3", "normal")
+  eq(switches(g.sent()), "normal slowcuring", "auto: the normal queue visits normal and comes back")
+  aeon(g, false)
+end
+
+do
+  -- custom's priority sends, with aeon on and the option off
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.conf.slowcuringset = false
+  aeon(g, true)
+  g.sent()
+  sk.sendpriocommand("curing priority paralysis 3", "normal")
+  local sent = g.sent()
+  eq(switches(sent), "", "off, in aeon: the normal queue sends on the set the game is on")
+  check("and sends the command", sets(sent, "paralysis", 3), sent)
+  sk.sendpriocommand("curing priority paralysis 4", "slow")
+  sent = g.sent()
+  eq(switches(sent), "slowcuring normal", "off, in aeon: the slow queue visits slowcuring and returns to normal")
+  check("with the command between", before(sent, "curingset switch slowcuring", "paralysis 4")
+    and before(sent, "paralysis 4", "curingset switch normal"), sent)
+  sk.sendpriocommand("curing priority paralysis 5", "current")
+  sent = g.sent()
+  eq(switches(sent), "", "off, in aeon: the current queue sends on the set the game is on")
+
+  -- the game left on slowcuring: the next send puts it back
+  g.line(SWITCH_SLOW)
+  sk.sendpriocommand("curing priority paralysis 6", "normal")
+  sent = g.sent()
+  eq(switches(sent), "normal", "off, with the game's last word slowcuring: the normal queue switches to normal first")
+  sk.sendpriocommand("curing priority paralysis 7", "current")
+  g.line(SWITCH_SLOW)
+  eq(switches(g.sent()), "normal", "and the current queue too")
+  g.line(SWITCH_NORMAL)
+
+  aeon(g, false)
+  g.sent()
+  svo.conf.slowcuringset = true
+  aeon(g, true)
+  g.sent()
+  sk.sendpriocommand("curing priority paralysis 3", "normal")
+  eq(switches(g.sent()), "normal slowcuring", "on, in aeon: the normal queue visits normal and returns to slowcuring")
+  sk.sendpriocommand("curing priority paralysis 4", "slow")
+  eq(switches(g.sent()), "slowcuring", "on, in aeon: the slow queue stays on slowcuring")
+  sk.sendpriocommand("curing priority paralysis 5", "current")
+  eq(switches(g.sent()), "", "on, in aeon: the current queue sends on the set the game is on")
+  aeon(g, false)
+end
+
+for _, on in ipairs({ true, false }) do
+  -- a class change in aeon
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.conf.slowcuringset = on
+  aeon(g, true)
+  g.sent()
+  sk.resetserversideprios()
+  local sent = g.sent()
+  local _, last = switches(sent)
+  eq(last, on and "slowcuring" or "normal", "a class change in aeon ends on " .. (on and "slowcuring" or "normal")
+    .. " with the option " .. (on and "on" or "off"))
+  eq(switches(sent):match("^(%w+)"), on and "slowcuring" or "normal", "and starts there")
+  aeon(g, false)
+  g.sent()
+  sk.resetserversideprios()
+  local list, last = switches(g.sent())
+  eq(list:match("^(%w+)") .. " " .. last, "normal normal", "a class change outside aeon starts and ends on normal")
+end
+
+for _, on in ipairs({ true, false }) do
+  -- the lists asked for: the one svof keeps the game on last
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.conf.slowcuringset = on
+  aeon(g, true)
+  g.sent()
+  sk.serverprios_ask("login")
+  local sent = g.sent()
+  eq(switches(sent), on and "normal slowcuring" or "slowcuring normal",
+    "the lists in aeon with the option " .. (on and "on" or "off") .. " end on the set svof keeps")
+  aeon(g, false)
+  g.sent()
+  sk.serverprios_ask("login")
+  eq(switches(g.sent()), "slowcuring normal", "the lists outside aeon end on normal")
+end
+
+do
+  -- to custom during aeon with the option off ends on normal
+  local g = new_game()
+  local svo, sk = g.svo, g.sk
+  svo.conf.slowcuringset = false
+  aeon(g, true)
+  g.sent()
+  g.mode("custom")
+  local sent = g.sent(true)
+  local _, last = switches(sent)
+  eq(last, "normal", "going to custom in aeon with the option off ends on normal")
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  eq(svo.serverprios.normal.paralysis ~= nil, true, "with the lists read")
+end
+
+for _, on in ipairs({ true, false }) do
+  -- custom to auto during aeon: auto wants slowcuring, and the game may be on normal
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.conf.slowcuringset = on
+  aeon(g, true)
+  g.sent()
+  g.w.advance(5)
+  g.mode("auto")
+  local sent = g.sent()
+  local label = " (option " .. (on and "on" or "off") .. ")"
+  local reset = at(sent, "curing PRIORITY RESET")
+  check("to auto in aeon sends the reset on the slow queue" .. label, reset ~= nil, sent)
+  local _, last = switches(reset and sent:sub(1, reset) or "")
+  eq(last, "slowcuring", "the game is on slowcuring before the reset" .. label)
+  local _, final = switches(sent)
+  eq(final, "slowcuring", "and ends on slowcuring" .. label)
+  eq(sk.keptcuringset(), "slowcuring", "auto keeps slowcuring" .. label)
+end
+
+do
+  -- to auto and back during aeon with the option off
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  svo.conf.slowcuringset = false
+  aeon(g, true)
+  g.sent()
+  g.w.advance(5)
+  g.mode("auto")
+  g.sent()
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  local _, last = switches(g.sent())
+  eq(last, "normal", "back to custom in aeon with the option off ends on normal")
+  aeon(g, false)
+  eq(select(2, switches(g.sent())), "normal", "and the end of aeon leaves it there")
+end
+
+do
+  -- the game left on slowcuring when the option went off with serverside off:
+  -- the end of aeon sends nothing, and the next priority command brings it back
+  local g = new_custom()
+  local svo, sk = g.svo, g.sk
+  aeon(g, true)
+  g.sent()
+  g.line(SWITCH_SLOW)
+  svo.conf.serverside = false
+  svo.conf.slowcuringset = false
+  aeon(g, false)
+  eq(switches(g.sent()), "", "this test's premise: nothing was sent with serverside off")
+  svo.conf.serverside = true
+  sk.sendpriocommand("curing priority paralysis 3", "normal")
+  local sent = g.sent()
+  eq(switches(sent), "normal", "a game left on slowcuring is put back on normal before a priority command")
+  check("which follows", before(sent, "curingset switch normal", "paralysis 3"), sent)
+end
+
+
+do
+  -- gaps: stack numbers at the switch to auto in aeon, a game whose last
+  -- word isn't known, and serverside off
+  local g = new_custom()
+  local svo = g.svo
+  svo.conf.slowcuringset = false
+  aeon(g, true)
+  g.sent()
+  svo.serverprios.normal["unweavingbody(2)"] = 7
+  svo.serverprios.stackignore = { unweavingbody = { [2] = true } }
+  g.w.advance(5)
+  g.mode("auto")
+  local sent = g.sent()
+  check("to auto in aeon with the option off, the ignored stack gets its number in normal",
+    sets(sent, "unweavingbody2", 7) and before(sent, "curingset switch normal", "unweavingbody2"), sent)
+  check("and the echo names the slowcuring set, which auto resets", g.echoed("gone from the slowcuring set"))
+
+  local h = new_custom()
+  h.svo.conf.slowcuringset = false
+  aeon(h, true)
+  h.sent()
+  h.sk.serverread.active = nil
+  h.sk.sendpriocommand("curing priority paralysis 3", "normal")
+  eq(switches(h.sent()), "normal", "off, in aeon, with no last word from the game: a switch to normal before a command")
+  h.sk.serverread.active = "normal"
+  h.sk.sendpriocommand("curing priority paralysis 4", "current")
+  eq(switches(h.sent()), "", "nor with the last word normal")
+
+  local a = new_game()
+  aeon(a, true)
+  a.svo.conf.serverside = false
+  a.sent()
+  a.sk.sendpriocommand("curing priority paralysis 3", "normal")
+  eq(switches(a.sent()), "", "serverside off: the normal queue wraps nothing in switches in aeon")
+end
+
+do
+  -- aeon starting in auto, and custom chosen before the queued switch goes
+  -- out: the game ends on normal, as the option says
+  local g = new_game()
+  local svo = g.svo
+  svo.conf.slowcuringset = false
+  g.sent()
+  aeon(g, true)
+  g.mode("custom")
+  local _, last = switches(g.sent())
+  eq(last, "normal", "custom chosen in the tick aeon starts, with the option off, ends on normal")
+end
+
+do
+  -- serverside going on in auto mode during aeon resets slowcuring, which
+  -- auto keeps, though custom mode with the option off left the game on normal
+  local g = new_custom()
+  local svo = g.svo
+  svo.conf.slowcuringset = false
+  aeon(g, true)
+  g.w.advance(5)
+  g.mode("auto")
+  g.sent()
+  svo.conf.serverside = false
+  g.sent()
+  svo.conf.serverside = true
+  svo.signals["svo config changed"]:emit("serverside")
+  local sent = g.sent()
+  local reset = at(sent, "curing PRIORITY RESET")
+  check("serverside on in auto in aeon resets", reset ~= nil, sent)
+  eq(select(2, switches(sent:sub(1, reset or 1))), "slowcuring", "on slowcuring, with the option off")
+end
+
+do
+  -- auto mode leaves a game the player put on slowcuring by hand alone
+  local g = new_game()
+  g.sent()
+  g.line(SWITCH_SLOW)
+  g.sk.sendpriocommand("curing priority paralysis 3", "normal")
+  eq(switches(g.sent()), "", "auto, outside aeon: a game on slowcuring isn't moved before a priority command")
+end
+
+do
+  -- aeon starting in custom with the option off, and auto chosen before the
+  -- queued switch goes out: the game ends on slowcuring, as auto keeps it
+  -- with the game's limit on priority commands used up, so the reset waits
+  local g = new_custom()
+  g.svo.conf.slowcuringset = false
+  g.w.advance(5)
+  g.sent()
+  for n = 1, 4 do g.sk.sendpriocommand("curing priority paralysis " .. n, "normal") end
+  g.sent(true)
+  aeon(g, true)
+  g.mode("auto")
+  local _, last = switches(g.sent(true))
+  eq(last, "slowcuring", "auto chosen in the tick aeon starts, with the option off, ends on slowcuring at once")
 end
 
 if #failures == 0 then
