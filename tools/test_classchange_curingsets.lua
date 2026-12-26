@@ -32,6 +32,10 @@ one's defence and affliction priorities. The model is this test's reading of
 CURING PRIORITY and CURINGSET, not the game's code, so it proves what svof
 sends, not what the game does with it.
 
+With serverside off, a class change resets only the defence list and leaves
+the affliction priorities the player set in the game; the last two blocks
+check that and that serverside on still resets both.
+
 Run: lua tools/test_classchange_curingsets.lua
 Exits 0 and prints "ALL PASS" on success, exits 1 and prints failures.
 ]]
@@ -294,6 +298,43 @@ do
     if cmd:lower():find("curingset", 1, true) then switched[#switched + 1] = cmd end
   end
   check("serverside off: no curingset command", #switched == 0, table.concat(switched, "; "))
+end
+
+-- ===== the reset: affliction numbers stay the player's with serverside off =====
+
+-- the game keeps trying the old class's defences, so the defence list is
+-- reset either way. The affliction numbers don't have that problem and
+-- nothing sends them back with serverside off, so only serverside on resets
+-- them. Serverside on in custom mode keeps them too, which
+-- tools/test_server_priority_custom.lua covers
+local function sent_resets(w, from)
+  local aff, def = 0, 0
+  for i = from, #w.sent do
+    local cmd = (w.sent[i]:lower():gsub("%s+$", ""))
+    if cmd == "curing priority reset" then aff = aff + 1 end
+    if cmd == "curing priority defence list reset" then def = def + 1 end
+  end
+  return aff, def
+end
+
+do
+  local w = world.new({ class = "Magi" })
+  local from = #w.sent + 1
+  w.svo.classchange("Druid")
+  settle(w)
+  local aff, def = sent_resets(w, from)
+  check("serverside off: the defence list is reset", def > 0, tostring(def))
+  check("serverside off: the affliction priorities are not reset", aff == 0, tostring(aff))
+end
+
+do
+  local w = magi_on_serverside()
+  local from = #w.sent + 1
+  w.svo.classchange("Druid")
+  settle(w)
+  local aff, def = sent_resets(w, from)
+  check("serverside on: the defence list is reset", def > 0, tostring(def))
+  check("serverside on: the affliction priorities are reset", aff > 0, tostring(aff))
 end
 
 if #failures == 0 then
