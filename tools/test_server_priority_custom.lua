@@ -11,6 +11,12 @@ player's too, for each defence mode, and keepup still decides which
 defences are on the server's list.
 
 This covers:
+- the option's links in vshow, and the warning before auto
+- leaving custom saving the player's numbers, and the links to restore them
+- a switch to auto that svof refuses, because it can't save the numbers (a
+  failed write, or numbers never read) or the login check isn't settled: the
+  second try, the lists read again once svof's commands are out, and what
+  settles the login check or opens it again
 - the switch to custom, which reads both curingsets and changes no number
   the game already has right
 - the sync sending no affliction numbers in custom mode, and still sending
@@ -106,6 +112,41 @@ local function new_game(class)
   local svo = w.svo
   local g = { w = w, svo = svo, sk = svo.sk, mark = 0 }
   svo.conf.serverside = true
+
+  -- the exports are kept in g.files, by path, once their folder is made.
+  -- g.broken is what fails in writing one: "open", "write" or "close". With
+  -- g.config, the config folder takes writes too. The world refuses the rest
+  g.files, g.broken, g.config = {}, nil, false
+  local realopen, realremove = w.env.io.open, w.env.os.remove
+  svo.pl.dir.makepath = function(path) g.folder = path return true end
+  w.env.io.open = function(path, mode)
+    local export = tostring(path):find("/svo/serverprios/", 1, true)
+    if not export and not (g.config and mode == "w") then return realopen(path, mode) end
+    if mode == "w" then
+      local broken = export and g.broken
+      if export and path:match("^(.*)/") ~= g.folder then return nil, "no folder" end
+      if broken == "open" then return nil, "no space" end
+      g.files[path] = ""
+      return {
+        write = function(_, s)
+          if broken == "write" then return nil, "no space" end
+          g.files[path] = g.files[path] .. s
+          return true
+        end,
+        close = function()
+          if broken == "close" then return nil, "no space" end
+          return true
+        end,
+      }
+    end
+    local text = g.files[path]
+    return text and { read = function() return text end, close = function() return true end } or nil
+  end
+  w.env.os.remove = function(path)
+    if not g.files[path] then return realremove(path) end
+    g.files[path] = nil
+    return true
+  end
 
   function g.line(text, isprompt)
     w.env.line = text
@@ -204,6 +245,52 @@ do
   local toserver, toaction = g.sk.serverprionames()
   eq(toaction.lovers, "inlove", "the game's lovers is inlove, the lover's curse")
   eq(toserver.lovers, nil, "and lust, svof's lovers action, has no server priority")
+end
+
+-- ===== the option in vshow =====
+
+do
+  local g = new_game()
+  local svo = g.svo
+  -- the code of the link vshow shows for the mode, by its text
+  local function modelink(serverprios, serverside)
+    svo.conf.serverprios, svo.conf.serverside = serverprios, serverside
+    local found = {}
+    local env, old = g.w.env, g.w.env.echoLink
+    env.echoLink = function(text, code)
+      if text == "auto" or text == "custom" then found[#found + 1] = text .. ": " .. code end
+    end
+    svo.ashow()
+    env.echoLink = old
+    return table.concat(found, "\n")
+  end
+
+  local tocustom = "auto: if svo.conf.serverprios ~= 'custom' then svo.config.set('serverprios', 'custom', true) end "
+    .."svo.ashow()"
+  eq(modelink(nil, true), tocustom, "vshow shows auto until custom is chosen, with a link to custom")
+  eq(modelink("auto", true), tocustom, "and when auto was chosen")
+  eq(modelink("auto", false), tocustom, "and with serverside off")
+  eq(modelink("custom", true), "custom: svo.sk.serverprios_warnauto()", "vshow shows custom, with a link to the warning")
+
+  local typed
+  g.w.env.printCmdLine = function(text) typed = text end
+  g.sent()
+  svo.sk.serverprios_warnauto()
+  eq(typed, "vconfig serverprios auto", "the warning leaves the command in the command line")
+  check("it says what auto resets", g.echoed("Going back to auto resets your serverside priorities in the game, and"))
+  eq(svo.conf.serverprios, "custom", "and switches nothing")
+  eq(g.sent(), "\n\n", "nor sends anything")
+  svo.conf.serverside = false
+  svo.sk.serverprios_warnauto()
+  check("with serverside off, it says the reset waits for it", g.echoed("in the game once serverside is on"))
+
+  svo.conf.serverprios, svo.conf.serverside = "auto", true
+  g.w.run(tocustom:match("^auto: (.*)$"), "vshow link")
+  eq(svo.conf.serverprios, "custom", "the auto link switches to custom")
+  check("and starts the switch", g.echoed("Reading your serverside priorities from the game"))
+  g.sent()
+  g.w.run(tocustom:match("^auto: (.*)$"), "old vshow link")
+  eq(g.sent(), "\n\n", "clicked again in custom, it doesn't read the game's list again")
 end
 
 -- ===== auto mode is as it was =====
@@ -452,6 +539,928 @@ local function new_custom(class)
     return false
   end
   return g
+end
+
+-- ===== leaving custom saves the numbers, and custom offers them back =====
+
+-- a custom-mode svof, in a session that began in custom, with 17 and 18 the
+-- player's for paralysis, one stack ignored, and helpers for the saves
+local function new_saving()
+  local g = new_custom()
+  local svo = g.svo
+  svo.sk.serverprios_login()
+  -- as when the login check found no difference
+  svo.sk.serverread.asked = nil
+  svo.sk.serverread.unchecked = nil
+  g.sent()
+  g.config = true
+  -- Mudlet's, which svo.tablesave writes with: here, a line for each value
+  g.w.env.table.pickle = function(t, file)
+    for k, v in pairs(t) do
+      if type(v) == "table" then g.w.env.table.pickle(v, file)
+      else file:write(tostring(k) .. "=" .. tostring(v) .. "\n") end
+    end
+  end
+  svo.serverprios.normal.paralysis = 17
+  svo.serverprios.slowcuring.paralysis = 18
+  svo.serverprios.stackignore = { unweavingbody = { [2] = true } }
+  svo.serverprios.defences = { [svo.defs.mode] = { cloak = 4 } }
+
+  -- every save falls in the same second, and the date an export has inside
+  -- differs each time
+  local dates = 0
+  g.w.env.os.date = function(fmt)
+    if fmt then return (fmt:gsub("%%%a", "00")) end
+    dates = dates + 1
+    return "date " .. dates
+  end
+  function g.saves()
+    local n = 0
+    for path in pairs(g.files) do if path:find("/svo/serverprios/", 1, true) then n = n + 1 end end
+    return n
+  end
+  -- how often text was echoed since the last call
+  local echoed = #g.w.echoes
+  function g.said(text)
+    local n = 0
+    for i = echoed + 1, #g.w.echoes do if g.w.echoes[i]:find(text, 1, true) then n = n + 1 end end
+    echoed = #g.w.echoes
+    return n
+  end
+  -- what the restore links run, in order, from the links since the last call
+  local mark = #g.w.links
+  function g.offered()
+    local out = {}
+    for i = mark + 1, #g.w.links do
+      out[#out + 1] = g.w.links[i]:match('svo%.sk%.serverprios_import%("[%w_]+"%)')
+    end
+    mark = #g.w.links
+    return out
+  end
+  function g.defences()
+    g.line("Your defence priorities for curing set normal:")
+    g.line("cloak             : 3")
+    g.line("", true)
+  end
+  -- the defences svof has, as the game's list, with other numbers or more
+  -- defences if given
+  function g.svofdefences(other)
+    local list = {}
+    for name, number in pairs((svo.sk.serverdefs_expected("normal"))) do list[name] = number end
+    for name, number in pairs(other or {}) do list[name] = number end
+    g.line("Your defence priorities for curing set normal:")
+    for name, number in pairs(list) do g.line(name .. " : " .. number) end
+    g.line("", true)
+  end
+  -- to custom, with the game on other numbers. nodefences: the defence list
+  -- never comes
+  function g.custom(nodefences)
+    g.mode("custom")
+    g.sent(true)
+    g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+    eq(#g.offered(), 0, "nothing is offered before the defence list is in")
+    if nodefences then g.w.advance(16) else g.defences() end
+    -- the links wait for auto's last commands
+    g.pass(10)
+    return g.offered()
+  end
+  -- time in steps, for timers that start another
+  function g.pass(seconds) for _ = 1, seconds do g.w.advance(1) end end
+  function g.auto()
+    g.mode("auto")
+    return g.sent()
+  end
+  return g
+end
+
+-- the round trip
+do
+  local g = new_saving()
+  local svo = g.svo
+  local sent = g.auto()
+  eq(g.saves(), 1, "auto saves the numbers")
+  eq(g.said("Saved your serverside priorities to ./svo/serverprios/before_auto_"), 1, "and says where")
+  check("and resets the game's", sent:find("PRIORITY RESET", 1, true) ~= nil, sent)
+  local name = svo.serverprios.saves[1]
+  check("the name is one vimportprio takes", name:find("^[%w_]+$") ~= nil, name)
+  check("the names of the saves go to disk", (g.files["./svo/config/serverprios"] or ""):find(name, 1, true) ~= nil)
+  g.auto()
+  eq(g.saves(), 1, "auto again saves nothing")
+
+  local links = g.custom()
+  eq(#links, 1, "custom offers the save once the lists are in")
+  check("this test's premise: custom took the game's number", svo.serverprios.normal.paralysis ~= 17)
+  g.sent()
+  g.w.run(links[1] or "", "restore link")
+  eq(svo.serverprios.normal.paralysis, 17, "the link restores the player's number")
+  eq(svo.serverprios.slowcuring.paralysis, 18, "in both sets")
+  eq(svo.serverprios.defences[svo.defs.mode].cloak, 4, "the defence's")
+  check("and the ignored stacks", (svo.serverprios.stackignore or {}).unweavingbody ~= nil)
+  sent = g.sent()
+  check("and sends it to the game", sets(sent, "paralysis", 17) and sets(sent, "paralysis", 18), sent)
+
+  -- a reset in game offers nothing
+  g.line(RESET)
+  g.sent(true)
+  g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+  g.w.advance(16)
+  eq(#g.offered(), 0, "the offer is made once: a reset in game doesn't make it again")
+end
+
+-- trips that change nothing leave the save in reach
+do
+  local g = new_saving()
+  local svo = g.svo
+  g.auto()
+  local first = svo.serverprios.saves[1]
+  check("the offer is stored", g.files["./svo/config/serverprios"]:find("offer=true", 1, true) ~= nil)
+  local links
+  for trip = 1, 4 do
+    links = g.custom()
+    eq(#links, math.min(trip, 2), "the saves are offered on trip " .. trip)
+    check("and the player's is there", table.concat(links, " "):find(first .. '"', 1, true) ~= nil, table.concat(links, " "))
+    check("the offer made is stored too", not g.files["./svo/config/serverprios"]:find("offer=true", 1, true))
+    g.said("")
+    g.auto()
+  end
+  eq(g.saves(), 2, "auto's numbers are saved once")
+  eq(g.said("Your serverside priorities are already saved as"), 1, "and svof says when it has them already")
+
+  -- restoring and leaving again doesn't save the same numbers again either
+  g.custom()
+  svo.sk.serverprios_import(first)
+  g.auto()
+  eq(g.saves(), 2, "nor are restored numbers saved again")
+
+  -- a change to any part of them is saved
+  g.custom()
+  svo.serverprios.slowcuring.paralysis = 7
+  g.auto()
+  eq(g.saves(), 3, "a change in the slowcuring set alone is saved")
+  g.custom()
+  svo.serverprios.defences[svo.defs.mode].cloak = 9
+  g.auto()
+  eq(g.saves(), 4, "and so is a defence's")
+  eq(#svo.serverprios.saves, 3, "the last three are remembered")
+  check("the newest first", g.files["./svo/serverprios/" .. svo.serverprios.saves[1]]:find('["cloak"] = 9', 1, true) ~= nil)
+
+  g.files["./svo/serverprios/" .. svo.serverprios.saves[2]] = nil
+  eq(#g.custom(true), 2, "a save the player deleted isn't offered, and no defence list is needed")
+  g.auto()
+  g.files = {}
+  g.said("")
+  eq(#g.custom(), 0, "with every save gone there are no links")
+  eq(g.said("aren't in ./svo/serverprios anymore"), 1, "and svof says so")
+  g.auto()
+  eq(g.saves(), 1, "numbers whose save is gone are saved again")
+end
+
+-- a read that never finishes, or finishes another way, doesn't cost the
+-- player what they change afterwards
+for _, ending in ipairs({"timeout", "reset", "reset and timeout", "login", "auto"}) do
+  local g = new_saving()
+  local svo = g.svo
+  g.auto()
+  local first = svo.serverprios.saves[1]
+  g.mode("custom")
+  g.sent(true)
+  g.line(SWITCH_SLOW)
+  g.lines(LIST_SLOW_DEFAULTS)
+  if ending == "timeout" then
+    g.w.advance(16)
+  elseif ending == "reset" then
+    g.line(RESET)
+    g.sent(true)
+    g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+    g.w.advance(16)
+  elseif ending == "reset and timeout" then
+    g.w.advance(5)
+    g.line(RESET)
+    g.w.advance(11)
+    eq(#g.offered(), 0, "nothing is offered while svof waits for the lists after a reset")
+    g.w.advance(5)
+  elseif ending == "login" then
+    g.login()
+    g.sent(true)
+    g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+    g.w.advance(16)
+    -- the login check found auto's numbers in the game
+    svo.sk.serverprios_keepsvof()
+    svo.sk.serverread.unchecked = nil
+  else
+    g.auto()
+    g.w.advance(16)
+    eq(#g.offered(), 0, "auto offers no restore")
+    g.relinked = g.custom()
+  end
+  g.pass(10)
+  check("after a " .. ending .. " in the read, the save is still offered",
+    table.concat(g.relinked or g.offered(), " "):find(first .. '"', 1, true) ~= nil)
+  svo.serverprios.normal.paralysis = 11
+  g.auto()
+  check("and what the player changes after it is saved",
+    g.files["./svo/serverprios/" .. svo.serverprios.saves[1]]:find('["paralysis"] = 11', 1, true) ~= nil)
+end
+
+-- saves that fail
+for _, broken in ipairs({"open", "write", "close"}) do
+  local g = new_saving()
+  local svo = g.svo
+  g.broken = broken
+  -- muted, as a script's call without echoback is
+  g.said("")
+  svo.config.set("serverprios", "auto")
+  eq(g.said("(no space), so Svof stays in custom"), 1, "a failed " .. broken .. " is said, muted or not")
+  eq(svo.conf.serverprios, "custom", "and custom stays")
+  eq(svo.serverprios.saves, nil, "with no save")
+  eq(g.saves(), 0, "nor part of one")
+  check("no reset", not g.sent():find("PRIORITY RESET", 1, true))
+  check("and the ignored stacks kept", svo.serverprios.stackignore ~= nil)
+
+  g.w.advance(61)
+  g.auto()
+  eq(svo.conf.serverprios, "custom", "a try long after is a first try")
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.auto()
+  eq(svo.conf.serverprios, "custom", "and so is one after choosing custom")
+  g.said("")
+  g.mode("auto")
+  eq(svo.conf.serverprios, "auto", "a second try goes to auto")
+  eq(g.said("Going to auto without a save"), 1, "and says it has no save")
+  check("and resets the priorities", g.sent():find("PRIORITY RESET", 1, true) ~= nil)
+end
+
+do
+  local g = new_saving()
+  g.broken = "open"
+  g.auto()
+  g.broken = nil
+  g.auto()
+  eq(g.svo.conf.serverprios, "auto", "a second try that can save goes to auto")
+  eq(g.saves(), 1, "and saves")
+
+  g = new_saving()
+  g.broken = "write"
+  g.svo.sk.serverprios_export("mine")
+  eq(g.said("Can't export your serverside priorities: no space."), 1, "vexportprio says when it fails")
+
+  g = new_saving()
+  g.config = false
+  g.auto()
+  eq(g.said("To restore them once you're back in custom, use vimportprio"), 1,
+    "when the names of the saves can't be stored, svof says how to restore this one")
+end
+
+-- a refused switch keeps what autoslick moved
+do
+  local g = new_saving()
+  local svo, sk = g.svo, g.sk
+  sk.serverslick = { normal = true }
+  g.broken = "open"
+  g.auto()
+  eq(sk.serverslick.normal, true, "a refused switch doesn't forget that autoslick moved asthma")
+  g.broken = nil
+  g.auto()
+  eq(next(sk.serverslick), nil, "and one that goes ahead does")
+  eq(svo.conf.serverprios, "auto", "this test's premise: it went ahead")
+end
+
+-- numbers svof never read
+do
+  local g = new_saving()
+  local svo = g.svo
+  svo.serverprios.normal, svo.serverprios.slowcuring = {}, { paralysis = 18 }
+  svo.sk.serverprios_warnauto()
+  eq(g.said("can't save them first"), 1, "the warning promises no save of numbers svof doesn't have")
+  g.auto()
+  eq(svo.conf.serverprios, "custom", "leaving custom without them is refused once")
+  eq(g.said("Svof hasn't read them from the game"), 1, "and says why")
+  eq(g.saves(), 0, "one curingset alone isn't saved")
+  g.auto()
+  eq(svo.conf.serverprios, "auto", "and goes ahead the second time")
+
+  g = new_game()
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "auto", "auto on a new profile isn't refused")
+  eq(next(g.files), nil, "and saves nothing")
+end
+
+-- which mode svof was in
+do
+  local g = new_saving()
+  local svo, sk = g.svo, g.sk
+  svo.sk.serverprios_warnauto()
+  eq(g.said("Svof saves yours first"), 1, "the warning says the numbers are saved")
+  svo.conf.serverprios = "auto"
+  svo.sk.serverprios_warnauto()
+  eq(g.said("Going back to auto resets"), 0, "an old link clicked in auto warns of nothing")
+  svo.conf.serverprios = "custom"
+  sk.serverpriosmodewas = nil
+  g.auto()
+  eq(g.saves(), 1, "before the login check svof can't tell the mode, and saves")
+
+  svo.serverprios.normal.paralysis = 5
+  sk.serverpriosmodewas = nil
+  sk.serverprios_login()
+  g.auto()
+  eq(g.saves(), 1, "auto chosen in a session that began in auto saves nothing")
+end
+
+-- with serverside off
+do
+  local g = new_saving()
+  local svo = g.svo
+  svo.conf.serverside = false
+  g.auto()
+  eq(g.saves(), 1, "auto with serverside off saves too")
+  g.mode("custom")
+  eq(#g.offered(), 0, "custom with serverside off waits with the offer")
+  svo.conf.serverside = true
+  svo.signals["svo config changed"]:emit("serverside")
+  g.pass(10)
+  eq(#g.offered(), 1, "and makes it once serverside is on")
+  svo.signals["svo config changed"]:emit("serverside")
+  eq(#g.offered(), 0, "once")
+
+  -- custom chosen and left with serverside off, before any list was read
+  g = new_saving()
+  g.svo.conf.serverside = false
+  g.svo.serverprios.normal, g.svo.serverprios.slowcuring = {}, {}
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "auto", "with serverside off, leaving custom without numbers isn't refused")
+end
+
+-- the login check found other numbers in the game, or never got its lists: a
+-- save would only have svof's, so the first try to leave is refused
+for _, answer in ipairs({"none", "the game's", "svof's", "no lists", "defences"}) do
+  local g = new_saving()
+  local svo = g.svo
+  local sk = svo.sk
+  svo.serverprios.stackignore = nil
+  svo.serverprios.defences = nil
+  g.login()
+  if answer ~= "no lists" then
+    g.sent(true)
+    g.answer(LIST_SLOW, LIST_PLAIN)
+    g.defences()
+  end
+  g.w.advance(16)
+  if answer == "defences" then sk.serverprios_keepsvof() end
+  g.said("")
+  local links = #g.w.links
+  sk.serverprios_warnauto()
+  eq(g.said("use the command twice within a minute"), 1, answer .. ": the warning says it takes two tries")
+  if answer == "the game's" then
+    sk.serverprios_keepgame()
+    if g.linked("serverdefs_keepgame") then sk.serverdefs_keepgame("normal") end
+    local kept = svo.serverprios.normal.paralysis
+    check(answer .. ": this test's premise: the game's number was another", kept ~= 17, kept)
+    g.auto()
+    eq(svo.conf.serverprios, "auto", answer .. ": once chosen, one try is enough")
+    check(answer .. ": and the save has the game's number", g.files["./svo/serverprios/" .. svo.serverprios.saves[1]]
+      :find('["paralysis"] = ' .. kept .. ",", 1, true) ~= nil)
+  elseif answer == "svof's" then
+    sk.serverprios_keepsvof()
+    if g.linked("serverdefs_keepsvof") then sk.serverdefs_keepsvof("normal") end
+    g.auto()
+    eq(svo.conf.serverprios, "auto", answer .. ": once chosen, one try is enough")
+  else
+    g.sent()
+    g.mode("auto")
+    eq(svo.conf.serverprios, "custom", answer .. ": the first try stays in custom")
+    eq(g.saves(), 0, answer .. ": with nothing saved")
+    eq(g.said("only Svof's would be saved"), 1, answer .. ": and says why")
+    eq(#g.w.links, links, answer .. ": login's old lists aren't shown again")
+    local asked = g.sent(true)
+    check(answer .. ": and the game is asked again", asked:find("curing priority list", 1, true) ~= nil
+      and asked:find("curing priority defence list", 1, true) ~= nil, asked)
+    g.answer(LIST_SLOW, LIST_PLAIN)
+    g.defences()
+    local shown = table.concat(g.w.links, " ", links + 1)
+    -- svof keeps three at 26 that the list has elsewhere, so the numbers differ here too
+    check(answer .. ": the numbers' links come", shown:find("serverprios_keepgame", 1, true) ~= nil)
+    check(answer .. ": the defences' links come", shown:find("serverdefs_keepgame", 1, true) ~= nil)
+    g.broken = "open"
+    g.auto()
+    eq(svo.conf.serverprios, "custom", answer .. ": a second try that can't save them stays too")
+    g.broken = nil
+    g.auto()
+    eq(svo.conf.serverprios, "auto", answer .. ": the next goes to auto")
+    eq(g.saves(), 1, answer .. ": and saves svof's numbers")
+  end
+end
+
+-- what settles the login check without a choice: the same numbers, the lists
+-- read again, or an import
+for _, how in ipairs({"same", "read", "import"}) do
+  local g = new_saving()
+  local svo = g.svo
+  local sk = svo.sk
+  svo.serverprios.stackignore = nil
+  svo.serverprios.defences = nil
+  local function login()
+    g.login()
+    g.sent(true)
+    g.answer(LIST_SLOW, LIST_PLAIN)
+    g.defences()
+    g.w.advance(16)
+  end
+  if how == "import" then sk.serverprios_export("mine") end
+  login()
+  if how == "same" then
+    sk.serverprios_keepgame()
+    sk.serverdefs_keepsvof("normal")
+    g.pass(10)
+    g.login()
+    g.sent(true)
+    -- the game's list, with the ones svof keeps at 26 there
+    local list = LIST_PLAIN
+    for _, name in ipairs({"daeggerimpale", "mindravaged", "scalded"}) do
+      local rest, n = list:gsub(", " .. name, "", 1)
+      if n == 0 then rest = list:gsub(name .. ", ", "", 1) end
+      list = rest:gsub("26: ", "26: " .. name .. ", ", 1)
+    end
+    g.answer((list:gsub("priority set normal", "priority set slowcuring", 1)), list)
+    g.svofdefences()
+    g.w.advance(16)
+  elseif how == "read" then
+    g.line(SWITCH_SLOW)
+    g.lines(LIST_SLOW)
+    g.line(SWITCH_NORMAL)
+    g.lines(LIST_PLAIN)
+    -- a list with a defence svof doesn't keep up settles nothing
+    g.defences()
+    eq((sk.serverread.unchecked or {}).defences, true, "a list that still differs doesn't settle the defences")
+    g.svofdefences()
+  else
+    sk.serverprios_import("mine")
+  end
+  g.auto()
+  eq(svo.conf.serverprios, "auto", how .. ": settles the login check, so one try is enough")
+end
+
+-- no link while the defence list is still on its way
+do
+  local g = new_saving()
+  g.auto()
+  g.pass(20)
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+  g.pass(8)
+  eq(#g.offered(), 0, "nothing is offered while svof waits for the defence list")
+  g.defences()
+  g.pass(8)
+  eq(#g.offered(), 1, "and the link comes after it")
+end
+
+-- a refused try reads the game again: what the player changed since login
+-- isn't shown as the game's old number, and no link brings that back
+for _, now in ipairs({"changed", "same"}) do
+  local g = new_saving()
+  local svo = g.svo
+  local sk = svo.sk
+  svo.serverprios.stackignore = nil
+  g.login()
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.w.advance(16)
+  sk.serverprios_keepsvof()
+  g.pass(10)
+  local mode = svo.defs.mode
+  svo.serverprios.defences[mode] = { cloak = 7 }
+  g.said("")
+  -- from a script, which mutes svo.echof while it runs
+  svo.config.set("serverprios", "auto")
+  eq(svo.conf.serverprios, "custom", now .. ": the difference from login still refuses the first try")
+  g.sent(true)
+  -- the numbers svof has, as the game's lists
+  local model = new_model(sk.serverprios_sent)
+  g.answer(model.list("slowcuring"), model.list("normal"))
+  g.svofdefences(now == "changed" and { cloak = 7 })
+  if now == "changed" then
+    check("the game's number shown is the one it has now", g.echoed("cloak is on the game's list at 7")
+      or g.echoed("cloak is 7 in the game"))
+    sk.serverdefs_keepgame("normal")
+    eq(svo.serverprios.defences[mode].cloak, 7, "and keeping the game's doesn't bring the old one back")
+  end
+  eq(g.said("Svof can save your serverside priorities now"), 1, now .. ": svof says when nothing differs")
+  g.auto()
+  eq(svo.conf.serverprios, "auto", now .. ": and then one try is enough")
+  eq(g.saves(), 1, now .. ": with a save")
+end
+
+-- refused while the login's lists are on their way: they aren't asked for
+-- twice, as the second would be taken for the player's
+do
+  local g = new_saving()
+  g.login()
+  g.sent(true)
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "custom", "refused while the login's lists are on their way")
+  check("which aren't asked for again", not g.sent(true):find("curing priority list", 1, true))
+end
+
+-- the refusal, the word that the numbers are settled, and the second set of
+-- lists
+do
+  local SETTLED = "Svof can save your serverside priorities now"
+  -- a login whose lists differ. nodefences: the defence list is still to come
+  local function differs(nodefences)
+    local g = new_saving()
+    g.login()
+    g.sent(true)
+    g.answer(LIST_SLOW, LIST_PLAIN)
+    if not nodefences then g.defences() end
+    g.said("")
+    return g, g.svo, g.svo.sk
+  end
+
+  local g, svo, sk = differs()
+  g.w.advance(16)
+  sk.serverprios_warnauto()
+  eq(g.said("Svof can only save its own"), 1, "the warning doesn't promise to save the game's numbers")
+  -- from a script, which mutes svo.echof while it runs
+  svo.config.set("serverprios", "auto")
+  eq(g.said("so Svof stays in custom and reads the game's again"), 1, "a script's refused switch is said too")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.said("")
+  sk.serverprios_keepsvof()
+  eq(g.said(SETTLED), 0, "with the defences still to choose, svof doesn't say it can save them")
+  sk.serverdefs_keepsvof("normal")
+  eq(g.said(SETTLED), 1, "it does once they're chosen too")
+  g.lines(LIST_PLAIN)
+  eq(g.said(SETTLED), 0, "and not again at the player's next list")
+
+  -- refused while the login's defence list is on its way
+  g, svo, sk = differs(true)
+  g.mode("auto")
+  check("a defence list on its way isn't asked for twice",
+    not g.sent(true):find("curing priority defence list", 1, true))
+  g.defences()
+  g.said("")
+  sk.serverprios_keepsvof()
+  sk.serverdefs_keepsvof("normal")
+  eq(g.said(SETTLED), 1, "svof says the numbers are settled after that refusal too")
+
+  -- refused soon after login: the login's wait doesn't end the new one, which
+  -- would make a slow defence list the player's
+  g, svo, sk = differs()
+  g.w.advance(10)
+  g.mode("auto")
+  g.sent(true)
+  g.w.advance(6)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  -- the player's 4 for cloak, which svof keeps up, against the game's 23
+  svo.defkeepup[svo.defs.mode].cloak, svo.serverignore.cloak = true, true
+  sk.serverdefs_pending.normal = {}
+  g.line("Your defence priorities for curing set normal:")
+  g.line("cloak : 23")
+  g.line("", true)
+  eq(svo.serverprios.defences[svo.defs.mode].cloak, 4, "a slow second defence list isn't taken as the player's")
+
+  -- custom chosen again after the refusal
+  g, svo, sk = differs()
+  g.w.advance(16)
+  g.mode("auto")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.mode("custom")
+  g.sent(true)
+  g.said("")
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  eq(g.said(SETTLED), 0, "custom chosen after a refusal doesn't tell the player to go to auto")
+end
+
+-- login's old link clicked while the lists are on their way, and the game has
+-- other numbers by then
+do
+  local g = new_saving()
+  local sk = g.svo.sk
+  g.login()
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.w.advance(16)
+  g.mode("auto")
+  g.sent(true)
+  sk.serverprios_keepgame()
+  sk.serverdefs_keepgame("normal")
+  g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+  g.defences()
+  g.w.advance(61)
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "custom", "a difference found after an old link's answer still needs one")
+  eq(g.saves(), 0, "and nothing is saved yet")
+end
+
+-- the defence list doesn't come after a refusal
+do
+  local g = new_saving()
+  g.login()
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.said("")
+  g.w.advance(16)
+  eq(g.said("didn't list your serverside defences"), 0, "at login, a missing defence list isn't said")
+  g.mode("auto")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.w.advance(16)
+  eq(g.said("didn't list your serverside defences"), 1, "after a refusal, it is")
+end
+
+-- svof's commands go out before it asks again, or the lists wouldn't have them
+do
+  local g = new_saving()
+  local sk = g.svo.sk
+  g.login()
+  g.w.advance(16)
+  g.sent()
+  sk.priopending = { { what = "curing priority asthma 3", queue = "normal" } }
+  g.mode("auto")
+  sk.priopendingtimer = nil
+  check("svof doesn't ask while a command waits", not g.sent(true):find("curing priority list", 1, true))
+  sk.priopending = {}
+  g.w.advance(1)
+  check("and asks once it's out", g.sent(true):find("curing priority list", 1, true) ~= nil)
+end
+
+-- a new login starts over
+do
+  local g = new_saving()
+  g.login()
+  g.w.advance(16)
+  g.mode("auto")
+  g.login()
+  g.sent(true)
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "custom", "a refusal before a reconnect isn't the first try after it")
+end
+
+-- each part of the login check settles or reopens on its own
+do
+  local SETTLED = "Svof can save your serverside priorities now"
+  -- a login whose lists differ, long enough ago that nothing is on its way
+  local function differs()
+    local g = new_saving()
+    g.svo.serverprios.stackignore = nil
+    g.login()
+    g.sent(true)
+    g.answer(LIST_SLOW, LIST_PLAIN)
+    g.defences()
+    g.w.advance(16)
+    g.said("")
+    return g, g.svo, g.svo.sk
+  end
+
+  -- custom chosen again takes the game's numbers, so nothing is left to choose
+  local g, svo, sk = differs()
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.pass(10)
+  g.auto()
+  eq(svo.conf.serverprios, "auto", "custom chosen again settles the login check, so one try is enough")
+
+  -- old links clicked while the lists are on their way: a difference in either
+  -- kind of list counts again
+  for _, kind in ipairs({"defences", "afflictions"}) do
+    g, svo, sk = differs()
+    g.mode("auto")
+    g.sent(true)
+    sk.serverprios_keepsvof()
+    sk.serverdefs_keepsvof("normal")
+    if kind == "defences" then
+      local model = new_model(sk.serverprios_sent)
+      g.answer(model.list("slowcuring"), model.list("normal"))
+      g.defences()
+    else
+      g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+      g.svofdefences()
+    end
+    g.w.advance(61)
+    g.mode("auto")
+    eq(svo.conf.serverprios, "custom", kind .. " that differ after an old link's answer still need one")
+    eq(g.saves(), 0, kind .. ": and nothing is saved yet")
+  end
+
+  -- the player's own list: its numbers are taken, so they don't differ anymore
+  g, svo, sk = differs()
+  sk.serverprios_keepsvof()
+  svo.defkeepup[svo.defs.mode].cloak, svo.serverignore.cloak = true, true
+  sk.serverdefs_pending.normal = {}
+  g.svofdefences({ cloak = 23 })
+  eq(svo.serverprios.defences[svo.defs.mode].cloak, 23, "this test's premise: the player's list is taken")
+  g.auto()
+  eq(svo.conf.serverprios, "auto", "a defence list svof took settles the login check")
+
+  -- a refusal from before a reconnect says nothing after it
+  g, svo, sk = differs()
+  g.mode("auto")
+  g.login()
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.defences()
+  g.said("")
+  sk.serverprios_keepsvof()
+  sk.serverdefs_keepsvof("normal")
+  eq(g.said(SETTLED), 0, "a refusal before a reconnect doesn't send the player to auto after it")
+
+  -- a command that waits longer than svof's first look
+  g, svo, sk = differs()
+  g.sent()
+  sk.priopending = { { what = "curing priority asthma 3", queue = "normal" } }
+  g.mode("auto")
+  sk.priopendingtimer = nil
+  g.w.advance(1)
+  check("svof keeps waiting while the command does", not g.sent(true):find("curing priority list", 1, true))
+  sk.priopending = {}
+  g.w.advance(1)
+  check("and asks after it", g.sent(true):find("curing priority list", 1, true) ~= nil)
+end
+
+-- a second try while the lists are on their way: auto doesn't miss them
+do
+  local g = new_saving()
+  g.login()
+  g.w.advance(16)
+  g.said("")
+  g.mode("auto")
+  g.mode("auto")
+  eq(g.svo.conf.serverprios, "auto", "this test's premise: the second try goes to auto")
+  g.w.advance(16)
+  eq(g.said("The game didn't list your serverside priorities"), 0, "auto doesn't say the lists are missing")
+  -- and custom starts with nothing to settle
+  g.mode("custom")
+  g.w.advance(16)
+  g.auto()
+  eq(g.svo.conf.serverprios, "auto", "nor does the old difference refuse the next switch")
+end
+
+-- a failed write first, then a login that differs, within the minute
+do
+  local g = new_saving()
+  g.broken = "open"
+  g.auto()
+  g.broken = nil
+  g.login()
+  g.auto()
+  eq(g.svo.conf.serverprios, "custom", "a refusal for another reason isn't the player's word on the game's numbers")
+  eq(g.saves(), 0, "and saves nothing")
+end
+
+-- the login check: which refusals leave a way on, and which come again
+do
+  -- when the lists never come
+  local g = new_saving()
+  g.login()
+  g.w.advance(16)
+  g.auto()
+  g.w.advance(61)
+  g.said("")
+  g.auto()
+  eq(g.svo.conf.serverprios, "custom", "a try over a minute after that refusal is a first try")
+  eq(g.saves(), 0, "and saves nothing")
+  g.said("")
+  g.w.advance(61)
+  g.auto()
+  eq(g.said("To save Svof's and go to auto anyway, use"), 1, "the refusal says a second try saves svof's")
+  g.broken = "open"
+  g.auto()
+  eq(g.svo.conf.serverprios, "custom", "this test's premise: a second try that can't save is refused")
+  g.auto()
+  eq(g.svo.conf.serverprios, "auto", "but the next goes ahead though it still can't")
+end
+do
+  -- the login's defence list never came
+  local g = new_saving()
+  g.login()
+  g.sent(true)
+  g.answer(LIST_SLOW, LIST_PLAIN)
+  g.w.advance(16)
+  g.svo.sk.serverprios_keepsvof()
+  g.auto()
+  eq(g.svo.conf.serverprios, "custom", "with only the defence list missing, leaving is refused once")
+end
+do
+  -- a second login in the same Mudlet session
+  local g = new_saving()
+  local sk = g.svo.sk
+  for login = 1, 2 do
+    g.login()
+    g.sent(true)
+    g.answer(LIST_SLOW, LIST_PLAIN)
+    g.defences()
+    g.w.advance(16)
+    if login == 1 then sk.serverprios_keepsvof() end
+    sk.serverdefs_keepsvof("normal")
+  end
+  g.auto()
+  eq(g.svo.conf.serverprios, "custom", "a second login's differences need a choice again")
+end
+do
+  -- this tick's queues
+  for _, queue in ipairs({"affqueue", "affqueueslow", "defqueue", "defqueueslow"}) do
+    local g = new_saving()
+    local sk = g.svo.sk
+    g.svo.serverprios.offer = true
+    g.svo.serverprios.saves = {"gone"}
+    sk.serverread.defasked = nil
+    g.said("")
+    sk[queue] = { "asthma 3" }
+    sk.serverprios_offerrestore()
+    eq(g.said("aren't in ./svo/serverprios anymore"), 0, "the offer waits for " .. queue)
+    sk[queue] = {}
+  end
+end
+do
+  -- the warning with no numbers
+  local g = new_saving()
+  g.svo.serverprios.normal, g.svo.serverprios.slowcuring = {}, {}
+  g.said("")
+  g.svo.sk.serverprios_warnauto()
+  eq(g.said("use the command twice within a minute"), 1, "without numbers the warning says it takes two tries")
+end
+
+-- the links wait for the commands auto queued, as the game would confirm
+-- those over the restored numbers
+do
+  local g = new_saving()
+  local sk = g.svo.sk
+  g.auto()
+  g.pass(20)
+  g.mode("custom")
+  g.sent(true)
+  g.answer(LIST_SLOW_DEFAULTS, LIST_DEFAULTS)
+  g.pass(20)
+  g.offered()
+  g.svo.serverprios.offer = true
+  sk.priopending[1] = { what = "curing priority asthma 3", queue = "normal" }
+  sk.serverprios_offerrestore()
+  g.pass(3)
+  eq(#g.offered(), 0, "no link while a command waits")
+  sk.priopending = {}
+  g.w.advance(1.5)
+  sk.serverprios_offerrestore()
+  eq(#g.offered(), 0, "nor right after the last one went out")
+  g.pass(4)
+  eq(#g.offered(), 1, "and then the link comes, once")
+end
+
+-- a session that began in custom with serverside off
+do
+  local g = new_saving()
+  g.svo.conf.serverside = false
+  g.svo.sk.serverprios_login()
+  g.svo.conf.serverside = true
+  g.auto()
+  eq(g.saves(), 1, "custom at login with serverside off still saves on leaving")
+end
+
+-- a second try that fails, from a script
+do
+  local g = new_saving()
+  g.broken = "open"
+  g.svo.config.set("serverprios", "auto")
+  g.said("")
+  g.svo.config.set("serverprios", "auto")
+  eq(g.svo.conf.serverprios, "auto", "a second try goes to auto")
+  eq(g.said("Going to auto without a save"), 1, "and says so though it's muted")
+end
+
+-- the messages, the order of the links, and the offer of an earlier save
+do
+  local g = new_saving()
+  local svo = g.svo
+  svo.conf.paused = true
+  g.said("")
+  svo.sk.serverprios_warnauto()
+  eq(g.said("turns the game's affliction curing"), 1, "while paused, the warning doesn't say it turns curing on")
+  svo.conf.paused = false
+  g.auto()
+  eq(g.said("Svof offers to restore them when you go back to custom"), 1, "the save message promises the offer")
+  g.custom()
+  g.auto()
+  local links = g.custom()
+  eq((links[1] or ""):match('"(.-)"'), svo.serverprios.saves[1], "the newest save comes first")
+  g.auto()
+  check("the offer of an earlier save is stored", g.files["./svo/config/serverprios"]:find("offer=true", 1, true) ~= nil)
+  g.custom()
+  svo.sk.serverprios_import(svo.serverprios.saves[2])
+  local saves = g.saves()
+  svo.serverprios.stackignore.unweavingbody[3] = true
+  g.auto()
+  eq(g.saves(), saves + 1, "a change to the ignored stacks alone is saved")
 end
 
 -- ===== svof's own sends aren't the player's edits =====
