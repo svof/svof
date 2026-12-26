@@ -1159,7 +1159,7 @@
     },
     {
       "id": "item|Alias|svo (aliases, triggers)|svo/Show priority lists|script",
-      "digest": "e5ce3422d6dcdc44",
+      "digest": "7820ed8f7c759a84",
       "text": "Alias    svo (aliases, triggers) svo/Show priority lists [script]"
     },
     {
@@ -1204,12 +1204,12 @@
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Alias functions|script",
-      "digest": "25ae94954f1d3389",
+      "digest": "4d15d930c4cf8d88",
       "text": "Script   svo (alias and defence functions) Alias functions [script]"
     },
     {
       "id": "item|Script|svo (alias and defence functions)|Defences|script",
-      "digest": "b86f2a6ee9e453b7",
+      "digest": "a99088a343cd9cb2",
       "text": "Script   svo (alias and defence functions) Defences [script]"
     },
     {
@@ -1229,7 +1229,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "a323c826b71184c0",
+      "digest": "f800421b6fdfbfe5",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
@@ -1244,7 +1244,7 @@
     },
     {
       "id": "item|Script|svo (custom prompt, serverside)|Serverside|script",
-      "digest": "4edce332b99a0e75",
+      "digest": "f0aa46a025db98e0",
       "text": "Script   svo (custom prompt, serverside) Serverside [script]"
     },
     {

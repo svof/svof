@@ -4103,7 +4103,7 @@ function svo.show_keepup()
     setUnderline(true)
     if sk.customserverprios() then
       -- the numbers are the player's own in custom mode
-      echoLink("view serverside keepup", [[svo.sk.serverdefs_show()]], "Click to view your serverside defence numbers for this mode", true)
+      echoLink("view serverside keepup", [[svo.sk.serverdefs_open()]], "Click to view your serverside defence numbers for this mode", true)
     else
       echoLink("view serverside keepup", [[send'CURING PRIORITY DEFENCE LIST']], "Click to view serverside's keepup list - which'll be the same as Svof's", true)
     end

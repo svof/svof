@@ -604,6 +604,11 @@ end
 --              switch, or in a list's header
 --   maxstacks  the game's affliction name -> the most stacks it said it has
 --   list       the list being read, and reader, the trigger reading it
+--   opening    the lists asked for to show them (serverlist_open), and
+--              openback, a curingset of the player's own to give back after
+--   told       what an opened list was told to differ on, by curingset, and
+--              deftold, the same for the defences, after the login check too,
+--              with the game's number for each, or false for none
 sk.serverread = sk.serverread or {sets = {}, maxstacks = {}}
 -- vconfig focus and insomnia changes that wait for a status (sk.serverstatus_want)
 sk.serverread.held = sk.serverread.held or {}
@@ -629,8 +634,10 @@ end
 
 local function serverlist_stop()
   local read = sk.serverread
+  local list = read.list
   read.list = nil
   if read.reader then killTrigger(read.reader); read.reader = nil end
+  if list and list.asked == 'open' and not list.whole then sk.serverlist_cutshort(list.set) end
 end
 
 -- files the open level's entries, false if one of them isn't an entry or was
@@ -670,10 +677,10 @@ function sk.serverlist_line(text, isprompt)
   if text == serverlist_footer then
     -- a list svof asked for is hidden, and the prompt after it
     if list.asked then svo.deleteLineP() end
-    local whole = serverlist_closelevel(list) and next(list.entries)
-    if whole then read.sets[list.set] = list.entries end
+    list.whole = serverlist_closelevel(list) and next(list.entries) and true or false
+    if list.whole then read.sets[list.set] = list.entries end
     serverlist_stop()
-    if whole then sk.serverlist_read(list.set, list.asked) end
+    if list.whole then sk.serverlist_read(list.set, list.asked) end
     return
   end
 
@@ -705,6 +712,16 @@ function sk.serverdeflist_stop()
   if read.defreader then killTrigger(read.defreader); read.defreader = nil end
 end
 
+-- the answers to svof's own commands that can follow a defence list with no
+-- prompt between
+local function serverdeflist_followed(text)
+  for _, opening in ipairs({serverswitch_opening, serverlist_opening, "Your defence priorities for curing set ",
+    "You have set the '", "All your curing affliction priorities ", "Curing Status:"}) do
+    if text:find(opening, 1, true) == 1 then return true end
+  end
+  return false
+end
+
 function sk.serverdeflist_line(text, isprompt)
   local read = sk.serverread
   local list = read.deflist
@@ -721,7 +738,14 @@ function sk.serverdeflist_line(text, isprompt)
     return
   end
 
-  -- the list is over: what ends it isn't the list's, and stays
+  -- the list is over: what ends it isn't the list's, and stays. In a list
+  -- svof asked for to show it, a line that isn't the answer to a command of
+  -- svof's landed in the middle of it
+  if list.asked == 'open' and not isprompt and not serverdeflist_followed(text) then
+    sk.serverdeflist_stop()
+    sk.serverlist_cutshort('defences')
+    return
+  end
   read.defsets = read.defsets or {}
   read.defsets[list.set] = list.entries
   sk.serverdeflist_stop()
@@ -1343,8 +1367,12 @@ function sk.serverprio_line(text)
     -- why svof asked for this set's list, if it did
     if read.asked and read.asked[read.active] then
       read.list.asked = read.asked.why
-      deleteLine()
+    elseif svofsets[read.active] and read.opening and (read.opening.normal or read.opening.slowcuring) then
+      -- the other one, when the game refused the switch, isn't the player's
+      -- to take either
+      read.list.asked = 'open'
     end
+    if read.list.asked then deleteLine() end
     read.reader = tempRegexTrigger("^", "svo.sk.serverlist_line(line, isPrompt())")
     return
   end
@@ -1380,7 +1408,8 @@ function sk.serverprio_line(text)
   if set then
     sk.serverdeflist_stop()
     read.active = set:lower()
-    read.deflist = {set = read.active, entries = {}, lines = 0, asked = read.defasked}
+    read.deflist = {set = read.active, entries = {}, lines = 0,
+      asked = read.defasked or (read.opening and read.opening.defences and 'open')}
     read.defasked = nil
     if read.deflist.asked then deleteLine() end
     read.defreader = tempRegexTrigger("^", "svo.sk.serverdeflist_line(line, isPrompt())")
@@ -1596,6 +1625,14 @@ local function serverprios_pend(set, entry, number, from, unsent)
   pending[entry] = pending[entry] or {}
   local list = pending[entry]
   table.insert(list, #list + 1 - math.min(unsent or 0, #list), {number = number, at = getEpoch()})
+end
+
+-- whether a number svof sent for an entry can still be confirmed
+local function serverprios_onway(set, entry, from)
+  for _, record in ipairs((from or sk.serverprios_pending)[set][entry] or {}) do
+    if getEpoch() - record.at <= serverpending_life then return true end
+  end
+  return false
 end
 
 -- whether a confirmed number is one svof sent. It and what was sent before it
@@ -2294,11 +2331,20 @@ local function serverprios_compare(set)
   return diffs
 end
 
-local function serverprios_showdiffs(diffs)
-  svo.echof("Your serverside priorities in the game aren't the ones Svof has:")
-  for _, set in ipairs(serversets) do
+-- a difference needs the player to choose, so it stands out in yellow
+local serverdiffs_colour = "<255,255,0>"
+
+-- the curingsets a comparison was of: only, or both after the login check
+local function serversets_compared(only)
+  return only and {only} or serversets
+end
+
+local function serverprios_showdiffs(diffs, only)
+  local keep = only and ('"%s"'):format(only) or ""
+  svo.echof(serverdiffs_colour .. "Warning: your serverside priorities in the game aren't the ones Svof has:")
+  for _, set in ipairs(serversets_compared(only)) do
     for _, diff in ipairs(diffs[set]) do
-      svo.echof("  %s set: %s is %s in the game and %s in Svof.", set, diff[1],
+      svo.echof(serverdiffs_colour .. "  %s set: %s is %s in the game and %s in Svof.", set, diff[1],
         diff[2] or "missing", diff[3] or "missing")
     end
   end
@@ -2306,27 +2352,48 @@ local function serverprios_showdiffs(diffs)
   svo.echofn("Keep ")
   setFgColor(unpack(svo.getDefaultColorNums))
   setUnderline(true)
-  echoLink("the game's", 'svo.sk.serverprios_keepgame()', "Take the game's numbers into Svof", true)
+  echoLink("the game's", ('svo.sk.serverprios_keepgame(%s)'):format(keep), "Take the game's numbers into Svof", true)
   setUnderline(false)
   echo(", or send ")
   setUnderline(true)
-  echoLink("Svof's", 'svo.sk.serverprios_keepsvof()', "Send Svof's numbers to the game", true)
+  echoLink("Svof's", ('svo.sk.serverprios_keepsvof(%s)'):format(keep), "Send Svof's numbers to the game", true)
   setUnderline(false)
   echo(".\n")
 end
 
--- after the login comparison: the game's numbers go into the table
-function sk.serverprios_keepgame()
+-- after a comparison: the game's numbers go into the table, for both
+-- curingsets or for the only one compared. In that one, only what was told as
+-- different (read.told, by curingset) changes, and nothing svof has a send of
+-- on its way. What the list can lack was never compared, so the table keeps it
+function sk.serverprios_keepgame(only)
   local read = sk.serverread
-  if not sk.customserverprios() or not read.sets.normal or not read.sets.slowcuring then
-    svo.echof("Svof doesn't have both of the game's lists any more, so nothing changed.")
-    return
+  local sets = serversets_compared(only)
+  for _, set in ipairs(sets) do
+    if not sk.customserverprios() or not read.sets[set] then
+      svo.echof("Svof doesn't have %s any more, so nothing changed.",
+        only and "the game's list" or "both of the game's lists")
+      return
+    end
   end
 
-  for _, set in ipairs(serversets) do
-    local entries = {}
-    for entry, number in pairs(read.sets[set]) do entries[entry] = number end
+  for _, set in ipairs(sets) do
+    local entries, listed = {}, read.sets[set]
+    for entry, number in pairs(listed) do entries[entry] = number end
+    local function keeps(entry)
+      if serverunlisted[entry] and not listed[entry] then return true end
+      return only and (not (read.told and read.told[set] and read.told[set][entry]) or serverprios_onway(set, entry))
+    end
+    local old, oldmade = svo.serverprios[set], servermade(set)
     sk.serverprios_take(set, entries)
+    for entry in pairs(entries) do
+      if keeps(entry) then svo.serverprios[set][entry] = old[entry] end
+    end
+    for entry, number in pairs(old) do
+      if keeps(entry) then svo.serverprios[set][entry] = number end
+    end
+    for entry in pairs(oldmade) do
+      if keeps(entry) then svo.serverprios.made[set][entry] = true end
+    end
   end
   -- what svof keeps at 26 stays there, and the tactical overrides that are on
   -- stay on
@@ -2334,21 +2401,29 @@ function sk.serverprios_keepgame()
   serverprios_refreshoverridden(toserver, toaction)
   sk.serverprios_applymoves()
   signals.saveconfig:emit()
-  serverprios_checked('normal', 'slowcuring')
+  for _, set in ipairs(sets) do
+    -- an old list's link takes only what that list told, and more can differ
+    -- by now
+    local left = false
+    for _, diff in ipairs(only and serverprios_compare(set) or {}) do
+      if (diff[2] or diff[3]) and not serverprios_onway(set, diff[1]) then left = true end
+    end
+    serverprios_compared(set, left)
+  end
   svo.echof("Kept the game's serverside priorities.")
   local names = sk.serverprionames()
   for action in pairs(names) do sk.serverprios_checknocure(action, names) end
 end
 
--- after the login comparison: the game gets what svof expects it to have.
--- What only the game has goes into the table, since svof has no number to
--- send for it
-function sk.serverprios_keepsvof()
+-- after a comparison: the game gets what svof expects it to have, in both
+-- curingsets or in the only one compared. What only the game has goes into
+-- the table, since svof has no number to send for it
+function sk.serverprios_keepsvof(only)
   local read = sk.serverread
   if not sk.customserverprios() then return end
 
   local toserver, toaction = sk.serverprionames()
-  for _, set in ipairs(serversets) do
+  for _, set in ipairs(serversets_compared(only)) do
     local numbers, made, auto = svo.serverprios[set], servermade(set), sk.autoserverprios(set)
     for entry, number in pairs(read.sets[set] or {}) do
       if not numbers[entry] and not made[entry] and not serverstackignored(entry) then
@@ -2365,13 +2440,14 @@ function sk.serverprios_keepsvof()
   end
   serverprios_refreshoverridden(toserver, toaction)
   signals.saveconfig:emit()
-  serverprios_checked('normal', 'slowcuring')
+  serverprios_checked(unpack(serversets_compared(only)))
   svo.echof("Sent Svof's serverside priorities to the game.")
 end
 
 -- a curingset's whole list was read. asked is why svof asked for it, or nil
 -- when the player did
 function sk.serverlist_read(set, asked)
+  if asked == 'open' then sk.serverprios_opened(set) return end
   local read = sk.serverread
   if asked and read.asked then read.asked[set] = nil end
   if not sk.customserverprios() or not svofsets[set] then return end
@@ -2458,12 +2534,14 @@ function sk.serverprios_confirmed(set, entry, number)
 
   -- the player's edit, sent from svof (vset ... server), goes into the table
   -- once the game takes it
+  local taken = false
   if own and sk.serverprios_edits[set][entry] == number then
     sk.serverprios_edits[set][entry] = nil
     numbers[entry] = number
     servermade(set)[entry] = nil
-    signals.saveconfig:emit()
+    svo.serverprios_save()
     svo.echof("%s is %d in the %s set.", entry, number, set)
+    taken = true
   end
 
   local toserver, toaction = sk.serverprionames()
@@ -2501,12 +2579,15 @@ function sk.serverprios_confirmed(set, entry, number)
     end
   end
   -- an entry swapped with this one takes the player's new number
+  if edited or taken then sk.serverprios_applymoves() end
   if edited then
-    sk.serverprios_applymoves()
     if action then
       if keeps26 and number ~= 26 then sk.serverprios_warnkept(action, entry, number) end
       sk.serverprios_checknocure(action, toserver)
     end
+  elseif taken and action then
+    -- an arrow or vset ... server can put it at 26 too
+    sk.serverprios_checknocure(action, toserver)
   end
 end
 
@@ -2530,6 +2611,12 @@ sk.serverdefs_pending = sk.serverdefs_pending or {normal = {}, slowcuring = {}}
 local function serverdefname(action)
   local name = svo.dict[action].gamename or action
   return sk.serverlistnames[name] or name
+end
+
+-- the player gave a defence another number since a list was told to differ on
+-- it, so keeping the game's numbers mustn't undo that (sk.serverdefs_keepgame)
+local function serverdefs_untell(name)
+  for _, told in pairs(sk.serverread.deftold or {}) do told[name] = nil end
 end
 
 -- a defence action's balances with the defence on them
@@ -2764,6 +2851,7 @@ function sk.serverdefs_confirmed(set, name, number)
   end
 
   servermodenumbers(defs.mode)[name] = number
+  serverdefs_untell(name)
   signals.saveconfig:emit()
   if onlist then
     -- the other curingset gets the same number
@@ -2824,10 +2912,55 @@ local function serverdefs_takelisted(set, listed, actions, places, skip, clear, 
   return took, count
 end
 
+-- says where the game's defence list differs, and offers either side's. The
+-- links are for the defence mode in use now
+local function serverdefs_showdiffs(set, diffs)
+  -- the game's number for each, or false for none, by curingset
+  local read, told = sk.serverread, {}
+  for _, diff in ipairs(diffs) do told[diff[1]] = diff[2] or false end
+  read.deftold = read.deftold or {}
+  read.deftold[set] = told
+  svo.echof(serverdiffs_colour .. "Warning: your serverside defences in the game aren't the ones Svof has for %s mode:",
+    defs.mode)
+  for _, diff in ipairs(diffs) do
+    if not diff[2] then
+      svo.echof(serverdiffs_colour .. "  %s isn't on the game's list, and Svof keeps it up at %d.", diff[1], diff[3])
+    elseif not diff[3] then
+      svo.echof(serverdiffs_colour .. "  %s is on the game's list at %d, and isn't on your keepup.", diff[1], diff[2])
+    else
+      svo.echof(serverdiffs_colour .. "  %s is %d in the game and %d in Svof.", diff[1], diff[2], diff[3])
+    end
+  end
+  svo.echofn("Keep ")
+  setFgColor(unpack(svo.getDefaultColorNums))
+  setUnderline(true)
+  echoLink("the game's numbers", ('svo.sk.serverdefs_keepgame("%s", %q)'):format(set, defs.mode),
+    "Take the game's defence numbers into Svof", true)
+  setUnderline(false)
+  echo(", or send ")
+  setUnderline(true)
+  echoLink("Svof's", ('svo.sk.serverdefs_keepsvof("%s", %q)'):format(set, defs.mode),
+    "Send Svof's defences to the game", true)
+  setUnderline(false)
+  echo(". Your keepup decides which defences are on the list either way.\n")
+end
+
+-- whether a link of serverdefs_showdiffs is for another defence mode than the
+-- one in use, which its numbers would go into
+local function serverdefs_othermode(mode)
+  if not mode or mode == defs.mode then return false end
+  svo.echof("That was for %s mode, and you're in %s mode, so nothing changed.", mode, defs.mode)
+  return true
+end
+
 -- a defence list was read. asked is why svof asked for it, or nil when the
 -- player did
 function sk.serverdefs_read(set, asked)
-  if not sk.customserverprios() or not svofsets[set] then return end
+  if not svofsets[set] then return end
+  -- what an older list was told to differ on is settled, or is told again
+  if sk.serverread.deftold then sk.serverread.deftold[set] = nil end
+  if asked == 'open' then sk.serverdefs_opened(set) return end
+  if not sk.customserverprios() then return end
   local listed = sk.serverread.defsets[set]
 
   if asked == 'switch' then
@@ -2857,27 +2990,7 @@ function sk.serverdefs_read(set, asked)
   if asked == 'login' then
     local diffs = serverdefs_compare(set, listed)
     serverprios_compared('defences', diffs[1])
-    if not diffs[1] then return end
-    svo.echof("Your serverside defences in the game aren't the ones Svof has for %s mode:", defs.mode)
-    for _, diff in ipairs(diffs) do
-      if not diff[2] then
-        svo.echof("  %s isn't on the game's list, and Svof keeps it up at %d.", diff[1], diff[3])
-      elseif not diff[3] then
-        svo.echof("  %s is on the game's list at %d, and isn't on your keepup.", diff[1], diff[2])
-      else
-        svo.echof("  %s is %d in the game and %d in Svof.", diff[1], diff[2], diff[3])
-      end
-    end
-    svo.echofn("Keep ")
-    setFgColor(unpack(svo.getDefaultColorNums))
-    setUnderline(true)
-    echoLink("the game's numbers", 'svo.sk.serverdefs_keepgame("'..set..'")', "Take the game's defence numbers into Svof", true)
-    setUnderline(false)
-    echo(", or send ")
-    setUnderline(true)
-    echoLink("Svof's", 'svo.sk.serverdefs_keepsvof("'..set..'")', "Send Svof's defences to the game", true)
-    setUnderline(false)
-    echo(". Your keepup decides which defences are on the list either way.\n")
+    if diffs[1] then serverdefs_showdiffs(set, diffs) end
     return
   end
 
@@ -2895,28 +3008,33 @@ function sk.serverdefs_read(set, asked)
   if not serverdefs_compare(set, listed)[1] then serverprios_checked('defences') end
 end
 
--- after the login check: the game's numbers for what svof keeps up go into
+-- after a comparison: the game's numbers that were told as different go into
 -- the mode's, and keepup puts the list right. Only this curingset's list was
 -- read, as for the switch (sk.serverdefs_read): a number svof expects here
 -- is the player's own already, or one of auto's places in this curingset,
 -- which the other can't share, so it stays as it is. Any other number is
--- the player's, for both. The list was read a while ago, and the player can
--- have changed a number in game since, so both curingsets are sent what
+-- the player's, for both. The list was read a while ago, and since then the
+-- player can have changed a number in game and svof can have sent a defence
+-- its own, so both curingsets are sent what
 -- differs from the sync's record, the one read too
-function sk.serverdefs_keepgame(set)
+function sk.serverdefs_keepgame(set, mode)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
-  if not listed or not sk.customserverprios() then return end
+  if not listed or not sk.customserverprios() or serverdefs_othermode(mode) then return end
   local _, actions, places = sk.serverdefs_expected(set)
-  serverdefs_takelisted(set, listed, actions, places)
+  local told = {}
+  for name, number in pairs(sk.serverread.deftold and sk.serverread.deftold[set] or {}) do
+    if number then told[name] = number end
+  end
+  serverdefs_takelisted(set, told, actions, places)
   signals.saveconfig:emit()
-  sk.serverdefs_keepsvof(set, true)
+  sk.serverdefs_keepsvof(set, mode, true)
   svo.echof("Kept the game's defence numbers for %s mode.", defs.mode)
 end
 
--- after the login check: the game gets svof's defences and numbers
-function sk.serverdefs_keepsvof(set, quiet)
+-- after a comparison: the game gets svof's defences and numbers
+function sk.serverdefs_keepsvof(set, mode, quiet)
   local listed = sk.serverread.defsets and sk.serverread.defsets[set]
-  if not listed or not sk.customserverprios() then return end
+  if not listed or not sk.customserverprios() or serverdefs_othermode(mode) then return end
   serverprios_checked('defences')
   local expected, actions, places = sk.serverdefs_expected(set)
   for name in pairs(listed) do
@@ -2958,7 +3076,8 @@ function sk.serverdefs_vset(word, number)
   end
 
   servermodenumbers(defs.mode)[serverdefname(action)] = number
-  signals.saveconfig:emit()
+  serverdefs_untell(serverdefname(action))
+  svo.serverprios_save()
   if serverdefonlist(action) then
     sk.serverdefs_sendall()
     svo.echof("%s is %d in %s mode.", action, number, defs.mode)
@@ -2970,15 +3089,275 @@ function sk.serverdefs_vset(word, number)
   end
 end
 
--- vp serverdefs: the defence numbers of the mode in use
-function sk.serverdefs_show()
+-- the arrows of an item in a list of the server's: they move number up or down
+-- by one, up being towards 1, and most being the highest it goes. code gives
+-- what an arrow runs, from the new number
+local function serverlist_arrows(name, number, most, code)
+  if number > 1 then
+    setFgColor(255, 147, 107)
+    echoLink("^^", code(number - 1), "Move "..name.." up to "..(number - 1), true)
+  else
+    echo("  ")
+  end
+  if number < most then
+    setFgColor(148, 148, 255)
+    echoLink("vv", code(number + 1), "Move "..name.." down to "..(number + 1), true)
+  else
+    echo("  ")
+  end
+  setFgColor(112, 112, 112)
+  echo(" ")
+end
+
+-- after a click on an arrow, how many numbers an affliction list shows either
+-- side of the one its entry is on, and how many lines a defence list does
+local serverlist_around, serverdeflist_around = 3, 6
+
+-- how many characters fit on a line of the main window: a GUI can leave it
+-- narrower than screenwidth, and Mudlet then breaks the line or cuts it off
+local function serverlist_width()
+  local width = conf.screenwidth or 100
+  for _, measure in ipairs({getColumnCount or false, getWindowWrap or false}) do
+    local columns = measure and tonumber((measure("main")))
+    if columns and columns > 0 then width = math.min(width, columns) end
+  end
+  return width
+end
+
+-- prints afflictions as CURING PRIORITY LIST does: each number and what is on
+-- it, by name, but in columns. levels is {[number] = items}, and each item
+-- has a name and may have a mark, why it is where it is. One with own, the
+-- player's number for it, has arrows that move that number, and code for them.
+-- near, when given, is the number the list is cut down to the surroundings of
+local function serverlist_print(levels, near)
+  local first, last = 1, 26
+  if near then
+    first, last = math.max(first, near - serverlist_around), math.min(last, near + serverlist_around)
+  end
+
+  local arrows = false
+  for _, here in pairs(levels) do
+    for _, item in ipairs(here) do
+      if item.own then arrows = true end
+    end
+  end
+
+  -- the least a column takes: the arrows, a name of 16, and a space
+  local least = (arrows and 5 or 0) + 17
+  -- 6 is the number at the start of a line. The last column needs no space
+  -- after it
+  local room = serverlist_width() - 6 + 1
+  local columns = math.max(1, math.floor(room / least))
+  local wide = math.max(least, math.floor(room / columns))
+
+  for number = first, last do
+    local here = levels[number] or {}
+    table.sort(here, function(x, y) return x.name < y.name end)
+    setFgColor(unpack(svo.getDefaultColorNums))
+    echo(string.format("  %2d: ", number))
+    setFgColor(112, 112, 112)
+    -- the columns taken on this line, and how far the text has got
+    local taken, at = 0, 0
+    for _, item in ipairs(here) do
+      local text = item.name .. (item.mark and " (" .. item.mark .. ")" or "")
+      -- 5 is the arrows and the space after them
+      local length = (arrows and 5 or 0) + #text
+      -- one too long for its column takes the next ones too
+      local takes = math.min(columns, math.ceil((length + 1) / wide))
+      if taken + takes > columns then
+        echo("\n      ")
+        taken, at = 0, 0
+      end
+      echo(string.rep(" ", taken * wide - at))
+      if item.own then
+        serverlist_arrows(item.name, item.own, 26, item.code)
+      elseif arrows then
+        echo("     ")
+      end
+      echo(text)
+      at = taken * wide + length
+      taken = taken + takes
+    end
+    echo("\n")
+  end
+  resetFormat()
+end
+
+-- the link to the whole list, over one cut down to what moved
+local function serverlist_wholelink(code)
+  svo.echofn("(")
+  setFgColor(unpack(svo.getDefaultColorNums))
+  setUnderline(true)
+  echoLink("...", code, "Click to view the full list", true)
+  setUnderline(false)
+  echo(")\n")
+end
+
+-- under a whole list: reads it from the game again
+local function serverlist_refreshlink(code)
+  svo.echofn("Changed something outside Svof? ")
+  setFgColor(unpack(svo.getDefaultColorNums))
+  setUnderline(true)
+  echoLink("Refresh from game", [[echo("\n") ]] .. code, "Read the list from the game again", true)
+  setUnderline(false)
+  echo(".\n")
+end
+
+-- opening a list asks the game for it first, and draws it once it is read
+-- (sk.serverprios_opened, sk.serverdefs_opened). The game lists the curingset
+-- in use, so another is switched to and back from. key is the curingset, or
+-- 'defences', whose list is of set. Until the game answers or 15 seconds
+-- pass, the next such list, whole or cut short, is svof's: taken for one the player asked for,
+-- its numbers would go into the table. After 5 of them show draws the list
+-- from what svof has
+local function serverlist_open(key, set, command, show)
+  local read = sk.serverread
+  read.opening = read.opening or {}
+  local opening = read.opening[key]
+  local function own()
+    echo'\n' svo.echof("The game hasn't answered yet, so this is what Svof has:")
+    show()
+  end
+  if opening then
+    if opening.late then own() end
+    return
+  end
+
+  -- a curingset of the player's own stays in use, and while another list is
+  -- on its way the game is only passing through the one it lists
+  if read.active and not svofsets[read.active] then
+    read.openback = read.active
+  elseif not next(read.opening) then
+    read.openback = nil
+  end
+  svo.echof("Reading the list from the game...")
+
+  opening = {}
+  read.opening[key] = opening
+  opening.timer = tempTimer(5, function()
+    opening.late = true
+    opening.timer = tempTimer(10, function() read.opening[key] = nil end)
+    own()
+  end)
+
+  local back = read.openback or (sys.sync and 'slowcuring' or 'normal')
+  local commands = {}
+  if set ~= back or read.active ~= set then commands[1] = "curingset switch " .. set end
+  commands[#commands+1] = command
+  if set ~= back then commands[#commands+1] = "curingset switch " .. back end
+  commands[#commands+1] = false
+  -- in slow curing these aren't the player's own, which pause curing
+  if sys.sync then sk.gnomes_are_working = true end
+  sendAll(unpack(commands))
+  if sys.sync then sk.gnomes_are_working = false end
+end
+
+-- hiding the game's list leaves the cursor at the end of the line before it,
+-- and a defence list ends at the prompt, so what is drawn starts a new line
+local function serverlist_opened(key)
+  echo'\n'
+  local opening = sk.serverread.opening and sk.serverread.opening[key]
+  if not opening then return end
+  killTimer(opening.timer)
+  sk.serverread.opening[key] = nil
+end
+
+-- something landed in a list svof was reading to show it. key is as in
+-- serverlist_open
+function sk.serverlist_cutshort(key)
+  serverlist_opened(key)
+  svo.echof("Something cut the game's list short, so this is what Svof has:")
+  if key == 'defences' then sk.serverdefs_show() else sk.serverprios_show(key) end
+end
+
+-- the entries of a list the game has just given that lack the last number svof
+-- has for them on its way, sorted: {name, number}, 0 for a defence svof took
+-- off. The game changes a number as soon as it gets it and answers in order,
+-- so these hadn't reached it: they wait their turn (sk.sendpendingprios), or
+-- were refused and go again. So they aren't told as different
+local function serverlist_unsent(pending, listed)
+  local sending = {}
+  for name, records in pairs(pending) do
+    local number = records[#records].number
+    if number ~= (listed[name] or 0) then sending[#sending+1] = {name, number} end
+  end
+  table.sort(sending, function(a, b) return a[1] < b[1] end)
+  return sending
+end
+
+-- says what serverlist_unsent found
+local function serverlist_showsending(sending)
+  if not sending[1] then return end
+  local names = {}
+  for _, entry in ipairs(sending) do
+    names[#names+1] = entry[2] == 0 and entry[1] .. " (off the list)" or ("%s (%d)"):format(entry[1], entry[2])
+  end
+  svo.echof("Svof is still sending the game %s. Refresh in a few seconds to check.",
+    #names > 10 and #names .. " numbers" or svo.concatand(names))
+end
+
+-- vp serverdefs, and vshow's link: reads the defence list of svof's curingset
+-- in use, as the login check does, and shows it. Auto mode works its own out
+function sk.serverdefs_open()
+  if not sk.customserverprios() then sk.serverdefs_show() return end
+  serverlist_open('defences', sys.sync and 'slowcuring' or 'normal', "curing priority defence list",
+    sk.serverdefs_show)
+end
+
+-- the defence list svof asked for to show it was read
+function sk.serverdefs_opened(set)
+  serverlist_opened('defences')
+  if not sk.customserverprios() then sk.serverdefs_show() return end
+
+  -- a send the game never answered
+  local pending = sk.serverdefs_pending[set]
+  for name in pairs(pending) do
+    if not serverprios_onway(set, name, sk.serverdefs_pending) then pending[name] = nil end
+  end
+
+  -- what is on its way isn't the game's last word
+  local diffs = {}
+  for _, diff in ipairs(serverdefs_compare(set, sk.serverread.defsets[set])) do
+    if not pending[diff[1]] then diffs[#diffs+1] = diff end
+  end
+  diffs.sending = serverlist_unsent(pending, sk.serverread.defsets[set])
+  sk.serverdefs_show(nil, diffs, set)
+end
+
+-- the number a list shows for one that differs in the game, and its mark.
+-- diff is {name, the game's number, svof's}, and number what it shows else
+local function serverlist_differs(diff, number)
+  if not diff[2] then return number, "not in the game" end
+  return diff[2], diff[3] and "Svof has " .. diff[3] or "not in Svof"
+end
+
+-- vp serverdefs: the defence numbers of the mode in use, as CURING PRIORITY
+-- DEFENCE LIST prints them, a line for each defence, but in order. In custom
+-- mode each has arrows. around, a defence's name in the game, cuts the list
+-- down to its surroundings. diffs, from serverdefs_compare, is where the
+-- list the game has just given for the curingset set differs, and those show
+-- the game's numbers. diffs.sending is what serverlist_unsent found
+function sk.serverdefs_show(around, diffs, set)
   local custom = sk.customserverprios()
-  local expected, actions = sk.serverdefs_expected('normal')
-  local levels = {}
-  for name, number in pairs(expected) do
-    levels[number] = levels[number] or {}
-    local own = custom and sk.serverdefs_number(actions[name])
-    table.insert(levels[number], name .. ((custom and not own) and " (Svof's order)" or ""))
+  set = set or (sys.sync and 'slowcuring' or 'normal')
+  local own, actions = sk.serverdefs_expected(set)
+  local expected, marks = {}, {}
+  for name, number in pairs(own) do expected[name] = number end
+  for _, diff in ipairs(diffs or {}) do
+    expected[diff[1]], marks[diff[1]] = serverlist_differs(diff, diff[3])
+  end
+  for _, entry in ipairs(diffs and diffs.sending or {}) do marks[entry[1]] = "sending" end
+  local names, longest = {}, 0
+  for name in pairs(expected) do
+    names[#names+1] = name
+    longest = math.max(longest, #name)
+  end
+  table.sort(names, function(a, b)
+    return expected[a] < expected[b] or (expected[a] == expected[b] and a < b)
+  end)
+  local near
+  for i, name in ipairs(names) do
+    if name == around then near = i end
   end
 
   if custom then
@@ -2986,16 +3365,37 @@ function sk.serverdefs_show()
   else
     svo.echof("The serverside defence numbers Svof works out from its own lists in %s mode:", defs.mode)
   end
-  local numbers = {}
-  for number in pairs(levels) do numbers[#numbers+1] = number end
-  table.sort(numbers)
+  if near then serverlist_wholelink('svo.sk.serverdefs_show()') end
   setFgColor(112, 112, 112)
-  for _, number in ipairs(numbers) do
-    table.sort(levels[number])
-    echo(string.format("  %2d: %s\n", number, table.concat(levels[number], ", ")))
+  for i, name in ipairs(names) do
+    if not near or math.abs(i - near) <= serverdeflist_around then
+      local number = expected[name]
+      echo("  ")
+      if custom then
+        if own[name] then
+          serverlist_arrows(name, own[name], 25, function(to)
+            -- %q quotes a mode's name whatever the player put in it
+            return ('svo.sk.serverdefs_arrow("%s", %d, %q)'):format(name, to, defs.mode)
+          end)
+        else
+          echo("     ")
+        end
+      end
+      echo(string.format("%-"..longest.."s : %d", name, number))
+      if marks[name] then
+        echo(" (" .. marks[name] .. ")")
+      elseif custom and not sk.serverdefs_number(actions[name]) then
+        echo(" (Svof's order)")
+      end
+      echo("\n")
+    end
   end
   resetFormat()
 
+  if near then
+    svo.showprompt()
+    return
+  end
   if custom then
     local off = {}
     for name, number in pairs(svo.serverprios.defences and svo.serverprios.defences[defs.mode] or {}) do
@@ -3003,11 +3403,37 @@ function sk.serverdefs_show()
     end
     table.sort(off)
     if off[1] then svo.echof("Off your keepup, so not on the server's list: %s.", table.concat(off, ", ")) end
-    svo.echof("To change one, use vset <defence> <number> server.")
+    svo.echof("To change one, click its arrows, or use vset <defence> <number> server.")
+    if diffs then serverlist_showsending(diffs.sending) end
+    serverlist_refreshlink('svo.sk.serverdefs_open()')
+    -- neither side can be kept for one svof doesn't know
+    local known = {}
+    for _, diff in ipairs(diffs or {}) do
+      if serverdefaction(diff[1]) then known[#known+1] = diff end
+    end
+    if known[1] then
+      -- as with the affliction numbers, before leaving custom
+      serverprios_compared('defences', true)
+      serverdefs_showdiffs(set, known)
+    end
   else
     svo.echof("To set these yourself, use vconfig serverprios custom.")
   end
   svo.showprompt()
+end
+
+-- an arrow of vp serverdefs: sets the defence's number as vset ... server
+-- does, and shows the list again around it, or all of it when the defence
+-- isn't on it any more. mode is the defence mode the list was printed in,
+-- which can be a while ago
+function sk.serverdefs_arrow(name, number, mode)
+  if sk.customserverprios() and mode ~= defs.mode then
+    svo.echof("Can't set that serverside defence number: that list was for %s mode, and you're in %s mode. Use "
+      .."this one:", mode, defs.mode)
+  else
+    sk.serverdefs_vset(serverdefaction(name) or name, number)
+  end
+  if sk.customserverprios() then sk.serverdefs_show(name) end
 end
 
 -- vcreate, vcopy, vrename and vdelete defmode: the mode's numbers go with it.
@@ -3100,6 +3526,16 @@ local function serverprios_own(set, entry)
   if stack then return numbers[name] end
 end
 
+-- the number the player gave an entry from svof that the game hasn't taken
+-- yet, or nil. One the game never answers stops waiting as the send does
+local function serverprios_waiting(set, entry)
+  local number = sk.serverprios_edits[set][entry]
+  if not number then return end
+  for _, record in ipairs(sk.serverprios_pending[set][entry] or {}) do
+    if record.number == number and getEpoch() - record.at <= serverpending_life then return number end
+  end
+end
+
 -- one edit of the player's from svof. It goes into the table when the game
 -- confirms it, or at once when an override holds the entry elsewhere, or the
 -- game already has the number
@@ -3111,10 +3547,21 @@ local function serverprios_edit(set, entry, number)
   local want = serverprios_want(set, entry, toaction, serverprios_moved(set, toserver))
   numbers[entry] = old
 
+  -- the number was sent, but the game hasn't said it has it
+  local pending = sk.serverprios_pending[set][entry]
+  if want == number and pending and sk.serverprios_sent[set][entry] == number then
+    sk.serverprios_edits[set][entry] = number
+    if serverprios_waiting(set, entry) then return end
+    -- it never answered, so it's sent again
+    sk.serverprios_sent[set][entry] = nil
+  end
+
   if want ~= number or sk.serverprios_sent[set][entry] == number then
     numbers[entry] = number
     servermade(set)[entry] = nil
-    signals.saveconfig:emit()
+    -- this takes the place of an earlier edit the game hasn't answered
+    sk.serverprios_edits[set][entry] = nil
+    svo.serverprios_save()
     -- an entry swapped with this one takes the new number
     sk.serverprios_applymoves()
     if want ~= number then
@@ -3122,6 +3569,8 @@ local function serverprios_edit(set, entry, number)
     else
       svo.echof("%s is %d in the %s set.", entry, number, set)
     end
+    local action = toaction[(sk.serverentry(entry))]
+    if action then sk.serverprios_checknocure(action, toserver) end
     return
   end
 
@@ -3212,17 +3661,26 @@ function sk.serverprios_vswap(word1, word2, set)
 end
 
 -- vp serveraffs [slowcuring]: a curingset grouped by the number the game has,
--- like its own list. A mark says why the game's number isn't the player's
-function sk.serverprios_show(set)
+-- like its own list, or by the one just sent, marked so. A mark says why the
+-- game's number isn't the player's. In custom mode each of the player's
+-- numbers has arrows, which move it and not a number svof keeps in its place.
+-- around, an entry, cuts the list down to its surroundings. diffs, from
+-- serverprios_compare, is where the list the game has just given differs, and
+-- those are on the game's numbers, if it has them. diffs.sending is what
+-- serverlist_unsent found
+function sk.serverprios_show(set, around, diffs)
   set = set == 'slowcuring' and 'slowcuring' or 'normal'
   local toserver, toaction = sk.serverprionames()
   local custom = sk.customserverprios()
-  local levels, players = {}, {}
+  local levels, near = {}, nil
 
   local function file(entry, number, mark, own)
+    local function code(to)
+      return ('svo.sk.serverprios_arrow("%s", "%s", %d)'):format(set, entry, to)
+    end
     levels[number] = levels[number] or {}
-    table.insert(levels[number], {entry = entry, mark = mark})
-    players[entry] = own
+    table.insert(levels[number], {name = entry, mark = mark, own = own, code = code})
+    if entry == around then near = number end
   end
 
   if custom then
@@ -3239,22 +3697,37 @@ function sk.serverprios_show(set)
       for stack in pairs(stacks) do entries[name .. "(" .. stack .. ")"] = true end
     end
 
+    local differs = {}
+    for _, diff in ipairs(diffs or {}) do
+      differs[diff[1]] = diff
+      entries[diff[1]] = true
+    end
+    local unsent = {}
+    for _, entry in ipairs(diffs and diffs.sending or {}) do unsent[entry[1]] = true end
+
     for entry in pairs(entries) do
       local name, stack = sk.serverentry(entry)
       local action = toaction[name]
       local want = serverprios_want(set, entry, toaction, moved)
-      local own = numbers[entry]
+      -- a number just sent stands for the player's until the game answers
+      local waiting = serverprios_waiting(set, entry)
+      local own = waiting or numbers[entry]
       local mark
-      if action and serverkeeps26(action) then
+      if differs[entry] then
+        want, mark = serverlist_differs(differs[entry], want)
+      elseif action and serverkeeps26(action) then
         mark = not svo.serverignore[action] and "svof cures it" or svo.ignore[action] and "ignored" or "svof's rule"
       elseif stack and serverstackignored(entry) then
         mark = "stack ignored"
       elseif moved[entry] then
         mark = (sk.serverslick[set] and (name == toserver.asthma or own == 1)) and "autoslick" or "swapped"
+      elseif waiting then
+        mark, want = "sent", waiting
       elseif not own then
         mark = "follows " .. name
       end
-      if mark and own and own ~= want then mark = mark .. ", yours " .. own end
+      if unsent[entry] then mark = mark and mark ~= "sent" and mark .. ", sending" or "sending" end
+      if mark and own and own ~= want and not differs[entry] then mark = mark .. ", yours " .. own end
       if want then file(entry, want, mark, own) end
     end
     svo.echof("Your serverside affliction priorities, %s set:", set)
@@ -3270,43 +3743,105 @@ function sk.serverprios_show(set)
     svo.echof("The serverside affliction priorities Svof works out from its own lists, %s set:", set)
   end
 
-  setFgColor(112, 112, 112)
-  for number = 1, 26 do
-    echo(string.format("  %2d: ", number))
-    local here = levels[number] or {}
-    table.sort(here, function(x, y) return x.entry < y.entry end)
-    for i, item in ipairs(here) do
-      if i > 1 then echo(", ") end
-      local own = players[item.entry]
-      if custom and own then
-        local name, stack = sk.serverentry(item.entry)
-        local typed = name .. (stack or "")
-        local setword = set == 'slowcuring' and '"slowcuring"' or 'nil'
-        if own > 1 then
-          echoLink("^", ('svo.sk.serverprios_vset("%s", %s, %d)'):format(typed, setword, own - 1),
-            "Move "..item.entry.." to "..(own - 1), true)
-        end
-        echo(item.entry)
-        if own < 26 then
-          echoLink("v", ('svo.sk.serverprios_vset("%s", %s, %d)'):format(typed, setword, own + 1),
-            "Move "..item.entry.." to "..(own + 1), true)
-        end
-      else
-        echo(item.entry)
-      end
-      if item.mark then echo(" (" .. item.mark .. ")") end
-    end
-    echo("\n")
-  end
-  resetFormat()
+  if near then serverlist_wholelink(('svo.sk.serverprios_show("%s")'):format(set)) end
+  serverlist_print(levels, near)
 
+  if near then
+    svo.showprompt()
+    return
+  end
   if custom then
-    svo.echof("Affs at 26 are ignored. To change one, use vset <affliction> %s<number> server.",
+    svo.echof("Affs at 26 are ignored. Affs on the same number are in alphabetical order, not the order the "
+      .."server cures them in. To change one, click its arrows, or use vset <affliction> %s<number> server.",
       set == 'slowcuring' and "slowcuring " or "")
+    if diffs then serverlist_showsending(diffs.sending) end
+    serverlist_refreshlink(('svo.sk.serverprios_open("%s")'):format(set))
+    if diffs and diffs[1] then serverprios_showdiffs({[set] = diffs}, set) end
   else
     svo.echof("To set these yourself, use vconfig serverprios custom.")
   end
   svo.showprompt()
+end
+
+-- vp serveraffs, and vshow's links: reads a curingset's list from the game
+-- and shows it. Auto mode works its own out
+function sk.serverprios_open(set)
+  set = set == 'slowcuring' and 'slowcuring' or 'normal'
+  if not sk.customserverprios() or not next(svo.serverprios[set] or {}) then sk.serverprios_show(set) return end
+  serverlist_open(set, set, "curing priority list", function() sk.serverprios_show(set) end)
+end
+
+-- the list svof asked for to show it was read. What the game has isn't the
+-- player's to take until they say so
+function sk.serverprios_opened(set)
+  local other = set == 'normal' and 'slowcuring' or 'normal'
+  if not sk.serverread.opening[set] and sk.serverread.opening[other] then
+    serverlist_opened(other)
+    svo.echof("The game listed its %s set, not its %s set:", set, other)
+  else
+    serverlist_opened(set)
+  end
+  if not sk.customserverprios() or not next(svo.serverprios[set] or {}) then sk.serverprios_show(set) return end
+
+  -- a send the game never answered, and the player's edit it was for
+  local pending = sk.serverprios_pending[set]
+  for entry in pairs(pending) do
+    if not serverprios_onway(set, entry) then pending[entry], sk.serverprios_edits[set][entry] = nil, nil end
+  end
+
+  -- what the game has stands for what was sent, bar what is on its way
+  local listed, sent = sk.serverread.sets[set], sk.serverprios_sent[set]
+  for entry in pairs(sent) do
+    if not pending[entry] and not serverunlisted[entry] then sent[entry] = nil end
+  end
+  for entry, number in pairs(listed) do
+    if not pending[entry] then sent[entry] = number end
+  end
+
+  local diffs, told = {}, {}
+  for _, diff in ipairs(serverprios_compare(set)) do
+    -- a stack entry svof made for an affliction neither side has a number for
+    -- is nil on both
+    if not pending[diff[1]] and (diff[2] or diff[3]) then
+      diffs[#diffs+1] = diff
+      told[diff[1]] = true
+    end
+  end
+  sk.serverread.told = sk.serverread.told or {}
+  sk.serverread.told[set] = told
+  -- leaving custom would save svof's, so the player has to choose first
+  if diffs[1] then serverprios_compared(set, true) end
+  diffs.sending = serverlist_unsent(pending, listed)
+  sk.serverprios_show(set, nil, diffs)
+end
+
+-- an arrow of vp serveraffs: sets the entry's number as vset ... server does,
+-- and shows the list again around it. The arrow can be from a list printed a
+-- while ago
+function sk.serverprios_arrow(set, entry, number)
+  local why = serverprios_cantedit(set)
+  if not why and not svo.serverprios[set][entry] and not serverprios_waiting(set, entry) then
+    why = ("Svof has no number for %s in the %s set any more"):format(entry, set)
+  end
+  if why then svo.echof("Can't set that serverside priority: %s.", why) return end
+
+  serverprios_edit(set, entry, number)
+  sk.serverprios_show(set, entry)
+end
+
+-- over svof's own lists in custom mode: the server goes by them only for the
+-- defences the player gave no number. set is the curingset the list is svof's
+-- own of
+function sk.serverprios_ownlistnote(set)
+  if not sk.customserverprios() then return end
+  svo.echofn("This is Svof's own list. The server goes by the order here only for defences you gave no number. "
+    .."For the rest, see ")
+  setFgColor(unpack(svo.getDefaultColorNums))
+  setUnderline(true)
+  echoLink("your serverside priorities", ('svo.sk.serverprios_open("%s")'):format(set),
+    "View and change your serverside priorities", true)
+  setUnderline(false)
+  echo(".\n")
 end
 
 -- a value of a server export, as Lua that only builds tables
@@ -3651,7 +4186,7 @@ function sk.serverprios_remind()
   if not sk.customserverprios() or sk.serverwarned.reminded then return end
   sk.serverwarned.reminded = true
   svo.echof("That changed Svof's own list. Your serverside priorities are your own in custom mode: to edit them, "
-    .."put server at the end, as in vset paralysis 3 server.")
+    .."put server at the end, as in vset paralysis 3 server, or click them in vp serveraffs.")
 end
 
 -- vcleargaps <balance> server
