@@ -166,6 +166,23 @@ svo.loader.peopletracker()
 svo.sys.update_people_labels()
 fire("newarea")
 eq(on_map(), ours, "loaded with clearlabels off")
+
+-- a group past the last letter gets its number, and everyone is still drawn
+maps = { [7] = {}, [8] = {} }
+mmp.pdb, mmp.pdb_lastupdate = {}, {}
+for i = 1, 28 do
+  mmp.pdb["P" .. i] = "Alike" .. i
+  mmp.pdb_lastupdate["P" .. i] = true
+end
+svo.sys.update_people_labels()
+local groups, people = {}, 0
+for _, text in pairs(maps[7]) do
+  local group, person = text:match("^%((%w+) ?(%w*)%)$")
+  groups[group] = (groups[group] or 0) + 1
+  if person ~= "" then people = people + 1 end
+end
+eq(people, 28, "people drawn past the last letter")
+for _, group in ipairs({ "a", "z", "27", "28" }) do eq(groups[group], 2, "rooms marked " .. group) end
 eq(errors[1], nil, "no error at the end")
 
 if #failures > 0 then

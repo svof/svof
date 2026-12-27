@@ -200,12 +200,12 @@ sys.update_people_labels = function ()
         -- now, draw!
         for roomid, l in pairs(coords) do
           local area = l[4]
+          local group = multiplegroups[multiplescount] or multiplescount
 
           if rightmost[l[3]] and roomid == rightmost[l[3]][2] then
-            -- doesn't account for multiplescount overflowing atm
-            createPeopleLabel(area, '('..multiplegroups[multiplescount].." "..concat(persons, ", ")..')', l[1],l[2],l[3])
+            createPeopleLabel(area, '('..group.." "..concat(persons, ", ")..')', l[1],l[2],l[3])
           else
-            createPeopleLabel(area, '('..multiplegroups[multiplescount]..')', l[1],l[2],l[3])
+            createPeopleLabel(area, '('..group..')', l[1],l[2],l[3])
           end
         end
         multiplescount = multiplescount +1
