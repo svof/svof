@@ -58,10 +58,7 @@ mmp = {
 -- a deleted room has neither
 local area_of = { [1] = 8, [2] = 7, [3] = 7 }
 function getRoomArea(id) return area_of[id] end
-function getRoomCoordinates(id)
-  if rooms[id] then return unpack(rooms[id]) end
-  return nil, nil, nil
-end
+function getRoomCoordinates(id) return unpack(rooms[id] or {}, 1, 3) end
 -- puts a label on the area under its lowest free id
 local function add(text, area)
   local map, id = maps[area or 7], 0
@@ -193,8 +190,7 @@ for _, group in ipairs({ "a", "z", "27", "28" }) do eq(groups[group], 2, "rooms 
 -- rooms alike in two areas: each area gets the names, in its right-most room on each level
 local function label_at(area)
   local t = {}
-  for i = #created, 1, -1 do
-    local l = created[i]
+  for _, l in ipairs(created) do
     if l[1] == area then t[#t + 1] = l[2] .. "@" .. l[3] .. "," .. l[5] end
   end
   table.sort(t)
@@ -208,7 +204,7 @@ local function draw_alike(ids)
 end
 rooms[4], rooms[5], rooms[6] = { 1, 9, 0 }, { 2, 9, 0 }, { 0, 9, 1 }
 area_of[4], area_of[5], area_of[6] = 8, 8, 8
-draw_alike({ 2, 3, 4, 5, 6 })
+draw_alike({ 3, 2, 5, 4, 6 })
 eq(label_at(7), "(a Bob)@3,0 (a)@1,0", "names in the first area")
 eq(label_at(8), "(a Bob)@0,1 (a Bob)@2,0 (a)@1,0", "names in the second area, on both levels")
 
