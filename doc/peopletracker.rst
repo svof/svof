@@ -6,7 +6,7 @@ You can disable it or easily change color of labels in it's **vconfig2** menu en
 
 The script works in tandem with the `Mudlet Mapper script <http://wiki.mudlet.org/w/IRE_mapping_script#Download>`_, and thus the latest version is required - or **12.5.10 at minimum**!
 
-* if it's not possible to tell where exactly a person is, like when they're in a room with a non-unique name, then it'll put identifiers into all rooms that match and only put the list of people in the right-most room. This seems the best way to deal with this problem so far, but if you have better ideas let me know
+* if it's not possible to tell where exactly a person is, like when they're in a room with a non-unique name, then it'll put identifiers into all rooms that match and only put the list of people in the right-most room of each area, on each level. This seems the best way to deal with this problem so far, but if you have better ideas let me know
 
 Comprehensive guide to setting this up
 ----------------------------------------

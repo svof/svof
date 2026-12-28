@@ -55,8 +55,13 @@ mmp = {
   roomexists = function() return true end,
   getnums = function(name) return name == "Unique" and { 1 } or { 2, 3 } end,
 }
-function getRoomArea(id) return id == 1 and 8 or 7 end
-function getRoomCoordinates(id) return unpack(rooms[id]) end
+-- a deleted room has neither
+local area_of = { [1] = 8, [2] = 7, [3] = 7 }
+function getRoomArea(id) return area_of[id] end
+function getRoomCoordinates(id)
+  if rooms[id] then return unpack(rooms[id]) end
+  return nil, nil, nil
+end
 -- puts a label on the area under its lowest free id
 local function add(text, area)
   local map, id = maps[area or 7], 0
@@ -67,6 +72,7 @@ end
 function createMapLabel(...)
   created[#created + 1] = { ... }
   local area, text = ...
+  assert(area, "createMapLabel: bad argument #1 type (areaID as number expected, got nil!)")
   return add(text, area)
 end
 function deleteMapLabel(area, id) maps[area][id] = nil end
@@ -183,6 +189,34 @@ for _, text in pairs(maps[7]) do
 end
 eq(people, 28, "people drawn past the last letter")
 for _, group in ipairs({ "a", "z", "27", "28" }) do eq(groups[group], 2, "rooms marked " .. group) end
+
+-- rooms alike in two areas: each area gets the names, in its right-most room on each level
+local function label_at(area)
+  local t = {}
+  for i = #created, 1, -1 do
+    local l = created[i]
+    if l[1] == area then t[#t + 1] = l[2] .. "@" .. l[3] .. "," .. l[5] end
+  end
+  table.sort(t)
+  return table.concat(t, " ")
+end
+local function draw_alike(ids)
+  maps, created = { [7] = {}, [8] = {} }, {}
+  mmp.pdb, mmp.pdb_lastupdate = { Bob = "Alike" }, { Bob = true }
+  mmp.getnums = function() return ids end
+  svo.sys.update_people_labels()
+end
+rooms[4], rooms[5], rooms[6] = { 1, 9, 0 }, { 2, 9, 0 }, { 0, 9, 1 }
+area_of[4], area_of[5], area_of[6] = 8, 8, 8
+draw_alike({ 2, 3, 4, 5, 6 })
+eq(label_at(7), "(a Bob)@3,0 (a)@1,0", "names in the first area")
+eq(label_at(8), "(a Bob)@0,1 (a Bob)@2,0 (a)@1,0", "names in the second area, on both levels")
+
+-- the mapper's search is cached, so it can list rooms deleted since
+draw_alike({ 99, 2, 3 })
+eq(on_map(), "(a Bob) (a)", "a deleted room is left out")
+draw_alike({ 98, 99 })
+eq(on_map(), "", "only deleted rooms")
 eq(errors[1], nil, "no error at the end")
 
 if #failures > 0 then
