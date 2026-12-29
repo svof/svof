@@ -204,7 +204,7 @@ local function draw_alike(ids)
 end
 rooms[4], rooms[5], rooms[6] = { 1, 9, 0 }, { 2, 9, 0 }, { 0, 9, 1 }
 area_of[4], area_of[5], area_of[6] = 8, 8, 8
-draw_alike({ 3, 2, 5, 4, 6 })
+draw_alike({ 4, 3, 5, 2, 6 })
 eq(label_at(7), "(a Bob)@3,0 (a)@1,0", "names in the first area")
 eq(label_at(8), "(a Bob)@0,1 (a Bob)@2,0 (a)@1,0", "names in the second area, on both levels")
 
