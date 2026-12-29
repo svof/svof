@@ -202,11 +202,14 @@ local function draw_alike(ids)
   mmp.getnums = function() return ids end
   svo.sys.update_people_labels()
 end
-rooms[4], rooms[5], rooms[6] = { 1, 9, 0 }, { 2, 9, 0 }, { 0, 9, 1 }
+-- in the second area the right-most room has the lower id
+rooms[4], rooms[5], rooms[6] = { 2, 9, 0 }, { 1, 9, 0 }, { 0, 9, 1 }
 area_of[4], area_of[5], area_of[6] = 8, 8, 8
-draw_alike({ 4, 3, 5, 2, 6 })
-eq(label_at(7), "(a Bob)@3,0 (a)@1,0", "names in the first area")
-eq(label_at(8), "(a Bob)@0,1 (a Bob)@2,0 (a)@1,0", "names in the second area, on both levels")
+for _, ids in ipairs({ { 4, 3, 5, 2, 6 }, { 6, 2, 5, 3, 4 } }) do
+  draw_alike(ids)
+  eq(label_at(7), "(a Bob)@3,0 (a)@1,0", "names in the first area")
+  eq(label_at(8), "(a Bob)@0,1 (a Bob)@2,0 (a)@1,0", "names in the second area, on both levels")
+end
 
 -- the mapper's search is cached, so it can list rooms deleted since
 draw_alike({ 99, 2, 3 })
