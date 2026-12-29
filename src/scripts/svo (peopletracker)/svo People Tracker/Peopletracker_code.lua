@@ -183,7 +183,7 @@ sys.update_people_labels = function ()
       -- multiples? special case then. Current method implemented is #3
       if ids and #ids >1 and #ids <= conf.maxdupes then
         -- make a table of roomid = {x,y,z,area,level}
-        -- in a separate variable, track the right-most room ID and x coordinate per level of an area
+        -- in a separate variable, track the right-most room ID per level of an area
         local coords, rightmost = {}, {}
         for _, exactroomid in pairs(ids) do
           local x,y,z = getRoomCoordinates(exactroomid)
@@ -193,8 +193,8 @@ sys.update_people_labels = function ()
             local level = area..':'..z
             coords[exactroomid] = {x,y,z,area,level}
 
-            if not rightmost[level] or x >= rightmost[level][1] then -- >= so rightmostroom is set at least once
-              rightmost[level] = {x, exactroomid} -- we don't account for the Y coordinate if the X's are the same atm, though
+            if not rightmost[level] or x >= coords[rightmost[level]][1] then -- >= so rightmostroom is set at least once
+              rightmost[level] = exactroomid -- we don't account for the Y coordinate if the X's are the same atm, though
             end
           end
         end
@@ -204,7 +204,7 @@ sys.update_people_labels = function ()
           local area = l[4]
           local group = multiplegroups[multiplescount] or multiplescount
 
-          if roomid == rightmost[l[5]][2] then
+          if roomid == rightmost[l[5]] then
             createPeopleLabel(area, '('..group.." "..concat(persons, ", ")..')', l[1],l[2],l[3])
           else
             createPeopleLabel(area, '('..group..')', l[1],l[2],l[3])
