@@ -756,6 +756,8 @@ signals.gmcpiretimeupdate:connect(function()
   end
 end, 'update gametime')
 
+signals.gmcpireriftlist = signals.gmcpireriftlist or luanotify.signal.new()
+
 signals.gmcpcharafflictionslist = signals.gmcpcharafflictionslist or luanotify.signal.new()
 signals.gmcpcharafflictionsremove = signals.gmcpcharafflictionsremove or luanotify.signal.new()
 signals.gmcpcharafflictionsadd = signals.gmcpcharafflictionsadd or luanotify.signal.new()

@@ -1229,7 +1229,7 @@
     },
     {
       "id": "item|Script|svo (curing skeleton, controllers, action system)|Controllers|script",
-      "digest": "f800421b6fdfbfe5",
+      "digest": "76bb0932d4245ae5",
       "text": "Script   svo (curing skeleton, controllers, action system) Controllers [script]"
     },
     {
@@ -1298,8 +1298,13 @@
       "text": "Script   svo (install me in module manager) Create Svof namespace [script]"
     },
     {
+      "id": "item|Script|svo (install me in module manager)|Event handlers/svo_gevents|events",
+      "digest": "df90e353fb926735",
+      "text": "Script   svo (install me in module manager) Event handlers/svo_gevents [events]"
+    },
+    {
       "id": "item|Script|svo (install me in module manager)|Load & init/svo.classchange|script",
-      "digest": "92340d8368deeade",
+      "digest": "9d3a5d608522dbda",
       "text": "Script   svo (install me in module manager) Load & init/svo.classchange [script]"
     },
     {
@@ -1394,7 +1399,7 @@
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Rift|script",
-      "digest": "d39bfa75e714f2c2",
+      "digest": "f565526099646d7a",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Rift [script]"
     },
     {
@@ -1514,7 +1519,7 @@
     },
     {
       "id": "item|Script|svo (setup, misc, empty, funnies, dor)|Setup|script",
-      "digest": "91ccb8d3ad764f44",
+      "digest": "2329dd3ea82b7362",
       "text": "Script   svo (setup, misc, empty, funnies, dor) Setup [script]"
     },
     {
@@ -1529,7 +1534,7 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "ccd4f179328a95c2",
+      "digest": "ae5cd26df9dcb904",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {

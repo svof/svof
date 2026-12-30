@@ -129,7 +129,16 @@ if svo.haveskillset('devotion') then
 end
 end
 
+-- the one applied is gone, whether it hardens or is wasted
+local function sileris_used()
+  local used = line:find('quicksilver', 1, true) and 'quicksilver' or 'sileris'
+  if not conf.arena then rift.invcontents[used] = math.max(rift.invcontents[used] - 1, 0) end
+  rift.update_riftlabel()
+  rift.checkprecache()
+end
+
 function svo.defs.sileris_start()
+  sileris_used()
   svo.checkaction(svo.dict.sileris.misc)
   if actions.sileris_misc then
     lifevision.add(actions.sileris_misc.p)
@@ -144,6 +153,7 @@ function svo.defs.sileris_finished()
 end
 
 function svo.defs.sileris_slickness()
+  sileris_used()
   svo.checkaction(svo.dict.sileris.misc)
   if actions.sileris_misc then
     if svo.dict.sileris.applying == 'quicksilver' and not line:find('quicksilver', 1, true) then

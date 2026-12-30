@@ -78,6 +78,12 @@ This covers:
 - a curingset other than svof's two, the game's spam-limit refusal resending
   a batch, a defence list that never comes, and a class change keeping the
   sends that wait for the game
+- quitting: qq and quit staying in the defence mode in custom mode and going
+  to empty otherwise, and putting nothing away. The herbs in hand count as
+  none once the connection ends and when svof starts, and the counts in the
+  rift are the game's, asked for at login and after a class change. A class
+  change keeps both, and applying sileris or quicksilver takes one off the
+  count in hand
 
 It runs the real loaders through tools/svof_world.lua and feeds the game's
 lines to the handlers the trigger and the list's reader call. The lists are
@@ -5389,6 +5395,605 @@ do
   g.mode("auto")
   local _, last = switches(g.sent(true))
   eq(last, "slowcuring", "auto chosen in the tick aeon starts, with the option off, ends on slowcuring at once")
+end
+
+-- ===== quitting: qq and the end of the connection =====
+
+-- g in combat mode with cloak on keepup, kelp to pre-cache and none held.
+-- g.saved has the files svof saved and g.gmcp what it asked for over GMCP
+local function quitter(g)
+  local svo = g.svo
+  g.saved, g.gmcp = {}, {}
+  svo.tablesave = function(path) g.saved[path] = true return true end
+  g.w.env.sendGMCP = function(what) g.gmcp[#g.gmcp + 1] = what end
+  svo.sys.enabledgmcp, svo.sys.canoutr = true, true
+  svo.defkeepup.combat.cloak, svo.serverignore.cloak = true, true
+  -- the world only records events, and Mudlet hands this one back to svof
+  local raise = g.w.env.raiseEvent
+  g.w.env.raiseEvent = function(name, ...)
+    raise(name, ...)
+    if name == "svo switched defence mode" then svo.signals[name]:emit(...) end
+  end
+  svo.defs.switch("combat")
+  -- 2 kelp to pre-cache in every mode, and no other herb
+  for _, amounts in pairs(svo.rift.precachedata) do
+    for name in pairs(amounts) do amounts[name] = 0 end
+    amounts.kelp = 2
+  end
+  svo.rift.invcontents.kelp, svo.rift.riftcontents.kelp = 0, 100
+  svo.rift.checkprecache()
+  g.sent()
+  g.w.echoes = {}
+  return g
+end
+
+local function typed(g, what) g.svo.cnrl.processusercommand(what) end
+local function saved(g)
+  return g.saved["./svo/defup+keepup/keepup"] and g.saved["./svo/rift+inv/precachedata"]
+end
+-- the kelp in hand and in the rift
+local function holding(g, held, stored)
+  g.svo.rift.invcontents.kelp, g.svo.rift.riftcontents.kelp = held, stored
+end
+local function kelp(g) return g.svo.myinv.kelp .. " " .. g.svo.myrift.kelp end
+
+for _, command in ipairs({ "qq", "quit" }) do
+  local g, twin = quitter(new_custom()), quitter(new_custom())
+  local svo = g.svo
+  -- unpaused, so that anything kicking the gnomes would take herbs out
+  svo.conf.paused, twin.svo.conf.paused = false, false
+  check(command .. ": this test's premise: custom mode, and the pre-cache wants herbs",
+    g.sk.customserverprios() and svo.rift.doprecache)
+  typed(g, command)
+  local sent = g.sent()
+  twin.svo.QQ()
+  eq(sent, twin.sent(), command .. " in custom mode sends only what saving does")
+  eq(svo.defs.mode, "combat", command .. " stays in the defence mode")
+  check(command .. " changes nothing on the game's lists and takes nothing out",
+    not sent:lower():find("curing priority", 1, true) and not sent:find("curingset", 1, true)
+    and not sent:find("outr", 1, true), sent)
+  check(command .. " saves the settings", saved(g))
+  eq(table.concat(g.gmcp, " "), "", command .. " asks for nothing over GMCP")
+  eq(svo.sk.inring, nil, command .. " puts nothing away")
+  check(command .. " says what it does", g.echoed("You stay in combat defence mode.")
+    and not g.echoed("Saving your settings"))
+  local quits = 0
+  for _, e in ipairs(g.w.events) do
+    if e.name == "svo quit" then quits = quits + 1 end
+  end
+  eq(quits, 1, command .. ' raises "svo quit"')
+  svo.make_gnomes_work()
+  check(command .. ": this test's premise: a herb can be taken out", g.sent():find("outr", 1, true) ~= nil)
+end
+
+-- every other case goes to empty, and what that mode puts up on defup or
+-- keeps up still goes up
+for _, case in ipairs({ { "auto mode", "auto", true }, { "custom with serverside off", "custom", false },
+  { "auto with serverside off", "auto", false } }) do
+  local serverprios, serverside = case[2], case[3]
+  for _, list in ipairs({ "defkeepup", "defdefup" }) do
+    local how = case[1] .. ", kola on empty's " .. list
+    local function game()
+      local g = quitter(serverprios == "custom" and new_custom() or new_game())
+      local svo = g.svo
+      svo[list].empty.kola, svo.serverignore.kola = true, true
+      svo.rift.invcontents.kola, svo.rift.riftcontents.kola = 1, 50
+      svo.conf.serverprios, svo.conf.serverside = serverprios, serverside
+      -- as serverside going on or off; on, it puts cloak on the game's list
+      svo.signals["svo config changed"]:emit("serverside")
+      svo.conf.paused = false
+      svo.make_gnomes_work()
+      g.before = g.sent()
+      g.w.echoes = {}
+      return g
+    end
+    local g, twin = game(), game()
+    local svo = g.svo
+    typed(g, "qq")
+    local sent = g.sent()
+    eq(svo.defs.mode, "empty", how .. ": qq goes to empty mode")
+    check(how .. ": and says so", g.echoed("Going into empty defs mode."))
+    check(how .. ": and saves the settings", saved(g))
+    eq(table.concat(g.gmcp, " "), "", how .. ": and asks for nothing over GMCP")
+    eq(svo.sk.inring, nil, how .. ": and puts nothing away")
+    -- the two steps qq takes
+    twin.svo.QQ()
+    twin.svo.defs.switch("empty")
+    eq(sent, twin.sent(), how .. ": and sends what those steps send")
+    if serverside then
+      check(how .. ": this test's premise: cloak is on the game's list and kola isn't",
+        g.before:find(" cloak %d") ~= nil and not g.before:find(" kola %d"), g.before)
+      check(how .. ": kola goes on the game's list", sent:find(" kola %d") ~= nil, sent)
+      check(how .. ": and the old mode's comes off", sent:find(" cloak reset", 1, true) ~= nil, sent)
+    else
+      check(how .. ": this test's premise: svof doesn't put kola up before qq",
+        not g.before:find("eat kola", 1, true), g.before)
+      check(how .. ": svof eats it", sent:find("eat kola", 1, true) ~= nil, sent)
+    end
+  end
+end
+
+do
+  local g = quitter(new_custom())
+  check("this test's premise: svof is paused", g.svo.conf.paused)
+  typed(g, "qq")
+  eq(g.svo.defs.mode, "combat", "qq in custom mode stays in the defence mode while paused too")
+end
+
+do
+  -- in the news reader, qq isn't svof's
+  local g = quitter(new_custom())
+  local svo = g.svo
+  svo.innews = true
+  for _, serverside in ipairs({ true, false }) do
+    svo.conf.serverside = serverside
+    typed(g, "qq")
+    typed(g, "quit")
+  end
+  eq(svo.defs.mode, "combat", "qq in the news reader does nothing")
+  eq(#g.w.echoes, 0, "and says nothing")
+  eq(next(g.saved), nil, "and saves nothing")
+  eq(g.sent(), "\n\n", "and sends nothing")
+end
+
+-- the handlers for the end of the connection that haven't been killed
+local function disconnecthandlers(g)
+  local found = {}
+  for _, h in ipairs(g.w.handlers) do
+    if h.name == "sysDisconnectionEvent" and not h.killed then found[#found + 1] = h end
+  end
+  return found
+end
+local function disconnect(g)
+  for _, h in ipairs(disconnecthandlers(g)) do h.f("sysDisconnectionEvent") end
+end
+local function login(g)
+  -- the prompt's handler for the name uses 5.1's loadstring
+  g.w.env.loadstring = g.w.env.loadstring or g.w.env.load
+  g.svo.signals.gmcpcharname:emit()
+end
+
+-- some of the items in an answer the game gave to IRE.Rift.Request
+local RIFTLIST = {
+  { name = "hawthorn", desc = "hawthorn", amount = "874" },
+  { name = "restoration", desc = "a salve of restoration", amount = "790" },
+  { name = "stone", desc = "stone", amount = "97" },
+  { name = "monkshood", desc = "the venom monkshood", amount = "1000" },
+  { name = "antimony", desc = "antimony", amount = "12" },
+  { name = "lumic moss", desc = "lumic moss", amount = "101" },
+  { name = "immunity", desc = "an elixir of immunity", amount = "714" },
+  { name = "kola", desc = "kola", amount = "670" },
+  { name = "kelp", desc = "kelp", amount = "0" },
+  { name = "sileris", desc = "sileris", amount = "332" },
+  { name = "myrrh", desc = "myrrh gum", amount = "1689" },
+  { name = "moss", desc = "irid", amount = "1812" },
+}
+-- the game's answer, as Mudlet passes it on
+local function answer(g, list)
+  g.w.env.gmcp.IRE = { Rift = { List = list or RIFTLIST } }
+  g.svo.gevents("gmcp.IRE.Rift", "gmcp.IRE.Rift.List")
+end
+-- svof's intlen, which the herbstat window uses, needs math.log10
+local function with_log10(g)
+  local math_ = g.w.env.math
+  if not math_.log10 then
+    g.w.env.math = setmetatable({ log10 = function(x) return math.log(x, 10) end }, { __index = math_ })
+  end
+end
+
+for _, case in ipairs({ { "custom mode", "custom", true }, { "auto mode", "auto", true },
+  { "serverside off", "auto", false } }) do
+  local g = quitter(case[2] == "custom" and new_custom() or new_game())
+  g.svo.conf.serverside = case[3]
+  holding(g, 3, 100)
+  typed(g, "qq")
+  g.sent()
+  eq(kelp(g), "3 100", case[1] .. ": qq moves no herb counts, as the quit can be cancelled")
+  disconnect(g)
+  eq(kelp(g), "0 100", case[1] .. ": and the end of the connection then empties the hands")
+end
+
+do
+  local g = quitter(new_custom())
+  local svo = g.svo
+  for _, herb in ipairs(svo.rift.allherbs) do
+    svo.rift.invcontents[herb], svo.rift.riftcontents[herb] = 2, 10
+  end
+  svo.rift.checkprecache()
+  eq(svo.rift.doprecache, false, "this test's premise: with 2 kelp in hand the pre-cache wants nothing")
+  g.sent()
+  disconnect(g)
+  eq(g.sent(), "\n\n", "the end of the connection sends nothing")
+  eq(table.concat(g.gmcp, " "), "", "nor asks for anything over GMCP")
+  eq(svo.rift.doprecache, false, "nor runs the pre-cache")
+  local function miscounted()
+    local wrong = {}
+    for _, herb in ipairs(svo.rift.allherbs) do
+      if svo.rift.invcontents[herb] ~= 0 or svo.rift.riftcontents[herb] ~= 10 then
+        wrong[#wrong + 1] = herb
+      end
+    end
+    return table.concat(wrong, " ")
+  end
+  eq(miscounted(), "", "no herb is in hand, and the counts in the rift are as they were")
+  login(g)
+  eq(svo.defs.mode, "basic", "this test's premise: the login goes to basic mode")
+  eq(miscounted(), "", "a login leaves the counts until the game answers")
+  svo.rift.checkprecache()
+  eq(svo.rift.doprecache, true, "the pre-cache, checked after a login, wants herbs again")
+  answer(g)
+  eq(kelp(g) .. " " .. svo.myrift.kola, "0 0 670", "and then they are the game's")
+end
+
+do
+  -- none in the rift until the game counts the herbs that were in hand
+  local g = quitter(new_custom())
+  local svo = g.svo
+  svo.rift.invcontents.kelp, svo.rift.riftcontents.kelp = 3, 0
+  svo.rift.checkprecache()
+  eq(svo.rift.doprecache, false, "this test's premise: nothing to take out before the disconnect")
+  disconnect(g)
+  login(g)
+  answer(g, { { name = "kelp", desc = "kelp", amount = "3" } })
+  eq(kelp(g), "0 3", "the herbs that were in hand are in the game's count")
+  svo.rift.checkprecache()
+  eq(svo.rift.doprecache, true, "and are wanted after the login")
+end
+
+for _, relogin in ipairs({ false, true }) do
+  local g = quitter(new_custom())
+  g.svo.sys.enabledgmcp = relogin
+  local out = {}
+  g.w.env.sendGMCP = function(what) out[#out + 1] = what end
+  g.w.env.send = function(what) out[#out + 1] = what end
+  login(g)
+  -- where each was first sent
+  local at, requests = {}, 0
+  for i, sent in ipairs(out) do
+    at[sent] = at[sent] or i
+    if sent == "IRE.Rift.Request" then requests = requests + 1 end
+  end
+  eq(requests, 1, (relogin and "a later login" or "the first login") .. " asks for the rift's contents once")
+  local supports, request, blank = at['Core.Supports.Add ["IRE.Rift 1"] '], at["IRE.Rift.Request"], at["\n"]
+  check("after asking for the module, and before the blank line that makes the game answer",
+    supports ~= nil and request ~= nil and blank ~= nil and supports < request and request < blank,
+    table.concat(out, " | "))
+end
+
+check("svof listens for the rift's GMCP events",
+  readfile("src/scripts/svo (core)/Event handlers/scripts.json"):find('"gmcp.IRE.Rift"', 1, true) ~= nil)
+
+do
+  local g = quitter(new_custom())
+  local svo = g.svo
+  local shown
+  svo.riftlabel = { hidden = false }
+  g.w.env.echo = function(window, text) if window == "svo.riftlabel" then shown = text end end
+  with_log10(g)
+  for _, herb in ipairs(svo.rift.allherbs) do svo.rift.riftcontents[herb] = 7 end
+  svo.rift.invcontents.kelp, svo.rift.invcontents.irid = 3, 2
+  answer(g)
+  eq(svo.rift.riftcontents.irid, 1812, "irid's count is the one the game calls moss, not lumic moss's")
+  local listed = { antimony = 12, hawthorn = 874, irid = 1812, kelp = 0, kola = 670, myrrh = 1689, sileris = 332 }
+  local wrong = {}
+  for _, herb in ipairs(svo.rift.allherbs) do
+    if svo.rift.riftcontents[herb] ~= (listed[herb] or 0) then wrong[#wrong + 1] = herb end
+  end
+  eq(table.concat(wrong, " "), "", "the counts in the rift are the game's, and a herb it doesn't list has none")
+  eq(svo.rift.invcontents.kelp .. " " .. svo.rift.invcontents.irid, "3 2", "the counts in hand don't change")
+  check("svo.myrift and svo.me see the answer",
+    svo.myrift == svo.rift.riftcontents and svo.me.riftcontents == svo.rift.riftcontents and svo.myrift.irid == 1812)
+  check("the herbstat window shows it",
+    shown ~= nil and shown:find(">irid</font>[^<]-2<font[^>]*>/</font>1812 ") ~= nil, shown)
+
+  svo.rift.riftcontents.kelp = 5
+  shown = nil
+  g.w.env.gmcp.IRE.Rift.Change = { name = "kelp", desc = "kelp", amount = "9" }
+  local ok, err = pcall(svo.gevents, "gmcp.IRE.Rift", "gmcp.IRE.Rift.Change")
+  check("a change to the rift raises nothing", ok, err)
+  eq(kelp(g) .. " " .. tostring(shown), "3 5 nil", "and changes nothing")
+end
+
+-- applying sileris or quicksilver
+do
+  local g = quitter(new_custom())
+  local svo = g.svo
+  -- what the lines' triggers run
+  local function apply(f, line)
+    g.w.env.line = line
+    svo.defs[f]()
+  end
+  for _, case in ipairs({
+    { "sileris_start", "You apply a quicksilver droplet to yourself.", "quicksilver", "sileris" },
+    { "sileris_start", "You apply a sileris berry to yourself.", "sileris", "quicksilver" },
+    { "sileris_slickness", "You are too slick for the quicksilver to take hold, and it is wasted.", "quicksilver", "sileris" },
+    { "sileris_slickness", "You are too slick for the berry juice to take hold, and it is wasted.", "sileris", "quicksilver" },
+  }) do
+    local f, line, used, other = case[1], case[2], case[3], case[4]
+    -- applying it with held of it and 3 of the other in hand, what is left of each
+    local function left(held)
+      svo.rift.invcontents[used], svo.rift.invcontents[other] = held, 3
+      apply(f, line)
+      return svo.rift.invcontents[used] .. " " .. svo.rift.invcontents[other]
+    end
+    svo.conf.arena = false
+    eq(left(3), "2 3", line .. " takes one off that herb's count in hand")
+    eq(left(0), "0 3", line .. " takes the count no lower than 0")
+    svo.conf.arena = true
+    eq(left(3), "3 3", line .. " takes nothing off in the arena")
+  end
+
+  svo.conf.arena = false
+  svo.rift.invcontents.quicksilver, svo.rift.invcontents.sileris = 3, 3
+  apply("sileris_finished", "The quicksilver hardens into a supple metallic shell.")
+  apply("sileris_finished", "The sileris berry juice hardens into a supple purple shell.")
+  eq(svo.rift.invcontents.quicksilver .. " " .. svo.rift.invcontents.sileris, "3 3",
+    "the lines saying they hardened take nothing more off")
+
+  local shown
+  svo.riftlabel = { hidden = false }
+  g.w.env.echo = function(window, text) if window == "svo.riftlabel" then shown = text end end
+  with_log10(g)
+  svo.rift.invcontents.sileris, svo.rift.riftcontents.sileris = 3, 10
+  apply("sileris_start", "You apply a sileris berry to yourself.")
+  check("the herbstat window shows the one gone",
+    shown ~= nil and shown:find(">sileris</font>[^<]-2<font[^>]*>/</font>10 ") ~= nil, shown)
+
+  svo.rift.precache.kelp, svo.rift.precache.quicksilver = 0, 1
+  svo.rift.invcontents.quicksilver, svo.rift.riftcontents.quicksilver = 1, 10
+  svo.rift.checkprecache()
+  eq(svo.rift.doprecache, false, "this test's premise: the quicksilver to pre-cache is in hand")
+  apply("sileris_start", "You apply a quicksilver droplet to yourself.")
+  eq(svo.rift.doprecache, true, "applying it makes svof want another")
+end
+
+do
+  -- a class change runs the loader again
+  local g = quitter(new_custom())
+  local svo = g.svo
+  -- no time passes after it, so nothing serverside queued goes out
+  svo.classchange("Druid")
+  eq(svo.me.class, "Druid", "this test's premise: the class changed")
+  eq(#disconnecthandlers(g), 1, "a class change leaves one handler for the end of the connection")
+  check("which stays after it has run", disconnecthandlers(g)[1] and not disconnecthandlers(g)[1].oneshot)
+  svo.rift.invcontents.kelp, svo.rift.riftcontents.kelp = 3, 10
+  disconnect(g)
+  eq(svo.rift.invcontents.kelp .. " " .. svo.rift.riftcontents.kelp, "0 10", "which works on the counts in use")
+  svo.rift.invcontents.kelp = 2
+  disconnect(g)
+  eq(svo.rift.invcontents.kelp .. " " .. svo.rift.riftcontents.kelp, "0 10", "and works again the next time")
+  check("as svo.myinv and svo.myrift see them",
+    svo.myinv == svo.rift.invcontents and svo.myrift == svo.rift.riftcontents)
+  check("and svo.me, whose counts INFO RIFT clears",
+    svo.me.invcontents == svo.rift.invcontents and svo.me.riftcontents == svo.rift.riftcontents)
+end
+
+do
+  local g = quitter(new_custom())
+  local svo = g.svo
+  svo.conf.paused = false
+  check("this test's premise: the pre-cache wants herbs", svo.rift.doprecache)
+  disconnect(g)
+  eq(g.sent(), "\n\n", "the end of the connection sends nothing, unpaused with herbs wanted")
+  svo.make_gnomes_work()
+  check("this test's premise: a herb can be taken out", g.sent():find("outr", 1, true) ~= nil)
+end
+
+do
+  -- the herbstat window
+  local g = quitter(new_custom())
+  g.svo.riftlabel = { hidden = false }
+  holding(g, 3, 100)
+  local shown
+  g.w.env.echo = function(window, text) if window == "svo.riftlabel" then shown = text end end
+  with_log10(g)
+  disconnect(g)
+  check("the herbstat window shows the new counts",
+    shown ~= nil and shown:find(">kelp</font>[^<]-0<font[^>]*>/</font>100 ") ~= nil, shown)
+  holding(g, 2, 80)
+  g.svo.classchange("Druid")
+  eq(g.svo.me.class, "Druid", "this test's premise: the class changed with the herbstat window open")
+  check("after a class change, the herbstat window shows the herbs still in hand",
+    shown ~= nil and shown:find(">kelp</font>[^<]-2<font[^>]*>/</font>80 ") ~= nil, shown)
+end
+
+-- a svof that starts from the rift files in files, by path, and saves them
+-- there through its own svo.tablesave
+local function with_files(files)
+  -- with g.unwritable, the rift files can't be written
+  local g = {}
+  -- run ahead of svof's first script, as systemstart loads the files
+  package.loaded.quit_files = function(env)
+    -- as in Mudlet before the game has sent anything over GMCP
+    env.gmcp = {}
+    local open = env.io.open
+    env.lfs.attributes = function(path) return files[path] and { mode = "file" } or nil end
+    env.table.load = function(path, into)
+      for k, v in pairs(files[path]) do into[k] = env.svo.deepcopy(v) end
+    end
+    env.table.pickle = function(t, file) files[file.path] = env.svo.deepcopy(t) end
+    env.io.open = function(path, mode)
+      if mode == "w" and path:find("/rift+inv/", 1, true) then
+        if g.unwritable then return nil, "no space" end
+        return { path = path, write = function() end, close = function() end }
+      end
+      return open(path, mode)
+    end
+  end
+  local w = world.new({ class = "Magi", patch = function(name, src)
+    if name ~= "svo (core)/Create_Svof_namespace.lua" then return end
+    return "package.loaded.quit_files(_G)\n" .. src
+  end })
+  -- the prompt's handler for the name uses 5.1's loadstring
+  w.env.loadstring = w.env.loadstring or w.env.load
+  g.w, g.svo = w, w.svo
+  return g
+end
+
+-- Mudlet closing raises sysExitEvent, which saves, and no sysDisconnectionEvent
+for _, how in ipairs({ "in the countdown after qq", "while connected" }) do
+  local files = {}
+  local g = with_files(files)
+  holding(g, 3, 100)
+  if how ~= "while connected" then typed(g, "qq") end
+  g.svo.savesettings()
+  check(how .. ": this test's premise: the herbs are saved as held",
+    files["./svo/rift+inv/inv"] ~= nil and files["./svo/rift+inv/inv"].kelp == 3)
+  local nextstart = with_files(files)
+  eq(kelp(nextstart), "0 100", how .. ": the next start takes the hands as empty")
+
+  files["./svo/rift+inv/inv"] = nil
+  eq(kelp(with_files(files)), "0 100", how .. ": with no inv file, none is held")
+  files["./svo/rift+inv/rift"] = nil
+  eq(kelp(with_files(files)), "0 0", how .. ": with neither file, there are none")
+end
+
+do
+  local files = {}
+  local g = with_files(files)
+  local svo = g.svo
+  g.w.env.gmcp.Char = { Name = { name = "Someone", fullname = "Someone" } }
+  holding(g, 3, 100)
+  svo.classchange("Druid")
+  eq(svo.me.class, "Druid", "this test's premise: the class changed")
+  eq(kelp(g), "3 100", "a class change while logged in leaves the herbs in hand")
+  local asked = 0
+  g.w.env.sendGMCP = function(what) if what == "IRE.Rift.Request" then asked = asked + 1 end end
+  svo.signals.enablegmcp:emit()
+  eq(asked, 1, "a login after a class change asks for the rift's contents")
+  answer(g)
+  eq(kelp(g) .. " " .. svo.myrift.kola, "3 0 670", "and svof reads the answer")
+  eq(svo.rift.keptcounts, nil, "and keeps no counts aside once svof has started again")
+  -- other counts each time, so that keeping an earlier change's doesn't pass
+  holding(g, 2, 90)
+  svo.classchange("Magi")
+  eq(svo.me.class, "Magi", "this test's premise: the class changed again")
+  eq(kelp(g), "2 90", "and so does a second one")
+  holding(g, 1, 80)
+  g.w.env.gmcp.Char = nil
+  svo.classchange("Druid")
+  eq(svo.me.class, "Druid", "this test's premise: the class changed with no character name from GMCP")
+  eq(kelp(g), "1 80", "and so does one with no character name from GMCP")
+  holding(g, 5, 70)
+  -- as if a class change had stopped before svof started again
+  svo.rift.keptcounts = { invcontents = { kelp = 5 } }
+  disconnect(g)
+  eq(kelp(g), "0 70", "the end of the connection then empties the hands")
+  eq(svo.rift.keptcounts, nil, "and drops the counts a class change left aside")
+  svo.savesettings()
+  eq(kelp(with_files(files)), "0 70", "and the next start has the same")
+end
+
+do
+  local files = {}
+  local g = with_files(files)
+  local svo = g.svo
+  holding(g, 3, 100)
+  svo.savesettings()
+  holding(g, 0, 90)
+  g.unwritable = true
+  svo.classchange("Druid")
+  eq(svo.me.class, "Druid", "this test's premise: the class changed with the rift files unwritable")
+  check("this test's premise: the saved inv file still says 3", files["./svo/rift+inv/inv"].kelp == 3)
+  eq(kelp(g), "0 90", "a class change keeps the herb counts when the rift files can't be written")
+end
+
+do
+  local g = quitter(new_custom())
+  local svo = g.svo
+  -- a name that allherbs lists twice keeps the later count
+  local held, stored = {}, {}
+  for i, herb in ipairs(svo.rift.allherbs) do
+    held[herb], stored[herb] = i, 100 + i
+    svo.rift.invcontents[herb], svo.rift.riftcontents[herb] = i, 100 + i
+  end
+  svo.classchange("Druid")
+  eq(svo.me.class, "Druid", "this test's premise: the class changed with every herb counted")
+  local wrong = {}
+  for herb in pairs(held) do
+    if svo.myinv[herb] ~= held[herb] or svo.myrift[herb] ~= stored[herb] then wrong[#wrong + 1] = herb end
+  end
+  table.sort(wrong)
+  eq(table.concat(wrong, " "), "", "a class change keeps the count of every herb and mineral, in hand and in the rift")
+end
+
+do
+  -- unpaused with the herbs the pre-cache wants in hand, a class change takes none out
+  local g = with_files({})
+  local svo = g.svo
+  g.w.env.gmcp.Char = { Name = { name = "Someone", fullname = "Someone" } }
+  svo.sys.canoutr, svo.conf.paused = true, false
+  for _, amounts in pairs(svo.rift.precachedata) do
+    for name in pairs(amounts) do amounts[name] = 0 end
+    amounts.kelp = 2
+  end
+  svo.defs.switch("basic", false, true)
+  holding(g, 2, 100)
+  local mark = #g.w.sent
+  local function sent()
+    g.w.advance(5)
+    return table.concat(g.w.sent, " | ", mark + 1)
+  end
+  svo.classchange("Druid")
+  eq(svo.me.class, "Druid", "this test's premise: the class changed unpaused")
+  eq(svo.rift.doprecache, false, "a class change with the pre-cache's herbs in hand wants none")
+  local out = sent()
+  check("and takes none out", not out:find("outr", 1, true), out)
+  holding(g, 0, 100)
+  svo.rift.checkprecache()
+  svo.make_gnomes_work()
+  check("this test's premise: the pre-cache still works after it", sent():find("outr", 1, true) ~= nil)
+end
+
+do
+  -- eating for a defence while svof is still starting counts the herbs in hand
+  local files = {}
+  local g = with_files(files)
+  local svo = g.svo
+  -- the keepup lists too have to come back after the class change
+  svo.tablesave = function(path, t) files[path] = svo.deepcopy(t) return true end
+  g.w.env.gmcp.Char = { Name = { name = "Someone", fullname = "Someone" } }
+  svo.conf.serverside = false
+  svo.signals["svo config changed"]:emit("serverside")
+  svo.sys.enabledgmcp, svo.sys.canoutr = true, true
+  for _, amounts in pairs(svo.rift.precachedata) do
+    for name in pairs(amounts) do amounts[name] = 0 end
+    amounts.kola = 2
+  end
+  svo.defs.switch("basic", false, true)
+  svo.defkeepup.basic.kola, svo.serverignore.kola = true, true
+  svo.rift.invcontents.kola, svo.rift.riftcontents.kola = 2, 50
+  svo.conf.paused = false
+  g.w.advance(5)
+  local mark = #g.w.sent
+  svo.classchange("Druid")
+  g.w.advance(0)
+  local out = table.concat(g.w.sent, " | ", mark + 1)
+  check("a class change that eats a herb for a defence replaces that one herb",
+    out:find("eat kola", 1, true) and out:find("outr 1 kola", 1, true), out)
+end
+
+-- installing svof while logged in: the old package's uninstall saves and
+-- clears svo.systemloaded, and the new one starts svof again
+local UNINSTALL = "src/scripts/svo (core)/Load & init/svo.uninstall_all_modules.lua"
+for _, case in ipairs({ { "installing while logged in" },
+  { "installing after a class change", classchange = true } }) do
+  local how = case[1]
+  local g = with_files({})
+  local svo = g.svo
+  g.w.run(readfile(UNINSTALL), "uninstall")
+  g.w.env.gmcp.Char = { Name = { name = "Someone", fullname = "Someone" } }
+  holding(g, 3, 100)
+  if case.classchange then
+    svo.classchange("Druid")
+    eq(svo.me.class, "Druid", how .. ": this test's premise: the class changed")
+    eq(kelp(g), "3 100", how .. ": this test's premise: the class change keeps the herbs in hand")
+  end
+  svo.uninstall_all_modules("sysUninstallPackage", "svof")
+  check(how .. ": this test's premise: the uninstall stopped svof", not svo.systemloaded)
+  g.w.env.svo_init_system()
+  check(how .. ": this test's premise: svof started again", svo.systemloaded)
+  eq(kelp(g), "0 100", how .. ": the hands are taken as empty")
 end
 
 if #failures == 0 then

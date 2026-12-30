@@ -919,9 +919,15 @@ function svo.cnrl.processusercommand(what, now)
 
   if not svo.innews and (what == 'qq' or what == 'quit') then
     svo.QQ()
-    svo.echof("Going into empty defs mode so pre-cache doesn't take anything out, and stuffing away all riftables...")
-    defs.switch('empty')
-    svo.inra()
+    -- a quit can be cancelled, and going to empty takes defences off the
+    -- game's list, so custom mode stays. The rest still go to empty, for the
+    -- defences players set there
+    if sk.customserverprios() then
+      svo.echof("You stay in %s defence mode.", defs.mode)
+    else
+      svo.echof("Going into empty defs mode.")
+      defs.switch('empty')
+    end
   elseif not svo.innews and (what == 'ir' or what == "info rift") then
     me.parsingrift = 'all'
   elseif not svo.innews and (what == "ir herb" or what == "ir plant") then -- missing info rift variants

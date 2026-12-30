@@ -361,6 +361,23 @@ do -- filling the second pipe
   eq(table.concat(w.sent, "; "), "put skullcap in 102", "without emptying it")
 end
 
+do -- which of the herb and the mineral a pipe is filled with, with both in the rift
+  local w = world.new()
+  local svo = w.svo
+  set_pipe(svo, 'skullcap', { id = 101, id2 = 0, puffs = 0 })
+  svo.rift.riftcontents.skullcap, svo.rift.riftcontents.malachite = 100, 100
+  svo.me.curelist.skullcap = 'skullcap'
+  for method, want in pairs({ conconly = 'skullcap', preferconc = 'skullcap', prefercustom = 'skullcap',
+      prefertrans = 'malachite', transonly = 'malachite' }) do
+    svo.conf.curemethod = method
+    for _, fill in ipairs({ 'asyncfill', 'syncfill' }) do
+      w.sent = {}
+      svo.sk[fill]('skullcap', 101)
+      eq(w.sent[1], "outr " .. want, method .. " takes out the " .. want .. " in " .. fill)
+    end
+  end
+end
+
 print(string.format("%d checks, %d failures", checks, #failures))
 for _, f in ipairs(failures) do print("FAIL " .. f) end
 if #failures > 0 then os.exit(1) end

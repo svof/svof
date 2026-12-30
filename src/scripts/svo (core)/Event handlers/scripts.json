@@ -33,7 +33,8 @@
       "gmcp.Char",
       "gmcp.Room",
       "gmcp.Char.Status",
-      "gmcp.IRE.Time"
+      "gmcp.IRE.Time",
+      "gmcp.IRE.Rift"
     ]
   },
   {
