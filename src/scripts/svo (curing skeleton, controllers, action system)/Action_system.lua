@@ -365,7 +365,7 @@ svo.cancel_sent_actions = function (keep)
     local balance = v.p.balance
     if balance ~= 'waitingfor' and balance ~= 'aff' and balance ~= 'gone' and balance ~= 'happened'
       and v.p.name ~= keep and not lifevision.l[v.p.name] then
-      failed[#failed+1] = svo.dict[v.p.action_name][balance]
+      failed[#failed+1] = v.p
     end
   end
   for _, act in ipairs(failed) do svo.killaction(act) end

@@ -999,7 +999,7 @@ function svo.reset.general()
 	
 	local to_kill = {}
   for _,v in svo.actions:iter() do
-  	to_kill[#to_kill+1] = svo.dict[v.p.action_name][v.p.balance]
+  	to_kill[#to_kill+1] = v.p
   end
 
   local killaction = svo.killaction

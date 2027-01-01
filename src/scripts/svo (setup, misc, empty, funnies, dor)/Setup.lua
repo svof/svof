@@ -2117,7 +2117,9 @@ sk.checkaeony = function()
         v.p.name ~= 'aeon_smoke' and v.p.name ~= 'checkslows_misc' and v.p.name ~= 'touchtree_misc' then
       -- don't kill aeon_smoke: if we do, we double-smoke. instead, since smoke is started before sync is set:
       -- add a customwait delay. Don't kill tree touching either, could help for asthma
-        to_kill[#to_kill+1] = svo.dict[v.p.action_name][v.p.balance]
+      -- v.p, not its svo.dict entry: on a class change this runs with the new class's dictionary,
+      -- which may not have the action: the old class's, or a custom defence before systemstart
+        to_kill[#to_kill+1] = v.p
       end
     end
 

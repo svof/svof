@@ -543,6 +543,10 @@ jobs:
       # of the curingsets.
       - name: test class change curingsets
         run: lua tools/test_classchange_curingsets.lua
+      # A class change with an action only the old class has in flight, in
+      # and out of slow curing, leaves svof running. Runs the real loaders.
+      - name: test class change with actions in flight
+        run: lua tools/test_classchange_inflight.lua
       - name: test curing priority limit
         run: lua tools/test_prio_spam_limit.lua
 
