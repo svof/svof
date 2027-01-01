@@ -103,9 +103,15 @@ local function filled_pipe(pipe, id, contents)
   return pipe.puffs2 < pipe.puffs and 2 or 1
 end
 
+-- what the game's fill line put in the pipe, as svof names it, or nil
+function svo.pipe_fill_contents()
+  local contents = type(line) == 'string' and line:match("^You fill your pipe with (.-)%.$")
+  return fill_contents[contents]
+end
+
 function svo.pipe_refilled(herb)
   local pipe = pipes[herb]
-  local contents = type(line) == 'string' and fill_contents[line:match("^You fill your pipe with (.-)%.$") or ""] or herb
+  local contents = svo.pipe_fill_contents() or herb
   local which = filled_pipe(pipe, server_filling, contents)
   server_filling = nil
   if which == 2 then

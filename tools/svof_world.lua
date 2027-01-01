@@ -413,11 +413,13 @@ function world.new(opts)
       return true
     end,
     -- kept in w.handlers, so a test can raise one; a killed one is marked
-    registerAnonymousEventHandler = function(name, f)
-      w.handlers[#w.handlers + 1] = { name = name, f = f }
+    registerAnonymousEventHandler = function(name, f, oneshot)
+      w.handlers[#w.handlers + 1] = { name = name, f = f, oneshot = oneshot }
       return #w.handlers
     end,
+    -- Mudlet raises on an id that isn't a number
     killAnonymousEventHandler = function(id)
+      if type(id) ~= "number" then error("killAnonymousEventHandler: id as number expected, got " .. type(id), 2) end
       if not w.handlers[id] then return false end
       w.handlers[id].killed = true
       return true

@@ -758,6 +758,12 @@ local function def_defaults(name, entry)
   end
 end
 
+-- Takes one off the count in hand of what went in a pipe. contents is nil when
+-- the pipe was full already, as nothing went in
+local function take_from_hand(contents)
+  if contents then rift.invcontents[contents] = math.max(rift.invcontents[contents] - 1, 0) end
+end
+
 --[[ dict is to NEVER be iterated over fully by prompt checks; so isadvisable functions can
       typically expect not to check for the common things because pre-
       filtering is done.
@@ -3912,18 +3918,15 @@ if not next(svo.dict) then
           return ((svo.dict.fillskullcap.physical.mainpipeout() or svo.dict.fillskullcap.physical.secondarypipeout()) and not svo.doingaction('fillskullcap') and not svo.doingaction('fillelm') and not svo.doingaction('fillvalerian') and not svo.will_take_balance() and not (affs.crippledleftarm or affs.mangledleftarm or affs.mutilatedleftarm or affs.crippledrightarm or affs.mangledrightarm or affs.mutilatedrightarm or affs.paralysis or affs.transfixed) and not conf.serverside) or false
         end,
   
-        oncompleted = function()
+        oncompleted = function(contents)
           if svo.dict.fillskullcap.fillingid == pipes.skullcap.id then
             pipes.skullcap.puffs = pipes.skullcap.maxpuffs or 10
             pipes.skullcap.lit = false
-            rift.invcontents.skullcap = rift.invcontents.skullcap - 1
-            if rift.invcontents.skullcap < 0 then rift.invcontents.skullcap = 0 end
           else
             pipes.skullcap.puffs2 = pipes.skullcap.maxpuffs2 or 10
             pipes.skullcap.lit2 = false
-            rift.invcontents.skullcap = rift.invcontents.skullcap - 1
-            if rift.invcontents.skullcap < 0 then rift.invcontents.skullcap = 0 end
           end
+          take_from_hand(contents)
         end,
   
         onstart = function()
@@ -3956,18 +3959,15 @@ if not next(svo.dict) then
           return ((svo.dict.fillelm.physical.mainpipeout() or svo.dict.fillelm.physical.secondarypipeout()) and not svo.doingaction('fillskullcap') and not svo.doingaction('fillelm') and not svo.doingaction('fillvalerian') and not svo.will_take_balance()  and not (affs.crippledleftarm or affs.mangledleftarm or affs.mutilatedleftarm or affs.crippledrightarm or affs.mangledrightarm or affs.mutilatedrightarm or affs.paralysis or affs.transfixed) and not conf.serverside) or false
         end,
   
-        oncompleted = function()
+        oncompleted = function(contents)
           if svo.dict.fillelm.fillingid == pipes.elm.id then
             pipes.elm.puffs = pipes.elm.maxpuffs or 10
             pipes.elm.lit = false
-            rift.invcontents.elm = rift.invcontents.elm - 1
-            if rift.invcontents.elm < 0 then rift.invcontents.elm = 0 end
           else
             pipes.elm.puffs2 = pipes.elm.maxpuffs2 or 10
             pipes.elm.lit2 = false
-            rift.invcontents.elm = rift.invcontents.elm - 1
-            if rift.invcontents.elm < 0 then rift.invcontents.elm = 0 end
           end
+          take_from_hand(contents)
         end,
   
         onstart = function()
@@ -4008,18 +4008,15 @@ if not next(svo.dict) then
           end
         end,
   
-        oncompleted = function()
+        oncompleted = function(contents)
           if svo.dict.fillvalerian.fillingid == pipes.valerian.id then
             pipes.valerian.puffs = pipes.valerian.maxpuffs or 10
             pipes.valerian.lit = false
-            rift.invcontents.valerian = rift.invcontents.valerian - 1
-            if rift.invcontents.valerian < 0 then rift.invcontents.valerian = 0 end
           else
             pipes.valerian.puffs2 = pipes.valerian.maxpuffs2 or 10
             pipes.valerian.lit2 = false
-            rift.invcontents.valerian = rift.invcontents.valerian - 1
-            if rift.invcontents.valerian < 0 then rift.invcontents.valerian = 0 end
           end
+          take_from_hand(contents)
         end,
   
         onstart = function()

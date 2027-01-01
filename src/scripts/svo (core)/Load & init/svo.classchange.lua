@@ -35,6 +35,8 @@ function svo.classchange(override)
 		-- it's a bug in the game that serverside still tries to put up defences you can't
     svo.sk.resetserversideprios()
 		svo.dict = {}
+    -- you still hold your herbs, which starting svof again would forget
+    svo.rift.keptcounts = svo.deepcopy({ invcontents = svo.rift.invcontents, riftcontents = svo.rift.riftcontents })
     svo.systemloaded = false; svo_init_system()
     svo.sk.resyncserversideprios()
     for defname,v in pairs(temp_defs) do

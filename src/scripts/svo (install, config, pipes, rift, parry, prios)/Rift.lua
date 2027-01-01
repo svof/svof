@@ -686,8 +686,8 @@ function sk.syncfill(what, where)
         or not (rift.riftcontents[what] > 0)) or
 
     (conf.curemethod == 'prefertrans' and
-      (rift.invcontents[smoke_herb_conversions[what]] > 0)
-        or (not (rift.invcontents[what] > 0) and (rift.riftcontents[smoke_herb_conversions[what]] > 0))) or
+      (rift.invcontents[smoke_herb_conversions[what]] > 0
+        or (not (rift.invcontents[what] > 0) and (rift.riftcontents[smoke_herb_conversions[what]] > 0)))) or
 
     -- prefercustom, and we either prefer alchy and have it, or prefer conc and don't have it
     (conf.curemethod == 'prefercustom' and (
@@ -964,8 +964,11 @@ svo.signals.systemstart:add_post_emit(function ()
     table.load(getMudletHomeDir() .. "/svo/rift+inv/inv", rift.invcontents)
   end
 
-  -- reset, because we can't have herbs in inv at login
+  -- reset, because we can't have herbs in inv at login. svo.classchange starts
+  -- svof while you still hold them, and leaves both counts in keptcounts
   rift.resetinvcontents()
+  svo.update(rift, rift.keptcounts or {})
+  rift.keptcounts = nil
 
   for mode, _ in pairs(svo.defdefup) do
     rift.precachedata[mode] = {}
@@ -998,9 +1001,38 @@ svo.signals.systemstart:add_post_emit(function ()
 end, 'post emit rift handling')
 end
 
+-- the game puts every herb back in the rift when the connection ends. svof asks
+-- how many there are at the next login
+local function connectionended()
+  rift.resetinvcontents()
+  -- left over if a class change stopped before this loader ran
+  rift.keptcounts = nil
+  rift.update_riftlabel()
+end
+
+-- svo.classchange sets svo.systemloaded to false to run this loader again, so
+-- the usual `if not svo.systemloaded` guard wouldn't stop a second handler:
+-- the last one is taken off instead
+if rift.disconnecthandler then killAnonymousEventHandler(rift.disconnecthandler) end
+rift.disconnecthandler = registerAnonymousEventHandler("sysDisconnectionEvent", connectionended)
+
 svo.signals.enablegmcp:connect(function()
   sendGMCP([[Core.Supports.Add ["IRE.Rift 1"] ]])
+  sendGMCP("IRE.Rift.Request")
 end, 'enable gmcp rift tracking')
+
+-- the game's own count of what is in the rift. It calls irid moss, and a herb
+-- that it doesn't list isn't there
+svo.signals.gmcpireriftlist:connect(function()
+  local amounts = {}
+  for _, item in ipairs(gmcp.IRE.Rift.List) do amounts[item.name] = tonumber(item.amount) end
+  amounts.irid = amounts.irid or amounts.moss
+  for _, herb in ipairs(rift.allherbs) do
+    rift.riftcontents[herb] = amounts[herb] or 0
+  end
+  rift.update_riftlabel()
+  rift.checkprecache()
+end, 'update rift contents')
 
 svo.signals.saveconfig:connect(function ()
   svo.tablesave(getMudletHomeDir() .. "/svo/rift+inv/rift", rift.riftcontents)

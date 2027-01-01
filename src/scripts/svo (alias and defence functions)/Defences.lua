@@ -2933,6 +2933,9 @@ function defs.switch(which, echoback, nodefup)
   end
 
   rift.precache = rift.precachedata[defs.mode] or {}
+  -- with serverside on the game does the eating, so no herb or inventory line
+  -- may come to check the new mode's amounts
+  rift.checkprecache()
   if not nodefup then sys.deffing = true end
   sk.fix_affs_and_defs()
   startStopWatch(defences.defup_timer)
@@ -2962,6 +2965,7 @@ function defs.quietswitch(which, echoback)
   end
 
   rift.precache = rift.precachedata[defs.mode] or {}
+  rift.checkprecache()
   sk.fix_affs_and_defs()
 end
 

@@ -129,7 +129,16 @@ if svo.haveskillset('devotion') then
 end
 end
 
+-- the one applied is gone, whether it hardens or is wasted
+local function sileris_used()
+  local used = line:find('quicksilver', 1, true) and 'quicksilver' or 'sileris'
+  if not conf.arena then rift.invcontents[used] = math.max(rift.invcontents[used] - 1, 0) end
+  rift.update_riftlabel()
+  rift.checkprecache()
+end
+
 function svo.defs.sileris_start()
+  sileris_used()
   svo.checkaction(svo.dict.sileris.misc)
   if actions.sileris_misc then
     lifevision.add(actions.sileris_misc.p)
@@ -144,6 +153,7 @@ function svo.defs.sileris_finished()
 end
 
 function svo.defs.sileris_slickness()
+  sileris_used()
   svo.checkaction(svo.dict.sileris.misc)
   if actions.sileris_misc then
     if svo.dict.sileris.applying == 'quicksilver' and not line:find('quicksilver', 1, true) then
@@ -2079,7 +2089,7 @@ end
 function svo.valid.fillskullcap()
   svo.checkaction(svo.dict.fillskullcap.physical)
   if actions.fillskullcap_physical then
-    lifevision.add(actions.fillskullcap_physical.p)
+    lifevision.add(actions.fillskullcap_physical.p, nil, svo.pipe_fill_contents())
   elseif conf.serverside then
     -- the server's own refill
     svo.pipe_refilled('skullcap')
@@ -2089,7 +2099,7 @@ end
 function svo.valid.fillelm()
   svo.checkaction(svo.dict.fillelm.physical)
   if actions.fillelm_physical then
-    lifevision.add(actions.fillelm_physical.p)
+    lifevision.add(actions.fillelm_physical.p, nil, svo.pipe_fill_contents())
   elseif conf.serverside then
     -- the server's own refill
     svo.pipe_refilled('elm')
@@ -2099,19 +2109,25 @@ end
 function svo.valid.fillvalerian()
   svo.checkaction(svo.dict.fillvalerian.physical)
   if actions.fillvalerian_physical then
-    lifevision.add(actions.fillvalerian_physical.p)
+    lifevision.add(actions.fillvalerian_physical.p, nil, svo.pipe_fill_contents())
   elseif conf.serverside then
     -- the server's own refill
     svo.pipe_refilled('valerian')
   end
 end
 
+-- The line doesn't say which pipe. If a fill already has a claim in this
+-- paragraph, the line is for its repeat or for another fill, and a second claim
+-- would lose what went in. Otherwise it's for the fill that svof sent first
 function svo.valid.alreadyfull()
-  local result = svo.checkany(svo.dict.fillskullcap.physical, svo.dict.fillelm.physical, svo.dict.fillvalerian.physical)
-
-  if not result then return end
-
-  lifevision.add(actions[result.name].p)
+  local full
+  for name, action in actions:iter() do
+    if name == 'fillelm_physical' or name == 'fillvalerian_physical' or name == 'fillskullcap_physical' then
+      if lifevision.l[name] then return end
+      full = full or action
+    end
+  end
+  if full then lifevision.add(full.p) end
 end
 
 function svo.valid.litpipe(gag2)
@@ -2475,10 +2491,14 @@ function svo.valid.removed_from_rift()
 end
 signals.removed_from_rift:connect(valid.removed_from_rift, 'validate rift getting emptier')
 
-function svo.valid.no_refill_herb()
+-- what: the name in the game's "You hold no" line, which comes for anything
+-- that isn't held, a vial too. Up to three fills are in flight at once, and
+-- only the one that sent that name failed
+function svo.valid.no_refill_herb(what)
   for _, herb in ipairs{'elm', 'valerian', 'skullcap'} do
-    if actions['fill'..herb..'_physical'] then
-      rift.invcontents[pipes[herb].filledwith] = 0
+    local name = 'fill'..herb..'_physical'
+    if actions[name] and what == sys.last_used[name] then
+      rift.invcontents[what] = 0
       svo.killaction(svo.dict['fill'..herb].physical)
     end
   end
