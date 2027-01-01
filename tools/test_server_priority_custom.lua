@@ -5939,10 +5939,122 @@ do
   eq(svo.rift.doprecache, false, "a class change with the pre-cache's herbs in hand wants none")
   local out = sent()
   check("and takes none out", not out:find("outr", 1, true), out)
+  mark = #g.w.sent
+  answer(g, { { name = "kelp", desc = "kelp", amount = "100" } })
+  svo.make_gnomes_work()
+  out = sent()
+  check("nor wants any once the rift's contents arrive", not svo.rift.doprecache)
+  check("or takes any out then", not out:find("outr", 1, true), out)
   holding(g, 0, 100)
   svo.rift.checkprecache()
   svo.make_gnomes_work()
   check("this test's premise: the pre-cache still works after it", sent():find("outr", 1, true) ~= nil)
+end
+
+-- ===== the pre-cache at a mode change and when the rift's contents arrive =====
+
+-- svof in basic mode, unpaused, that can take herbs out, with none in hand, 100
+-- elm and kelp in the rift, and 2 elm to pre-cache in combat mode alone. In
+-- custom mode unless another game is given
+local function elm_in_combat(g)
+  g = g or new_custom()
+  local svo = g.svo
+  svo.sys.enabledgmcp, svo.sys.canoutr, svo.conf.paused = true, true, false
+  for _, amounts in pairs(svo.rift.precachedata) do
+    for name in pairs(amounts) do amounts[name] = 0 end
+  end
+  svo.rift.precachedata.combat.elm = 2
+  for _, herb in ipairs({ "elm", "kelp" }) do
+    svo.rift.invcontents[herb], svo.rift.riftcontents[herb] = 0, 100
+  end
+  svo.defs.switch("basic")
+  svo.make_gnomes_work()
+  g.sent()
+  check("this test's premise: basic mode wants no herbs", not svo.rift.doprecache)
+  return g
+end
+
+do
+  -- after a login with the connection dropped and Mudlet left open, where the
+  -- rift had none until the game counted the herbs that were in hand
+  local g = elm_in_combat()
+  local svo = g.svo
+  svo.rift.precachedata.basic.kelp = 2
+  svo.rift.invcontents.kelp, svo.rift.riftcontents.kelp = 2, 0
+  -- with 100 elm in the rift, combat's amounts would want some
+  svo.defs.mode = "combat"
+  disconnect(g)
+  login(g)
+  eq(svo.defs.mode, "basic", "this test's premise: the login goes to basic mode")
+  check("this test's premise: nothing to take out before the rift's contents arrive",
+    not svo.rift.doprecache and not g.sent():find("outr", 1, true))
+  answer(g, { { name = "kelp", desc = "kelp", amount = "2" } })
+  eq(svo.rift.doprecache, true, "the rift's contents arriving make the pre-cache want herbs")
+  svo.make_gnomes_work()
+  local sent = g.sent()
+  check("and they are taken out", sent:find("outr 2 kelp", 1, true) ~= nil, sent)
+end
+
+for _, case in ipairs({ { "custom mode", "custom", true }, { "auto mode", "auto", true },
+  { "serverside off", "auto", false } }) do
+  local g = case[2] == "custom" and new_custom() or new_game()
+  g.svo.conf.serverside = case[3]
+  elm_in_combat(g)
+  g.svo.defs.switch("combat")
+  local sent = g.sent()
+  check(case[1] .. ": switching to a mode with herbs to pre-cache takes them out",
+    sent:find("outr 2 elm", 1, true) ~= nil, sent)
+end
+
+do
+  local g = elm_in_combat()
+  g.svo.defs.quietswitch("combat")
+  -- as the next prompt does
+  g.svo.make_gnomes_work()
+  local sent = g.sent()
+  check("so does a quiet switch, at the next prompt", sent:find("outr 2 elm", 1, true) ~= nil, sent)
+end
+
+for _, switch in ipairs({ "switch", "quietswitch" }) do
+  local g = elm_in_combat()
+  local svo = g.svo
+  svo.rift.invcontents.elm = 2
+  svo.defs[switch]("combat")
+  svo.make_gnomes_work()
+  local sent = g.sent()
+  check(switch .. " to a mode whose herbs are in hand takes none out",
+    not svo.rift.doprecache and not sent:find("outr", 1, true), sent)
+end
+
+for _, before in ipairs({ "basic", "combat" }) do
+  -- as a starburst does, when a player can't afford anything extra, and qq in
+  -- auto mode
+  local g = elm_in_combat()
+  local svo = g.svo
+  local how = "switching to empty from " .. before .. " mode"
+  -- paused, so that the herbs the mode before wanted aren't taken out yet
+  svo.conf.paused = true
+  svo.defs.switch(before)
+  svo.rift.checkprecache()
+  eq(svo.rift.doprecache, before == "combat", how .. ": this test's premise: what that mode wants")
+  g.sent()
+  svo.defs.switch("empty")
+  eq(svo.rift.doprecache, false, how .. " wants no herbs")
+  svo.conf.paused = false
+  svo.make_gnomes_work()
+  local sent = g.sent()
+  check(how .. " takes none out", not sent:find("outr", 1, true), sent)
+end
+
+do
+  local g = elm_in_combat()
+  local svo = g.svo
+  svo.defs.switch("combat")
+  svo.rift.checkprecache()
+  eq(svo.rift.doprecache, true, "this test's premise: combat mode wants elm")
+  g.sent()
+  answer(g, { { name = "elm", desc = "elm", amount = "0" } })
+  eq(svo.rift.doprecache, false, "a herb with none in the rift isn't wanted once the rift's contents arrive")
 end
 
 do

@@ -1031,6 +1031,7 @@ svo.signals.gmcpireriftlist:connect(function()
     rift.riftcontents[herb] = amounts[herb] or 0
   end
   rift.update_riftlabel()
+  rift.checkprecache()
 end, 'update rift contents')
 
 svo.signals.saveconfig:connect(function ()
