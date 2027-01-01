@@ -3585,7 +3585,7 @@ function svo.valid.generic(aff)
     end
 
     svo.debugf("Result is %s", tostring(result.action_name))
-    svo.killaction(svo.dict[result.action_name][result.balance])
+    svo.killaction(result)
 
     svo.checkaction(svo.dict[aff][result.balance], true)
     lifevision.add(svo.dict[aff][result.balance])
