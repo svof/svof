@@ -1199,7 +1199,7 @@
     },
     {
       "id": "item|Script|svo (actions dictionary)|Dictionary of actions (affs-defs-misc)|script",
-      "digest": "e115020fe6dbe45f",
+      "digest": "b1e73f67ffa6bde3",
       "text": "Script   svo (actions dictionary) Dictionary of actions (affs-defs-misc) [script]"
     },
     {
@@ -1389,7 +1389,7 @@
     },
     {
       "id": "item|Script|svo (install, config, pipes, rift, parry, prios)|Pipes|script",
-      "digest": "7e4c5ba79cf09583",
+      "digest": "d439004ae19d26d5",
       "text": "Script   svo (install, config, pipes, rift, parry, prios) Pipes [script]"
     },
     {
@@ -1534,7 +1534,7 @@
     },
     {
       "id": "item|Script|svo (trigger functions)|Main trigger functions|script",
-      "digest": "ae5cd26df9dcb904",
+      "digest": "c24ae96d869f5aed",
       "text": "Script   svo (trigger functions) Main trigger functions [script]"
     },
     {
@@ -3371,6 +3371,11 @@
       "id": "item|Trigger|svo (aliases, triggers)|svo/Herb tracker/svo Rift|colorTriggerFgColor",
       "digest": "3a3edc289ffa4e8a",
       "text": "Trigger  svo (aliases, triggers) svo/Herb tracker/svo Rift [colorTriggerFgColor]"
+    },
+    {
+      "id": "item|Trigger|svo (aliases, triggers)|svo/Herb tracker/svo no refill herb|script",
+      "digest": "f4f60b5fd796939c",
+      "text": "Trigger  svo (aliases, triggers) svo/Herb tracker/svo no refill herb [script]"
     },
     {
       "id": "item|Trigger|svo (aliases, triggers)|svo/Miscellaneous/Highlights/Mono in room|highlightBg",

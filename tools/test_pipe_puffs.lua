@@ -10,6 +10,13 @@ Pipe puff counts, through tools/svof_world.lua and the real loaders.
     what that pipe holds.
   * Filling the second pipe wrote the first one's contents and read the
     first one's puffs.
+  * svof's own fill took one off the herb's count even when the mineral went
+    in, and one refusal ended every fill in flight. Both now go by the name
+    in the game's line.
+  * The full line, which names no pipe, finished skullcap's fill before elm's
+    and elm's before valerian's, whichever svof sent first, and took one off
+    that herb's count though nothing went in. It now goes to the fill sent
+    first, and is ignored after one that worked in the same paragraph.
 
   lua tools/test_pipe_puffs.lua
 ]]
@@ -36,6 +43,11 @@ local FILLS = {
   valerian = { "You fill your pipe with a valerian leaf.", "valerian", "You fill your pipe with a pinch of realgar crystals.", "realgar" },
 }
 
+local function already_full(w)
+  w.env.line = "A briar pipe is full and will hold no more items."
+  w.svo.valid.alreadyfull()
+end
+
 for herb, f in pairs(FILLS) do
   for i = 1, 3, 2 do
     local line, contents = f[i], f[i + 1]
@@ -43,10 +55,14 @@ for herb, f in pairs(FILLS) do
     local svo = w.svo
     svo.conf.serverside = true
     local pipe = set_pipe(svo, herb, { id = 101, puffs = 0, filledwith = 'x', maxpuffs = 10 })
+    local hand = svo.rift.invcontents
+    hand[f[2]], hand[f[4]] = 3, 3
     w.env.line = line
     svo.valid['fill' .. herb]()
     eq(pipe.puffs, 10, herb .. ": the server's fill refills the pipe (" .. line .. ")")
     eq(pipe.filledwith, contents, herb .. ": holding what the line names")
+    eq(hand[contents], 2, herb .. ": and one comes off its count")
+    eq(hand[f[2]] + hand[f[4]], 5, herb .. ": and none off the other's")
   end
 end
 
@@ -376,6 +392,384 @@ do -- which of the herb and the mineral a pipe is filled with, with both in the 
       eq(w.sent[1], "outr " .. want, method .. " takes out the " .. want .. " in " .. fill)
     end
   end
+end
+
+do -- svof's own fill takes one off the count of what went in the pipe, the herb
+   -- or the mineral, and a fill the game refuses empties that count
+  for herb, f in pairs(FILLS) do
+    for method, m in pairs({ conconly = { f[1], f[2], f[4] }, transonly = { f[3], f[4], f[2] } }) do
+      local line, contents, other = m[1], m[2], m[3]
+      for puffs, id in pairs({ puffs = 101, puffs2 = 102 }) do
+        local w = world.new()
+        local svo = w.svo
+        svo.conf.serverside, svo.conf.curemethod = false, method
+        local hand, pipe = svo.rift.invcontents, svo.pipes[herb]
+        local function remember_other()
+          pipe.filledwith, pipe.filledwith2 = other, other
+          svo.sys.last_used['fill' .. herb .. '_physical'] = other
+        end
+        local function empty_pipe(held)
+          -- both pipes last held the other of the two, and only this one is empty
+          set_pipe(svo, herb, { id = 101, id2 = 102, puffs = 6, puffs2 = 6 })
+          remember_other()
+          pipe[puffs] = 0
+          hand[contents], hand[other] = held, 3
+        end
+        local function fill(held)
+          empty_pipe(held)
+          svo.doaction(svo.dict['fill' .. herb].physical)
+        end
+        local function landed()
+          w.env.line = line
+          svo.valid['fill' .. herb]()
+          w.prompt()
+        end
+        local label = string.format("%s in pipe %d", contents, id)
+
+        fill(3)
+        eq(w.sent[#w.sent], "put " .. contents .. " in " .. id, label .. ": svof fills it")
+        landed()
+        eq(hand[contents], 2, label .. ": one comes off its count")
+        eq(hand[other], 3, label .. ": and none off the " .. other .. "'s")
+
+        fill(0)
+        landed()
+        eq(hand[contents], 0, label .. ": a count of none stays at none")
+        eq(hand[other], 3, label .. ": and the " .. other .. "'s as it was")
+        eq(pipe[puffs], 10, label .. ": svof counts a fill with none in hand")
+        eq(pipe.puffs + pipe.puffs2, 16, label .. ": and only in that pipe")
+
+        fill(3)
+        remember_other()
+        landed()
+        eq(hand[contents], 2, label .. ", remembered as " .. other .. ": one comes off what the line names")
+        eq(hand[other], 3, label .. ", remembered as " .. other .. ": and none off the " .. other .. "'s")
+
+        fill(3)
+        already_full(w)
+        w.prompt()
+        eq(pipe[puffs], 10, label .. ", full already: svof takes it as full")
+        eq(hand[contents], 3, label .. ", full already: nothing comes off its count")
+        eq(hand[other], 3, label .. ", full already: nor off the " .. other .. "'s")
+        -- svo.actionfinished catches an error in completed() and links it as (e!)
+        eq(table.concat(w.links, "\n"):find("(e!)", 1, true), nil, label .. ", full already: and the fill completes cleanly")
+
+        empty_pipe(3)
+        svo.conf.aillusion = false
+        eq(w.inflight(), "", label .. ", anti-illusion off: nothing of svof's is in flight")
+        landed()
+        svo.conf.aillusion = true
+        eq(hand[contents], 2, label .. ", anti-illusion off: one comes off what the line names")
+        eq(hand[other], 3, label .. ", anti-illusion off: and none off the " .. other .. "'s")
+
+        fill(3)
+        svo.valid.no_refill_herb(other)
+        eq(w.inflight(), "fill" .. herb .. "_physical", label .. ": a refusal naming the " .. other .. " ends nothing")
+        eq(hand[contents], 3, label .. ": and changes no count of the " .. contents)
+        eq(hand[other], 3, label .. ": nor of the " .. other)
+        landed()
+        eq(hand[contents], 2, label .. ": and the fill then lands, off its own count")
+        eq(hand[other], 3, label .. ": and not off the " .. other .. "'s")
+
+        for _, slow in ipairs({ false, true }) do
+          local label = label .. (slow and " in slow curing" or "")
+          svo.sys.sync = slow
+          svo.signals.changecuring:emit()
+          fill(3)
+          local refused_timer = svo.actions['fill' .. herb .. '_physical'].timerid
+          svo.valid.no_refill_herb(contents)
+          eq(hand[contents], 0, label .. ": a refused fill empties its count")
+          eq(hand[other], 3, label .. ": and not the " .. other .. "'s")
+          eq(w.inflight(), "", label .. ": and svof stops waiting for it")
+          eq(pipe[puffs], 0, label .. ": and the pipe is still empty")
+          eq(pipe.puffs + pipe.puffs2, 6, label .. ": and the other pipe as it was")
+          w.sent = {}
+          svo.doaction(svo.dict['fill' .. herb].physical)
+          eq(w.sent[1], "outr " .. contents, label .. ": and the next fill takes it out of the rift")
+          eq(w.timers[refused_timer], nil, label .. ": and the refused one's time-out is gone")
+
+          fill(3)
+          already_full(w)
+          w.prompt()
+          eq(pipe[puffs], 10, label .. ", full after the refusal: svof takes it as full")
+          eq(hand[contents], 3, label .. ", full after the refusal: and nothing comes off its count")
+          eq(w.inflight(), "", label .. ", full after the refusal: and svof stops waiting for it")
+        end
+      end
+    end
+  end
+end
+
+do -- a pipe that was full already, in the paragraph of a fill that worked, or
+   -- ahead of one
+  -- each pair of fills, in the order sent
+  local sent = { { "elm", "valerian" }, { "elm", "skullcap" }, { "valerian", "skullcap" },
+    { "valerian", "elm" }, { "skullcap", "elm" }, { "skullcap", "valerian" } }
+  for method, m in pairs({ conconly = { 1, 2, 4 }, transonly = { 3, 4, 2 } }) do
+    local line, used, unused = m[1], m[2], m[3] -- their places in FILLS
+    local function start(herbs)
+      local w = world.new()
+      local svo = w.svo
+      local hand = svo.rift.invcontents
+      svo.conf.serverside, svo.conf.curemethod = false, method
+      for n, herb in ipairs(herbs) do
+        set_pipe(svo, herb, { id = 100 + n, puffs = 0, filledwith = 'x' })
+        hand[FILLS[herb][used]], hand[FILLS[herb][unused]] = 3, 3
+        svo.doaction(svo.dict['fill' .. herb].physical)
+      end
+      local function lands(herb)
+        w.env.line = FILLS[herb][line]
+        svo.valid['fill' .. herb]()
+      end
+      return w, svo, hand, lands
+    end
+
+    for herb in pairs(FILLS) do
+      local w, svo, hand, lands = start({ herb })
+      local label = method .. ", " .. herb .. " lands and is then full"
+      lands(herb)
+      already_full(w)
+      w.prompt()
+      eq(hand[FILLS[herb][used]], 2, label .. ": one comes off what went in")
+      eq(hand[FILLS[herb][unused]], 3, label .. ": and none off the other")
+      eq(svo.pipes[herb].puffs, 10, label .. ": the pipe is full")
+      eq(w.inflight(), "", label .. ": nothing is in flight")
+    end
+
+    for _, pair in ipairs(sent) do
+      local first, second = pair[1], pair[2]
+      for landing, other in pairs({ [first] = second, [second] = first }) do
+        local w, svo, hand, lands = start(pair)
+        local label = method .. ", " .. first .. " then " .. second .. " sent, " .. landing .. " lands, then full, with " .. other .. " in flight"
+        lands(landing)
+        already_full(w)
+        w.prompt()
+        eq(hand[FILLS[landing][used]], 2, label .. ": one comes off what " .. landing .. " used")
+        eq(hand[FILLS[landing][unused]], 3, label .. ": none off its other")
+        eq(hand[FILLS[other][used]], 3, label .. ": none off what " .. other .. " uses")
+        eq(hand[FILLS[other][unused]], 3, label .. ": nor off its other")
+        eq(w.inflight(), "fill" .. other .. "_physical", label .. ": " .. other .. " is still in flight")
+      end
+
+      local w, svo, hand, lands = start(pair)
+      local label = method .. ", full ahead of " .. first .. " and " .. second
+      already_full(w)
+      w.prompt()
+      eq(w.inflight(), "fill" .. second .. "_physical", label .. ": it finishes " .. first)
+      eq(svo.pipes[first].puffs, 10, label .. ": " .. first .. "'s pipe is full")
+      lands(second)
+      w.prompt()
+      eq(w.inflight(), "", label .. ": and " .. second .. " then lands")
+      eq(svo.pipes[second].puffs, 10, label .. ": " .. second .. "'s pipe is full")
+      eq(hand[FILLS[second][used]], 2, label .. ": one comes off what " .. second .. " used")
+      eq(hand[FILLS[second][unused]], 3, label .. ": none off its other")
+      eq(hand[FILLS[first][used]], 3, label .. ": none off what " .. first .. " uses")
+      eq(hand[FILLS[first][unused]], 3, label .. ": nor off its other")
+    end
+  end
+end
+
+do -- svof's own fills, sent at a prompt in the shipped order and in one the
+   -- player changed: a full line goes to the fill sent first. With one prompt at
+   -- the end, when the full pipe's fill wasn't sent first, an earlier fill has a
+   -- claim, so the line is ignored and the full pipe's fill is left to its
+   -- time-out
+  local herbs = { "elm", "valerian", "skullcap" }
+  local function run(changed, sent, full, each)
+    local w = world.new({ paused = false, priorities = true })
+    local svo, env = w.svo, w.env
+    svo.conf.serverside, svo.conf.curemethod, svo.conf.relight, svo.sys.canoutr = false, 'conconly', false, true
+    local hand, game = svo.rift.invcontents, {}
+    for n, herb in ipairs(herbs) do
+      set_pipe(svo, herb, { id = 100 + n, puffs = 0 })
+      svo.rift.riftcontents[herb], hand[herb], game[herb] = 50, 3, 3
+    end
+    if changed then svo.prio_swap('fillskullcap', 'physical', 'fillelm', 'physical') end
+    local label = string.format("%s sent, %s's pipe full, %s", sent, full, each and "a prompt after each answer" or "one prompt at the end")
+
+    w.sent = {}
+    w.prompt()
+    w.advance(0.1)
+    svo.conf.paused = true -- so the prompts below send nothing
+    local commands, order = table.concat(w.sent, " "), {}
+    for herb in commands:gmatch("put (%w+) in") do order[#order + 1] = herb end
+    eq(table.concat(order, ", "), sent, label .. ": the order sent")
+    for herb in commands:gmatch("outr (%w+)") do
+      game[herb] = game[herb] + 1
+      env.matches = { "", "1", herb, "49" }
+      svo.riftremoved()
+    end
+
+    for _, herb in ipairs(order) do
+      if herb == full then
+        already_full(w)
+      else
+        game[herb] = game[herb] - 1
+        env.line = FILLS[herb][1]
+        svo.valid['fill' .. herb]()
+      end
+      if each then w.prompt() end
+    end
+    w.prompt()
+
+    local ignored = not each and full ~= sent:match("^%a+")
+    for _, herb in ipairs(herbs) do
+      eq(hand[herb], game[herb], label .. ": " .. herb .. "'s count is the game's")
+      eq(svo.pipes[herb].puffs, (ignored and herb == full) and 0 or 10, label .. ": " .. herb .. "'s puffs")
+    end
+    eq(w.inflight(), ignored and "fill" .. full .. "_physical" or "", label .. ": what's in flight")
+  end
+
+  for _, full in ipairs(herbs) do
+    for _, each in ipairs({ true, false }) do
+      run(false, "elm, valerian, skullcap", full, each)
+      run(true, "skullcap, valerian, elm", full, each)
+    end
+  end
+end
+
+do -- a pipe that was full already with no fill of svof's in flight: the player's own
+  local w = world.new()
+  local svo = w.svo
+  svo.conf.serverside = false
+  for _, ai in ipairs({ true, false }) do
+    svo.conf.aillusion = ai
+    for herb in pairs(FILLS) do set_pipe(svo, herb, { id = 101, puffs = 4 }) end
+    local label = "full with nothing in flight, anti-illusion " .. (ai and "on" or "off")
+    eq(pcall(already_full, w), true, label .. ": no error")
+    w.prompt()
+    for herb in pairs(FILLS) do eq(svo.pipes[herb].puffs, 4, label .. ": " .. herb .. "'s pipe is as it was") end
+  end
+end
+
+do -- a full line looks at the fills only, not at what else is in flight
+  for _, claimed in ipairs({ false, true }) do
+    local w = world.new()
+    local svo = w.svo
+    svo.conf.serverside, svo.conf.curemethod = false, 'conconly'
+    set_pipe(svo, 'elm', { id = 101, puffs = 0 })
+    svo.rift.invcontents.elm = 3
+    svo.checkaction(svo.dict.healhealth.sip, true) -- sent before the fill
+    svo.doaction(svo.dict.fillelm.physical)
+    if claimed then svo.lifevision.add(svo.actions.healhealth_sip.p) end
+    already_full(w)
+    w.prompt()
+    local label = "full with a sip in flight" .. (claimed and " that has worked" or "")
+    eq(svo.pipes.elm.puffs, 10, label .. ": elm's pipe is full")
+    eq(w.inflight(), claimed and "" or "healhealth_sip", label .. ": what's still in flight")
+  end
+end
+
+do -- three fills in one paragraph, answered in the order sent, one of them
+   -- refused
+  local sent = { "elm", "valerian", "skullcap" }
+  for _, refused in ipairs(sent) do
+    local w = world.new()
+    local svo = w.svo
+    local hand = svo.rift.invcontents
+    svo.conf.serverside, svo.conf.curemethod = false, 'conconly'
+    for n, herb in ipairs(sent) do
+      set_pipe(svo, herb, { id = 100 + n, puffs = 0, filledwith = 'x' })
+      hand[herb] = 3
+      svo.doaction(svo.dict['fill' .. herb].physical)
+    end
+    for _, herb in ipairs(sent) do
+      if herb == refused then svo.valid.no_refill_herb(herb) else
+        w.env.line = FILLS[herb][1]
+        svo.valid['fill' .. herb]()
+      end
+    end
+    w.prompt()
+    for _, herb in ipairs(sent) do
+      local label = refused .. " refused in its turn: " .. herb
+      eq(hand[herb], herb == refused and 0 or 2, label .. "'s count")
+      eq(svo.pipes[herb].puffs, herb == refused and 0 or 10, label .. "'s pipe")
+    end
+    eq(w.inflight(), "", refused .. " refused in its turn: nothing is in flight")
+  end
+end
+
+do -- three fills in flight at once, and one refused: only it ends, and the other
+   -- two land
+  local herbs = { "elm", "skullcap", "valerian" }
+  -- by the herb whose fill is refused: the other two, and the counts in hand
+  -- afterwards, of what each fill used / of the one it didn't
+  local cases = {
+    elm = { "skullcap", "valerian", counts = "elm 0/3, skullcap 2/3, valerian 2/3" },
+    skullcap = { "elm", "valerian", counts = "elm 2/3, skullcap 0/3, valerian 2/3" },
+    valerian = { "elm", "skullcap", counts = "elm 2/3, skullcap 2/3, valerian 0/3" },
+  }
+  for method, m in pairs({ conconly = { 1, 2, 4 }, transonly = { 3, 4, 2 } }) do
+    local line, used, unused = m[1], m[2], m[3] -- their places in FILLS
+    for refused, others in pairs(cases) do
+      local w = world.new()
+      local svo = w.svo
+      local hand = svo.rift.invcontents
+      svo.conf.serverside, svo.conf.curemethod = false, method
+      for n, herb in ipairs(herbs) do
+        set_pipe(svo, herb, { id = 100 + n, puffs = 0, filledwith = 'x' })
+        hand[FILLS[herb][used]], hand[FILLS[herb][unused]] = 3, 3
+        svo.doaction(svo.dict['fill' .. herb].physical)
+      end
+      local function counts()
+        local t = {}
+        for n, herb in ipairs(herbs) do
+          t[n] = string.format("%s %d/%d", herb, hand[FILLS[herb][used]], hand[FILLS[herb][unused]])
+        end
+        return table.concat(t, ", ")
+      end
+      local label = method .. ", " .. refused .. " refused"
+
+      svo.valid.no_refill_herb("vial148733")
+      eq(w.inflight(), "fillelm_physical, fillskullcap_physical, fillvalerian_physical", label .. ": a vial ends no fill")
+      eq(counts(), "elm 3/3, skullcap 3/3, valerian 3/3", label .. ": and empties no count")
+
+      svo.valid.no_refill_herb(FILLS[refused][used])
+      eq(w.inflight(), string.format("fill%s_physical, fill%s_physical", others[1], others[2]), label .. ": the other two are still in flight")
+      for _, herb in ipairs(others) do
+        w.env.line = FILLS[herb][line]
+        svo.valid['fill' .. herb]()
+      end
+      w.prompt()
+      for _, herb in ipairs(others) do eq(svo.pipes[herb].puffs, 10, label .. ": " .. herb .. " lands") end
+      eq(counts(), others.counts, label .. ": each count")
+    end
+  end
+end
+
+do -- one pipe after the other in the same svof, out of slow curing and in it:
+   -- each fill comes off what went in its own pipe
+  for herb, f in pairs(FILLS) do
+    local w = world.new()
+    local svo = w.svo
+    local hand, plant, mineral = svo.rift.invcontents, f[2], f[4]
+    svo.conf.serverside = false
+    for _, slow in ipairs({ false, true }) do
+      svo.sys.sync = slow
+      svo.signals.changecuring:emit()
+      local pipe = set_pipe(svo, herb, { id = 101, id2 = 102, puffs = 0, puffs2 = 0, filledwith = 'x', filledwith2 = 'x' })
+      hand[plant], hand[mineral] = 3, 3
+      local function fill(method, line)
+        svo.conf.curemethod = method
+        svo.doaction(svo.dict['fill' .. herb].physical)
+        w.env.line = line
+        svo.valid['fill' .. herb]()
+        w.prompt()
+        return string.format("herb %d, mineral %d, puffs %d and %d", hand[plant], hand[mineral], pipe.puffs, pipe.puffs2)
+      end
+      local label = herb .. (slow and " in slow curing" or "")
+      eq(fill('transonly', f[3]), "herb 3, mineral 2, puffs 10 and 0", label .. ": the mineral in the first pipe")
+      eq(fill('conconly', f[1]), "herb 2, mineral 2, puffs 10 and 10", label .. ": then the herb in the second")
+    end
+  end
+end
+
+do -- the trigger that reads the game's refusal
+  local dir = "src/triggers/svo (aliases, triggers)/svo/Herb tracker/"
+  local json = world.read_file(dir .. "triggers.json")
+  eq(json:find([=["^You hold no \"(\\w+)\"\\.$"]=], 1, true) ~= nil, true, "the refusal's pattern captures the name")
+  local script = world.read_file(dir .. "svo_no_refill_herb.lua")
+  eq(script, "svo.valid.no_refill_herb(multimatches[2][2])", "and the trigger passes it")
 end
 
 print(string.format("%d checks, %d failures", checks, #failures))
